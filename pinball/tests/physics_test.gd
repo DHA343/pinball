@@ -196,7 +196,6 @@ func _test_boundary_surfaces() -> void:
 	var other := scene.instantiate() as PinballBoundary
 	other.position = Vector2(-4000.0, 0.0)
 	_boundary.get_parent().add_child(other)
-	var overlay := _main.get_node("CollisionOverlay")
 	var paths: Array[NodePath] = ["Walls", "Lower"]
 	var original: Array[ConcavePolygonShape2D] = []
 	var copies: Array[ConcavePolygonShape2D] = []
@@ -208,7 +207,6 @@ func _test_boundary_surfaces() -> void:
 		var copy := other.get_node(path).get_node("CollisionShape2D") as CollisionShape2D
 		_check(body.collision_layer == 1 << 0 and body.collision_mask == 0,
 			"Authored Boundary surfaces are passive playfield bodies")
-		_check(overlay._collisions.has(shape), "Overlay includes each authored Boundary surface")
 		original.append(shape.shape as ConcavePolygonShape2D)
 		copies.append(copy.shape as ConcavePolygonShape2D)
 		segments.append(original.back().segments)

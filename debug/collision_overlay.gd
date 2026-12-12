@@ -1,21 +1,16 @@
 extends Node2D
 
-enum DisplayMode {
-	NORMAL,
-	OVERLAY,
-	COLLISION_ONLY,
-}
-
+const Commands = preload("res://debug/commands.gd")
 const STROKE: Color = Color(1.0, 0.73, 0.28)
 const FILL: Color = Color(1.0, 0.73, 0.28, 0.25)
 const STROKE_WIDTH: float = 3.0
 
 @export var playfield_visual: Node2D
 @export var boundary_visual: CanvasItem
-@export var enemy_visuals: CanvasItem
+@export var enemy_visuals: Node2D
 @export var background_visual: CanvasLayer
 
-var _display_mode: DisplayMode = DisplayMode.NORMAL
+var _display_mode: Commands.CollisionMode = Commands.CollisionMode.NORMAL
 var _collisions: Array[CollisionShape2D]
 var _boundary_alpha: float
 var _playfield_visible: bool
@@ -23,22 +18,16 @@ var _background_visible: bool
 
 
 func _ready() -> void:
-	_collisions.assign(playfield_visual.find_children("*", "CollisionShape2D"))
-	_boundary_alpha = boundary_visual.self_modulate.a
-	_playfield_visible = playfield_visual.visible
-	_background_visible = background_visual.visible
-	_apply_display_mode()
+	visible = false
+	set_process(false)
+
+
+func _exit_tree() -> void:
+	set_display_mode(Commands.CollisionMode.NORMAL)
 
 
 func _process(_delta: float) -> void:
 	queue_redraw()
-
-
-func _unhandled_key_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.keycode == KEY_F2 and event.pressed and not event.echo:
-		_display_mode = ((_display_mode + 1) % DisplayMode.size()) as DisplayMode
-		_apply_display_mode()
-		get_viewport().set_input_as_handled()
 
 
 func _draw() -> void:
@@ -53,6 +42,22 @@ func _draw() -> void:
 			_draw_collision(collision, to_overlay)
 
 
+func get_display_mode() -> Commands.CollisionMode:
+	return _display_mode
+
+
+func set_display_mode(mode: Commands.CollisionMode) -> void:
+	if _display_mode == mode:
+		return
+	if _display_mode == Commands.CollisionMode.NORMAL:
+		_collisions.assign(playfield_visual.find_children("*", "CollisionShape2D"))
+		_boundary_alpha = boundary_visual.self_modulate.a
+		_playfield_visible = playfield_visual.visible
+		_background_visible = background_visual.visible
+	_display_mode = mode
+	_apply_display_mode()
+
+
 func _draw_collision(collision: CollisionShape2D, to_overlay: Transform2D) -> void:
 	if not is_instance_valid(collision) or collision.disabled:
 		return
@@ -64,8 +69,8 @@ func _draw_collision(collision: CollisionShape2D, to_overlay: Transform2D) -> vo
 
 
 func _apply_display_mode() -> void:
-	var collision_only := _display_mode == DisplayMode.COLLISION_ONLY
-	visible = _display_mode != DisplayMode.NORMAL
+	var collision_only := _display_mode == Commands.CollisionMode.COLLISION_ONLY
+	visible = _display_mode != Commands.CollisionMode.NORMAL
 	set_process(visible)
 	# 通常の壁はオーバーレイと同じ線分を描画する。
 	boundary_visual.self_modulate.a = 0.0 if visible else _boundary_alpha

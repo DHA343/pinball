@@ -23,6 +23,12 @@ buses/default_bus_layout="res://presentation/audio/default_bus_layout.tres"
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 CameraShake="*res://presentation/camera/camera_shake.gd"
 Sound="*res://presentation/audio/sound.gd"
+DebugDock="*res://addons/debug_dock/autoload.gd"
+
+[debug_dock]
+
+dock_scene="res://debug/dock.tscn"
+session_script="res://debug/session.gd"
 
 [display]
 
@@ -34,7 +40,7 @@ window/stretch/mode="canvas_items"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
+enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg", "res://addons/debug_dock/plugin.cfg")
 
 [input]
 

@@ -16,18 +16,16 @@
 [ext_resource type="Script" uid="uid://bvk5k2uiadu35" path="res://pinball/shot_guide/shot_guide.gd" id="14_guide"]
 [ext_resource type="Script" uid="uid://5w4c2ri6yxhh" path="res://pinball/flippers/flippers.gd" id="15_flippers"]
 [ext_resource type="PackedScene" path="res://pinball/flippers/flipper.tscn" id="16_flipper"]
-[ext_resource type="Script" uid="uid://b5sv3n6bxuavn" path="res://debug/enemy_summon.gd" id="18_debug_summon"]
 [ext_resource type="Script" uid="uid://c2u5qrf72mtbb" path="res://pinball/ball/ball_trail.gd" id="20_trail"]
 [ext_resource type="Script" uid="uid://by24etl70605d" path="res://pinball/ball/ball_visual.gd" id="21_visual"]
 [ext_resource type="Material" uid="uid://cy3c208ylouii" path="res://pinball/ball/silver_band.tres" id="22_band"]
 [ext_resource type="Script" uid="uid://cfcdvhlljdv8f" path="res://pinball/ball/ball_outline.gd" id="23_outline"]
 [ext_resource type="Shader" uid="uid://dj0yhpolusyxb" path="res://pinball/ball/ball_trail.gdshader" id="24_trail_shader"]
-[ext_resource type="Script" uid="uid://b2vmsfy0r20hs" path="res://debug/collision_overlay.gd" id="25_collision_overlay"]
-[ext_resource type="PackedScene" path="res://debug/key_guide.tscn" id="26_key_guide"]
 [ext_resource type="PackedScene" path="res://pinball/playfield/background/background.tscn" id="27_background"]
 [ext_resource type="Script" uid="uid://bg6xcak13rp8j" path="res://presentation/camera/impact_camera.gd" id="28_camera"]
 [ext_resource type="Script" uid="uid://cnksh2shqqm2j" path="res://presentation/damage_number/damage_number_spawner.gd" id="29_numbers"]
 [ext_resource type="PackedScene" path="res://presentation/damage_number/damage_number.tscn" id="30_number"]
+[ext_resource type="Script" uid="uid://b2vmsfy0r20hs" path="res://debug/collision_overlay.gd" id="31_collision_overlay"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_qs5eo"]
 radius = 24.0
@@ -161,19 +159,6 @@ radius = 60.0
 position = Vector2(960, 120)
 script = ExtResource("10_spawn_area")
 
-[node name="DebugSummon" type="Node2D" parent="Playfield" unique_id=1153586074 node_paths=PackedStringArray("spawner")]
-script = ExtResource("18_debug_summon")
-spawner = NodePath("../../EnemySpawner")
-
-[node name="CollisionOverlay" type="Node2D" parent="." unique_id=364342328 node_paths=PackedStringArray("playfield_visual", "boundary_visual", "enemy_visuals", "background_visual")]
-visible = false
-z_index = 100
-script = ExtResource("25_collision_overlay")
-playfield_visual = NodePath("../Playfield")
-boundary_visual = NodePath("../Playfield/Boundary")
-enemy_visuals = NodePath("../Playfield/Actors/Enemies")
-background_visual = NodePath("../Background")
-
 [node name="EnemySpawner" type="Node" parent="." unique_id=1347142709 node_paths=PackedStringArray("spawn_area", "spawn_parent")]
 script = ExtResource("11_spawner")
 enemy_scene = ExtResource("9_enemy")
@@ -199,4 +184,11 @@ follow_viewport_enabled = true
 script = ExtResource("29_numbers")
 damage_number_scene = ExtResource("30_number")
 
-[node name="DebugKeys" parent="." unique_id=1691462895 instance=ExtResource("26_key_guide")]
+[node name="CollisionOverlay" type="Node2D" parent="." node_paths=PackedStringArray("playfield_visual", "boundary_visual", "enemy_visuals", "background_visual")]
+visible = false
+z_index = 100
+script = ExtResource("31_collision_overlay")
+playfield_visual = NodePath("../Playfield")
+boundary_visual = NodePath("../Playfield/Boundary")
+enemy_visuals = NodePath("../Playfield/Actors/Enemies")
+background_visual = NodePath("../Background")

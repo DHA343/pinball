@@ -34,6 +34,13 @@ func advance(delta: float) -> void:
 		_spawn_one()
 
 
+## 指定座標に配置する。定期生成の判定と経過時間は呼び出し元から独立している。
+func spawn_at(point: Vector2) -> void:
+	var enemy := enemy_scene.instantiate() as Enemy
+	assert(enemy != null, "Enemy scene must have an Enemy root.")
+	_place_enemy(enemy, point)
+
+
 func _spawn_one() -> void:
 	var enemy := enemy_scene.instantiate() as Enemy
 	if spawn_area.fits(enemy.radius):
@@ -41,9 +48,13 @@ func _spawn_one() -> void:
 			var point := spawn_area.random_point(enemy.radius)
 			if not _can_spawn.call(point, enemy.radius):
 				continue
-			enemy.position = spawn_parent.to_local(point) + Vector2.DOWN * enemy.radius
-			spawn_parent.add_child(enemy)
-			enemy_spawned.emit(enemy)
+			_place_enemy(enemy, point)
 			return
 	enemy.free()
 	spawn_skipped.emit()
+
+
+func _place_enemy(enemy: Enemy, point: Vector2) -> void:
+	enemy.position = spawn_parent.to_local(point) + Vector2.DOWN * enemy.radius
+	spawn_parent.add_child(enemy)
+	enemy_spawned.emit(enemy)
