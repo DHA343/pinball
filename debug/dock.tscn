@@ -3,8 +3,10 @@
 [ext_resource type="Script" path="res://debug/dock.gd" id="1_dock"]
 
 [node name="DebugDock" type="EditorDock" node_paths=PackedStringArray("session_selector")]
-title = "Prototype Debug"
+title = "Debug"
 layout_key = "PrototypeDebugTools"
+icon_name = &"Debug"
+force_show_icon = true
 script = ExtResource("1_dock")
 session_selector = NodePath("Controls/Sessions")
 
