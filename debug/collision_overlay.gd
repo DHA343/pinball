@@ -7,11 +7,11 @@ const STROKE_WIDTH: float = 3.0
 
 @export var playfield_visual: Node2D
 @export var boundary_visual: CanvasItem
-@export var enemy_visuals: Node2D
+@export var actors: CanvasItem
 @export var background_visual: CanvasLayer
 
 var _display_mode: Commands.CollisionMode = Commands.CollisionMode.NORMAL
-var _collisions: Array[CollisionShape2D]
+var _actors_visible: bool
 var _boundary_alpha: float
 var _playfield_visible: bool
 var _background_visible: bool
@@ -32,14 +32,8 @@ func _process(_delta: float) -> void:
 
 func _draw() -> void:
 	var to_overlay := global_transform.affine_inverse()
-	for collision in _collisions:
-		_draw_collision(collision, to_overlay)
-	for child: Node in enemy_visuals.get_children():
-		var enemy := child as Enemy
-		if enemy == null or not enemy.active:
-			continue
-		for collision: CollisionShape2D in enemy.find_children("*", "CollisionShape2D", true, false):
-			_draw_collision(collision, to_overlay)
+	_draw_collisions(playfield_visual, to_overlay)
+	_draw_collisions(actors, to_overlay)
 
 
 func get_display_mode() -> Commands.CollisionMode:
@@ -50,7 +44,7 @@ func set_display_mode(mode: Commands.CollisionMode) -> void:
 	if _display_mode == mode:
 		return
 	if _display_mode == Commands.CollisionMode.NORMAL:
-		_collisions.assign(playfield_visual.find_children("*", "CollisionShape2D"))
+		_actors_visible = actors.visible
 		_boundary_alpha = boundary_visual.self_modulate.a
 		_playfield_visible = playfield_visual.visible
 		_background_visible = background_visual.visible
@@ -58,14 +52,19 @@ func set_display_mode(mode: Commands.CollisionMode) -> void:
 	_apply_display_mode()
 
 
-func _draw_collision(collision: CollisionShape2D, to_overlay: Transform2D) -> void:
-	if not is_instance_valid(collision) or collision.disabled:
-		return
-	var body := collision.get_parent()
-	if body is PinballBall and not body.active:
-		return
-	draw_set_transform_matrix(to_overlay * collision.global_transform)
-	_draw_shape(collision.shape)
+func _draw_collisions(node: Node, to_overlay: Transform2D) -> void:
+	if node is CollisionObject2D:
+		if (node is Ball or node is Enemy) and not node.active:
+			return
+		var transform_to_overlay: Transform2D = to_overlay * node.global_transform
+		for owner_id in node.get_shape_owners():
+			if node.is_shape_owner_disabled(owner_id):
+				continue
+			draw_set_transform_matrix(transform_to_overlay * node.shape_owner_get_transform(owner_id))
+			for index in node.shape_owner_get_shape_count(owner_id):
+				_draw_shape(node.shape_owner_get_shape(owner_id, index))
+	for child in node.get_children(true):
+		_draw_collisions(child, to_overlay)
 
 
 func _apply_display_mode() -> void:
@@ -75,11 +74,14 @@ func _apply_display_mode() -> void:
 	# 通常の壁はオーバーレイと同じ線分を描画する。
 	boundary_visual.self_modulate.a = 0.0 if visible else _boundary_alpha
 	playfield_visual.visible = _playfield_visible and not collision_only
+	actors.visible = _actors_visible and not collision_only
 	background_visual.visible = _background_visible and not collision_only
 
 
 func _draw_shape(shape: Shape2D) -> void:
-	if shape is CircleShape2D:
+	if shape is SegmentShape2D:
+		draw_line(shape.a, shape.b, STROKE, STROKE_WIDTH, true)
+	elif shape is CircleShape2D:
 		draw_circle(Vector2.ZERO, shape.radius, FILL, true, -1.0, true)
 		draw_circle(Vector2.ZERO, shape.radius, STROKE, false, STROKE_WIDTH, true)
 	elif shape is ConvexPolygonShape2D:

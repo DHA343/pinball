@@ -155,7 +155,7 @@ func outward_shot_direction(hit: Dictionary) -> Vector2:
 
 
 func shot_velocity(incoming: Vector2, hit: Dictionary, direction: Vector2) -> Vector2:
-	var reflected := PinballMotion.reflected_velocity(
+	var reflected := Motion.reflected_velocity(
 		incoming, hit.normal, restitution, hit.strike_surface_velocity)
 	return direction * reflected.length() if direction != Vector2.ZERO else reflected
 

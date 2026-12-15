@@ -10,11 +10,13 @@ func _initialize() -> void:
 func _run() -> void:
 	_check(DirAccess.make_dir_recursive_absolute("res://_temp") == OK, "Preview directory exists")
 	var scene := load("res://main/main.tscn") as PackedScene
-	var main := scene.instantiate() as PinballLab
+	var main := scene.instantiate() as Main
 	root.add_child(main)
 	current_scene = main
 	main.set_physics_process(false)
 	var field := main.get_node("Playfield") as Node2D
+	var boundary := field.get_node("Boundary") as Node2D
+	var items := main.field.get_flippers()
 	var post := main.get_node("PostProcessing") as PostProcessing
 	post.enabled = false
 	var background_720p: Image
@@ -31,22 +33,22 @@ func _run() -> void:
 		_check(output.get_size() == size, "Output size")
 		_check(field.get_canvas() == main.ball.get_canvas(), "Playfield uses the main canvas")
 		for side: int in 2:
-			var connection := main.boundary.connection_position(side)
+			var connection := Vector2(-478.5 if side == 0 else 478.5, 960)
 			for ratio: float in [0.35, 0.5, 0.65]:
-				var point := main.boundary.to_global(Vector2(connection.x, connection.y * ratio))
+				var point := boundary.to_global(Vector2(connection.x, connection.y * ratio))
 				_check(_brightness(output, point * scale, scale * 6.0) > 0.1,
 					"Side boundary stays vertical")
-		var top := main.boundary.to_global(Vector2.ZERO)
+		var top := boundary.to_global(Vector2.ZERO)
 		_check(_brightness(output, top * scale, scale * 6.0) > 0.1, "Upper wall is visible")
 		for side: float in [-1.0, 1.0]:
-			var vertex := main.boundary.to_global(Vector2(side * main.boundary.width * 0.5, 0.0))
+			var vertex := boundary.to_global(Vector2(side * 478.5, 0.0))
 			_check(_brightness(output, vertex * scale, scale * 3.0) < 0.08, "Upper sharp vertex is cut away")
 		for side: int in 2:
-			var point := main.boundary.to_global(main.boundary.sample_interval(0.5, side))
+			var point := items[side].to_global(Vector2(items[side].length * 0.5, 0))
 			_check(_brightness(output, point * scale, scale * 6.0) > 0.2,
 				"Flipper interval is visible on the straight lower edge")
 			for ratio: float in [0.0, 0.5, 1.0]:
-				var sample := main.boundary.to_global(main.boundary.sample_interval(ratio, side))
+				var sample := items[side].to_global(Vector2(items[side].length * ratio, 0))
 				var sample_pixel := (sample + Vector2.UP * 36.0) * scale
 				var radius := scale * 3.0
 				_check(_brightness(output, sample_pixel, radius) < _brightness(background, sample_pixel, radius) + 0.08,
@@ -58,23 +60,24 @@ func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	# 設定上の振れ幅が小さいと、ソリッドな衝突形状が静止時の線分と重なる場合がある。
 	# 検証時の振れ幅を大きくし、静止した衝突形状が重複して残っていないことを確認する。
-	var swing_angle := main.flippers.swing_angle
-	main.flippers.swing_angle = maxf(30.0, swing_angle)
-	main.flippers.advance(0.5, true, true)
-	main.flippers.advance(0.1, true, true)
+	for item in items:
+		item.travel = 30.0
+		item.advance(0.5, true)
 	await _draw_frames()
 	var raised := root.get_texture().get_image()
 	for side: int in 2:
-		var flipper := main.flippers.items[side]
-		var midpoint := flipper.root_surface_position().lerp(flipper.tip_position(), 0.5)
+		var flipper := items[side]
+		var pose := flipper.shape_owner_get_transform(flipper.get_shape_owners()[0])
+		var midpoint := flipper.to_global(pose * Vector2(flipper.length * 0.5, 0))
 		_check(_brightness(raised, midpoint * (2.0 / 3.0), 3.0) > 0.2, "Blue segment follows raised collision")
-		var old_midpoint := main.boundary.to_global(main.boundary.sample_interval(0.5, side))
+		var old_midpoint := items[side].to_global(Vector2(items[side].length * 0.5, 0))
 		var old_pixel := old_midpoint * (2.0 / 3.0)
 		_check(_brightness(raised, old_pixel, 2.0) < _brightness(background_720p, old_pixel, 2.0) + 0.08,
 			"Resting segment disappears when raised")
 	_check(raised.save_png("res://_temp/pinball_flippers_raised.png") == OK, "Raised preview saves")
-	main.flippers.advance(0.5, false, false)
-	main.flippers.swing_angle = swing_angle
+	for item in items:
+		item.advance(0.5, false)
+		item.travel = 18.0
 	post.enabled = true
 	await _draw_frames()
 	_check(root.get_texture().get_image().save_png("res://_temp/pinball_optional_crt.png") == OK,
@@ -92,13 +95,12 @@ func _run() -> void:
 	quit(0 if _failures.is_empty() else 1)
 
 
-func _test_shot_guide(main: PinballLab) -> void:
+func _test_shot_guide(main: Main) -> void:
 	main.reset_ball()
-	var table := main.flippers.items[0] as TableFlipper
-	var points := table.world_polygon_at(table.global_transform)
-	var normal := (points[1] - points[0]).orthogonal().normalized()
+	var table := main.field.get_flippers()[0]
+	var normal := -table.global_transform.y
 	var ball := main.ball
-	main.place_ball(points[0].lerp(points[1], 0.55) + normal * (ball.radius + 1.0),
+	main.place_ball(table.to_global(Vector2(table.length * 0.55, 0)) + normal * (ball.radius + 1.0),
 		-normal * 300.0)
 	var predicted := main.predict_shot()
 	_check(predicted != Vector2.ZERO, "Directed shot has a visible guide")
@@ -107,13 +109,14 @@ func _test_shot_guide(main: PinballLab) -> void:
 	await _draw_frames()
 	var sample := (ball.center_position + predicted.normalized() * 100.0) * (2.0 / 3.0)
 	var visible := _brightness(root.get_texture().get_image(), sample, 4.0)
-	main.flippers.disable_target(ball)
+	ball.add_collision_exception_with(table)
 	await _draw_frames()
 	var hidden := _brightness(root.get_texture().get_image(), sample, 4.0)
-	_check(visible > hidden + 0.12, "Guide pixels disappear when guard 3 disables the shot")
+	_check(visible > hidden + 0.12, "Guide pixels disappear when the flipper is excluded")
+	ball.remove_collision_exception_with(table)
 
 
-func _test_actor_order(main: PinballLab) -> void:
+func _test_actor_order(main: Main) -> void:
 	var enemy := preload("res://enemies/enemy.tscn").instantiate() as Enemy
 	main.spawner.spawn_parent.add_child(enemy)
 	enemy.prepare(enemy.grow_duration)
@@ -144,7 +147,7 @@ func _test_actor_order(main: PinballLab) -> void:
 	shadow.show()
 
 
-func _test_trail_order(main: PinballLab) -> void:
+func _test_trail_order(main: Main) -> void:
 	var enemy := preload("res://enemies/enemy.tscn").instantiate() as Enemy
 	main.spawner.spawn_parent.add_child(enemy)
 	enemy.prepare(enemy.grow_duration)

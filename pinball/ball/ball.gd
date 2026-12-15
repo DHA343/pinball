@@ -1,12 +1,13 @@
 @tool
-class_name PinballBall
+class_name Ball
 extends CharacterBody2D
 
+signal bumper_hit(bumper: StaticBody2D, point: Vector2)
 signal bounced(point: Vector2, normal: Vector2)
 signal traveled(start: Vector2, end: Vector2, start_time: float, end_time: float)
 signal repositioned
 
-const Motion = preload("res://pinball/ball/motion.gd")
+const Flipper = preload("res://experiments/playfield/flippers/flipper.gd")
 const BallVisual = preload("res://pinball/ball/ball_visual.gd")
 const BallOutline = preload("res://pinball/ball/ball_outline.gd")
 const MAX_CONTACTS: int = Motion.MAX_CONTACTS
@@ -26,7 +27,13 @@ const SWEEP_SEPARATION: float = Motion.SEPARATION_MARGIN
 @export_range(0.0, 4200.0, 30.0, "suffix:px/s²") var gravity: float = 2100.0
 @export_range(300.0, 3600.0, 30.0, "suffix:px/s") var max_speed: float = 1950.0
 
+@export_range(1, 8, 1, "or_greater") var substeps: int = 1:
+	set(value):
+		if value > 0:
+			substeps = value
+
 @export_group("Enemy Hit")
+@export_range(0, 2, 0.01, "suffix:s") var flip_knockback_duration: float = 0.38
 @export_range(0.0, 100.0, 1.0) var damage: float = 20.0
 ## 座標の3倍化で衝突速度も3倍になるため、速度あたりのダメージは1/3にする。
 @export_range(0.0, 0.033333, 0.000333) var damage_per_speed: float = 0.005 / 3.0
@@ -49,8 +56,6 @@ var center_position: Vector2:
 	set(value):
 		global_position = value + global_transform.basis_xform(Vector2.DOWN * radius)
 
-var boundary: PinballBoundary
-var flippers: PinballFlippers
 var active: bool = true
 var last_contact: Vector2 = Vector2.ZERO
 var last_normal: Vector2 = Vector2.ZERO
@@ -73,6 +78,7 @@ static func reflected_velocity(
 
 
 func _ready() -> void:
+	_motion.bumper_hit = bumper_hit.emit
 	_motion.contact_recorded = _record_contact
 	_motion.trajectory_changed = _on_trajectory_changed
 	_refresh_shape()
@@ -102,6 +108,7 @@ func drain() -> void:
 
 
 func reset_at(point: Vector2, initial_velocity: Vector2 = Vector2.ZERO) -> void:
+	_motion.reset()
 	center_position = point
 	velocity = initial_velocity.limit_length(max_speed)
 	active = true
@@ -115,7 +122,6 @@ func reset_at(point: Vector2, initial_velocity: Vector2 = Vector2.ZERO) -> void:
 	_physics_time = 0.0
 	_knockback_expires_at = -INF
 	_sync_motion()
-	_motion.reset()
 	force_update_transform()
 	reset_physics_interpolation()
 	repositioned.emit()
@@ -128,19 +134,14 @@ func get_interpolation_delay() -> float:
 	return get_physics_process_delta_time() * (1.0 - Engine.get_physics_interpolation_fraction())
 
 
-func step_velocity(current_velocity: Vector2, delta: float) -> Vector2:
-	_sync_motion()
-	return _motion.step_velocity(current_velocity, delta)
-
-
 func advance(
-	delta: float, swings: Array[PinballFlipper.Swing] = [], enemies: Array[Enemy] = [],
+	delta: float, swings: Array[Flipper.Swing] = [], enemies: Array[Enemy] = [],
 ) -> void:
 	if not active:
 		return
 	_sync_motion()
 	_motion.segment_traveled = _on_segment_traveled.bind(Enemy.hurtboxes(enemies))
-	_motion.advance(delta, swings)
+	_motion.advance(delta, swings, substeps)
 	_motion.segment_traveled = Callable()
 	_physics_time += delta
 	if _sphere != null:
@@ -173,8 +174,8 @@ func _on_segment_traveled(
 		traveled.emit(start, end, start_time, end_time)
 
 
-func _on_trajectory_changed(is_flip: bool, time_in_step: float, duration: float) -> void:
-	_knockback_expires_at = _physics_time + time_in_step + duration if is_flip else -INF
+func _on_trajectory_changed(is_flip: bool, time_in_step: float) -> void:
+	_knockback_expires_at = _physics_time + time_in_step + flip_knockback_duration if is_flip else -INF
 
 
 func _record_contact(point: Vector2, normal: Vector2) -> void:
@@ -207,5 +208,3 @@ func _sync_motion() -> void:
 	_motion.center_offset = Vector2.UP * radius
 	_motion.gravity = gravity
 	_motion.max_speed = max_speed
-	_motion.boundary = boundary
-	_motion.flippers = flippers

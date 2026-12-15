@@ -1,0 +1,133 @@
+[gd_scene format=3 uid="uid://cq1nve6lsdoul"]
+
+[ext_resource type="Script" uid="uid://bt6yaequyn22l" path="res://experiments/playfield/playfield.gd" id="0_playfield"]
+[ext_resource type="Script" uid="uid://cni0y4imp8kna" path="res://experiments/playfield/walls/wall.gd" id="1_wall"]
+[ext_resource type="Script" uid="uid://b716f37lvkona" path="res://experiments/playfield/outline.gd" id="2_outline"]
+[ext_resource type="Script" uid="uid://dkqd171vy3nbn" path="res://experiments/playfield/flippers/flipper.gd" id="3_flipper"]
+[ext_resource type="PackedScene" path="res://experiments/playfield/bumpers/bumper.tscn" id="4_bumper"]
+[ext_resource type="Script" uid="uid://bg7i2afycju3w" path="res://experiments/playfield/boundary/boundary.gd" id="5_boundary"]
+[ext_resource type="Script" uid="uid://xc7ygwlfjtlf" path="res://experiments/playfield/sample_controls.gd" id="6_controls"]
+
+[sub_resource type="Resource" id="Outline_Boundary"]
+resource_local_to_scene = true
+script = ExtResource("2_outline")
+points = PackedVector2Array(-26, 252, -94, 220, -220, 215, -250, 155, -230, 106, -250, 62, -250, -114, 250, -114, 250, 62, 230, 106, 250, 155, 220, 215, 94, 220, 26, 252)
+radii = PackedFloat32Array(0, 0, 18, 14, 8, 16, 0, 0, 16, 8, 14, 18, 0, 0)
+bulges = PackedFloat32Array(0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0)
+sections = Array[Dictionary]([{"kind": 3, "flipper": {"root_at_end": true, "root_diameter": 27.6306, "tip_diameter": 7.578659, "travel": 40, "raise_speed": 720, "return_speed": 420, "direction": -1, "input_side": 0, "restitution": 0.1}}, {"kind": 0, "restitution": 0.1}, {"kind": 0, "restitution": 0.8}, {"kind": 0}, {"kind": 2}, {"kind": 0}, {"kind": 0}, {"kind": 0}, {"kind": 2}, {"kind": 0}, {"kind": 0, "restitution": 0.8}, {"kind": 0, "restitution": 0.1}, {"kind": 3, "flipper": {"root_at_end": false, "root_diameter": 27.6306, "tip_diameter": 7.578659, "travel": 40, "raise_speed": 720, "return_speed": 420, "direction": 1, "input_side": 1, "restitution": 0.1}}, {"kind": 1}])
+
+[sub_resource type="Resource" id="Half_Boundary"]
+resource_local_to_scene = true
+script = ExtResource("2_outline")
+points = PackedVector2Array(-26, 252, -94, 220, -220, 215, -250, 155, -230, 106, -250, 62, -250, -114)
+radii = PackedFloat32Array(0, 0, 18, 14, 8, 16, 0)
+bulges = PackedFloat32Array(0, 0, 0, 0, 0, 0, 0)
+sections = Array[Dictionary]([{"kind": 3, "flipper": {"root_at_end": true, "root_diameter": 27.6306, "tip_diameter": 7.578659, "travel": 40, "raise_speed": 720, "return_speed": 420, "direction": -1, "input_side": 0, "restitution": 0.1}}, {"kind": 0, "restitution": 0.1}, {"kind": 0, "restitution": 0.8}, {"kind": 0}, {"kind": 2}, {"kind": 0}, {"kind": 0}])
+
+[sub_resource type="Resource" id="Outline_InnerIsland"]
+resource_local_to_scene = true
+script = ExtResource("2_outline")
+points = PackedVector2Array(0, -161, -42, -126, -29, -78, 0, -62, 29, -78, 42, -126)
+radii = PackedFloat32Array(8, 15, 14, 10, 14, 15)
+bulges = PackedFloat32Array(0, 0, 0, 0, 0, 0)
+
+[sub_resource type="Resource" id="Half_InnerIsland"]
+resource_local_to_scene = true
+script = ExtResource("2_outline")
+points = PackedVector2Array(0, -161, -42, -126, -29, -78, 0, -62)
+radii = PackedFloat32Array(8, 15, 14, 10)
+bulges = PackedFloat32Array(0, 0, 0, 0)
+
+[sub_resource type="Resource" id="Resource_fivoh"]
+resource_local_to_scene = true
+script = ExtResource("2_outline")
+points = PackedVector2Array(-212, -16, -130, -15, -130, 85, -72, 85)
+radii = PackedFloat32Array(0, 70, 20, 0)
+bulges = PackedFloat32Array(0, 0, 0, 0)
+
+[sub_resource type="Resource" id="Resource_eaggu"]
+resource_local_to_scene = true
+script = ExtResource("2_outline")
+points = PackedVector2Array(-221, 88, -94, 220)
+radii = PackedFloat32Array(0, 0)
+bulges = PackedFloat32Array(0.26854664, 0)
+
+[sub_resource type="Resource" id="Resource_1ww83"]
+resource_local_to_scene = true
+script = ExtResource("2_outline")
+points = PackedVector2Array(221, 88, 94, 220)
+radii = PackedFloat32Array(0, 0)
+bulges = PackedFloat32Array(-0.26854664, 0)
+
+[node name="PlayfieldSample" type="Node2D" unique_id=1690373295]
+script = ExtResource("0_playfield")
+metadata/_playfield_pairs = {
+"bumper-left": "bumper-right",
+"guide-left": "guide-right"
+}
+
+[node name="Boundary" type="StaticBody2D" parent="." unique_id=1192619927]
+script = ExtResource("5_boundary")
+line_color = Color(0.8089131, 0.78031313, 0.3679515, 1)
+line_width = 2.0
+outline = SubResource("Outline_Boundary")
+metadata/_playfield_half = {
+"begin": 0.0,
+"begin_section": {"kind": 1},
+"end": -1.0,
+"first": false,
+"last": false,
+"outline": SubResource("Half_Boundary")
+}
+
+[node name="InnerIsland" type="StaticBody2D" parent="." unique_id=1909537549]
+script = ExtResource("1_wall")
+closed = true
+outline = SubResource("Outline_InnerIsland")
+metadata/_playfield_half = {
+"begin": 0.0,
+"end": 0.0,
+"first": true,
+"last": true,
+"outline": SubResource("Half_InnerIsland")
+}
+
+[node name="LongFillet" type="StaticBody2D" parent="." unique_id=1470166959]
+script = ExtResource("1_wall")
+outline = SubResource("Resource_fivoh")
+
+[node name="GuideLeft" type="StaticBody2D" parent="." unique_id=808216539]
+position = Vector2(-4, 0)
+script = ExtResource("1_wall")
+outline = SubResource("Resource_eaggu")
+metadata/_playfield_id = "guide-left"
+
+[node name="GuideRight" type="StaticBody2D" parent="." unique_id=225781346]
+position = Vector2(4, 0)
+script = ExtResource("1_wall")
+outline = SubResource("Resource_1ww83")
+metadata/_playfield_id = "guide-right"
+
+[node name="FreeFlipper" type="StaticBody2D" parent="." unique_id=26012704]
+position = Vector2(124, 128)
+rotation = -0.36
+script = ExtResource("3_flipper")
+length = 77.0
+travel = 34.0
+
+[node name="LeftBumper" parent="." unique_id=2055494555 instance=ExtResource("4_bumper")]
+position = Vector2(-144, -128)
+radius = 41.19211
+metadata/_playfield_id = "bumper-left"
+
+[node name="RightBumper" parent="." unique_id=274933707 instance=ExtResource("4_bumper")]
+position = Vector2(144, -128)
+rotation = 3.1415927
+radius = 41.19211
+metadata/_playfield_id = "bumper-right"
+
+[node name="CenterBumper" parent="." unique_id=2090818082 instance=ExtResource("4_bumper")]
+radius = 28.0
+
+[node name="SampleControls" type="Node" parent="."]
+script = ExtResource("6_controls")

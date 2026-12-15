@@ -1,35 +1,36 @@
-class_name PinballLab
+class_name Main
 extends Node2D
 
 signal bumper_hit(center: Vector2)
 
+const Flipper = preload("res://experiments/playfield/flippers/flipper.gd")
+const ExitCheck = preload("res://main/exit_check.gd")
+const BumperFlash = preload("res://main/bumper_flash.gd")
+const HIT_SOUND = preload("res://pinball/hit.tres")
+const WAVE = preload("res://combat/shockwave.tscn")
+
 @export_range(0.0, 1.0, 0.05, "suffix:s") var respawn_delay: float = 0.45
 
+var _exit := ExitCheck.new()
+var _escaped: Array[Node] = []
 var enemies: Array[Enemy] = []
 var _spawn_position: Vector2
 var _respawn_remaining: float = 0.0
 
-@onready var ball: PinballBall = $Playfield/Actors/Ball
-@onready var flippers: PinballFlippers = $Playfield/Flippers
-@onready var boundary: PinballBoundary = $Playfield/Boundary
+@onready var ball: Ball = $Actors/Ball
+@onready var field: Playfield = $Playfield
 @onready var spawner: EnemySpawner = $EnemySpawner
 @onready var routes: EnemyRoutes = $Routes
 @onready var crowd: CrowdManager = $CrowdManager
 @onready var _damage_numbers: DamageNumberSpawner = $DamageNumbers/Spawner
-@onready var _shockwaves: Node2D = $Playfield/Shockwaves
+@onready var _shockwaves: Node2D = $Shockwaves
 
 
 func _ready() -> void:
-	ball.boundary = boundary
-	ball.flippers = flippers
 	_spawn_position = ball.center_position
-	var bumpers: Array[PinballBumper] = []
-	for child: Node in $Playfield.find_children("*", "", true, false):
-		var bumper := child as PinballBumper
-		if bumper != null:
-			bumpers.append(bumper)
-			bumper.hit_occurred.connect(_on_bumper_hit.bind(bumper))
-	routes.setup(boundary, bumpers)
+	ball.bumper_hit.connect(_on_bumper_hit)
+	ball.traveled.connect(_on_ball_traveled)
+	routes.setup(field)
 	spawner.setup(_can_spawn_enemy)
 	routes.prepare(spawner.enemy_radius)
 	spawner.enemy_spawned.connect(_on_enemy_spawned)
@@ -43,15 +44,21 @@ func _physics_process(delta: float) -> void:
 func advance(delta: float) -> void:
 	if delta <= 0:
 		return
+	_escaped.clear()
 	routes.refresh()
+	_exit.refresh(field, routes.area, routes.passage)
 	var left_pressed := Input.is_action_pressed(&"pinball_left")
 	var right_pressed := Input.is_action_pressed(&"pinball_right")
-	var swings := flippers.plan_motion(left_pressed, right_pressed)
-	flippers.advance(delta, left_pressed, right_pressed)
-	_advance_enemies(delta, swings)
+	var swings: Array[Flipper.Swing] = []
+	for item in field.get_flippers():
+		var pressed := left_pressed if item.input_side == Flipper.InputSide.LEFT else right_pressed
+		swings.append(item.plan_motion(pressed))
+	for swing in swings:
+		(swing.flipper as Flipper).apply_motion(delta, swing)
+	_advance_enemies(delta)
 	if ball.active:
 		ball.advance(delta, swings, enemies)
-		if boundary.to_local(ball.center_position).y > boundary.bottom + 120.0:
+		if ball in _escaped or _exit.out_of_bounds(ball.center_position):
 			ball.drain()
 			_respawn_remaining = respawn_delay
 	else:
@@ -61,8 +68,10 @@ func advance(delta: float) -> void:
 	# 移動処理中に反復対象が変わらないよう、すべての移動が終わってから退出を処理する。
 	for index in range(enemies.size() - 1, -1, -1):
 		var enemy := enemies[index]
-		if boundary.has_exited(enemy.center_position, enemy.radius):
+		if enemy in _escaped:
 			enemy.finish(Enemy.ExitReason.ESCAPED)
+		elif _exit.out_of_bounds(enemy.center_position):
+			enemy.finish(Enemy.ExitReason.OUT_OF_BOUNDS)
 	spawner.advance(delta)
 	if _shockwaves.get_child_count() > 0:
 		var hurtboxes := Enemy.hurtboxes(enemies)
@@ -77,19 +86,18 @@ func place_ball(point: Vector2, initial_velocity: Vector2 = Vector2.ZERO) -> voi
 
 
 func reset_ball() -> void:
-	flippers.reset_input()
 	place_ball(_spawn_position)
 
 
 ## 予測した打球の方向付き速度をワールド座標系で返す。予測できない場合はゼロベクトルを返す。
 func predict_shot() -> Vector2:
-	return $Playfield/ShotGuide.predict_shot()
+	return $ShotGuide.predict_shot()
 
 
-func _advance_enemies(delta: float, _swings: Array[PinballFlipper.Swing]) -> void:
+func _advance_enemies(delta: float) -> void:
 	for enemy: Enemy in enemies:
 		enemy.prepare(delta)
-	crowd.calculate(enemies, delta, boundary.exit_target())
+	crowd.calculate(enemies, delta, routes.exit_target)
 	for enemy: Enemy in enemies:
 		enemy.advance(delta)
 
@@ -116,6 +124,7 @@ func _can_spawn_enemy(point: Vector2, radius: float) -> bool:
 
 func _on_enemy_spawned(enemy: Enemy) -> void:
 	enemies.append(enemy)
+	enemy.traveled.connect(_on_enemy_traveled.bind(enemy))
 	enemy.removed.connect(_on_enemy_removed)
 	enemy.damaged.connect(_damage_numbers.spawn)
 	enemy.start(routes)
@@ -125,11 +134,26 @@ func _on_enemy_removed(enemy: Enemy, _reason: Enemy.ExitReason) -> void:
 	enemies.erase(enemy)
 
 
-func _on_bumper_hit(_point: Vector2, source: CharacterBody2D, bumper: PinballBumper) -> void:
-	if source == ball or source == null:
-		bumper_hit.emit(bumper.global_position)
-		if bumper.shockwave_scene != null:
-			var wave := bumper.shockwave_scene.instantiate() as Shockwave
-			wave.position = _shockwaves.to_local(bumper.global_position)
-			_shockwaves.add_child(wave)
+func _on_ball_traveled(start: Vector2, end: Vector2, _from: float, _to: float) -> void:
+	if _exit.crosses_passage(start, end):
+		_escaped.append(ball)
 
+
+func _on_enemy_traveled(start: Vector2, end: Vector2, enemy: Enemy) -> void:
+	if _exit.crosses_passage(start, end):
+		_escaped.append(enemy)
+
+
+func _on_bumper_hit(bumper: StaticBody2D, point: Vector2) -> void:
+	var flash := bumper.get_node_or_null("Flash") as BumperFlash
+	if not flash:
+		flash = BumperFlash.new()
+		flash.name = "Flash"
+		bumper.add_child(flash)
+	flash.play()
+	CameraShake.request(0.35)
+	Sound.request(SoundRequest.new(HIT_SOUND, point, bumper))
+	bumper_hit.emit(bumper.global_position)
+	var wave := WAVE.instantiate() as Shockwave
+	wave.position = _shockwaves.to_local(bumper.global_position)
+	_shockwaves.add_child(wave)

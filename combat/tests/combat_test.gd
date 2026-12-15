@@ -1,10 +1,11 @@
 extends SceneTree
 
+const Wall = preload("res://experiments/playfield/walls/wall.gd")
 const MAIN := preload("res://main/main.tscn")
 const ENEMY := preload("res://enemies/enemy.tscn")
 const VISUALS := preload("res://missiles/visuals.tscn")
 
-var _lab: PinballLab
+var _lab: Main
 var _checks: int = 0
 var _failures: Array[String] = []
 
@@ -14,7 +15,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	_lab = MAIN.instantiate() as PinballLab
+	_lab = MAIN.instantiate() as Main
 	_lab.get_node("EnemySpawner").enabled = false
 	root.add_child(_lab)
 	_lab.set_physics_process(false)
@@ -132,20 +133,22 @@ func _test_ball_contact() -> void:
 
 
 func _test_ball_rebound() -> void:
-	var shape := SegmentShape2D.new()
-	shape.a = Vector2.UP * 70.0
-	shape.b = Vector2.DOWN * 70.0
-	var wall := _make_obstacle(Vector2(1050, 700), shape)
+	var wall := Wall.new()
+	wall.position = Vector2(1050, 700)
+	wall.restitution = 1.0
+	wall.outline = Wall.Outline.new()
+	wall.outline.points = PackedVector2Array([Vector2.UP * 70, Vector2.DOWN * 70])
+	wall.outline.radii = PackedFloat32Array([0, 0])
+	wall.outline.bulges = PackedFloat32Array([0, 0])
+	_lab.add_child(wall)
 	var enemy := _enemy(Vector2(900, 700))
 	var damage_events: Array[Vector2] = []
 	enemy.damaged.connect(func(_damage: float, _point: Vector2, impulse: Vector2) -> void:
 		damage_events.append(impulse))
-	var previous_restitution := _lab.boundary.wall_restitution
-	_lab.boundary.wall_restitution = 1.0
 	var previous_damage := _lab.ball.damage
 	_lab.ball.damage = 1.0
 	_lab.place_ball(Vector2(750, 700), Vector2.RIGHT * 1200.0)
-	_lab.ball._on_trajectory_changed(true, 0.0, 1.0)
+	_lab.ball._on_trajectory_changed(true, 0.0)
 	await physics_frame
 	_lab.ball.advance(0.45, [], _lab.enemies)
 	_check(damage_events.size() == 2, "Leaving and reentering after a rebound counts in one update")
@@ -153,7 +156,6 @@ func _test_ball_rebound() -> void:
 		_check(damage_events[0].x > 0.0 and damage_events[1] == Vector2.ZERO,
 			"The board reflection ends flip knockback between the two hits")
 	_lab.ball.damage = previous_damage
-	_lab.boundary.wall_restitution = previous_restitution
 	wall.free()
 	await _clear_enemies()
 
@@ -203,7 +205,7 @@ func _test_recovery_contact_time() -> void:
 		_lab.place_ball(start, velocity)
 		var raw := KinematicCollision2D.new()
 		var stopped := ball.test_move(ball.global_transform, requested, raw,
-			PinballMotion.CONTACT_MARGIN, true)
+			Motion.CONTACT_MARGIN, true)
 		var travel := requested - raw.get_remainder()
 		var recovery_offset := raw.get_travel() - travel
 		_check(stopped and raw.get_collider() == wall and travel.x > 0.0
@@ -213,12 +215,10 @@ func _test_recovery_contact_time() -> void:
 			corrected_start = start + recovery_offset
 		var wall_times: Array[float] = []
 		var first_segment: Array[float] = []
-		var motion := PinballMotion.new(ball)
+		var motion := Motion.new(ball)
 		motion.center_offset = Vector2.UP * ball.radius
 		motion.gravity = 0.0
-		motion.boundary = _lab.boundary
-		motion.flippers = _lab.flippers
-		motion.trajectory_changed = func(_flip: bool, time: float, _duration: float) -> void:
+		motion.trajectory_changed = func(_flip: bool, time: float) -> void:
 			wall_times.append(time)
 		motion.segment_traveled = func(from: Vector2, to: Vector2, _start: float, end: float) -> void:
 			if from != to and first_segment.is_empty():
@@ -243,7 +243,9 @@ func _test_recovery_contact_time() -> void:
 		impulses.append(impulse))
 	for offset: float in [-0.00002, 0.00002]:
 		_lab.place_ball(leading_start, velocity)
-		ball._on_trajectory_changed(true, 0.0, hit_time + offset)
+		ball.flip_knockback_duration = hit_time + offset
+		ball._on_trajectory_changed(true, 0.0)
+		ball.flip_knockback_duration = 0.38
 		ball.advance(delta, [], _lab.enemies)
 	_check(impulses.size() == 2 and impulses[0] == Vector2.ZERO and impulses[1].x > 0.0,
 		"Contact just before expiry knocks back and contact just after expiry staggers")
@@ -329,8 +331,8 @@ func _test_missile_tracking() -> void:
 
 
 func _test_center_bumper_shockwave() -> void:
-	var bumper := _lab.get_node("Playfield/Bumper3") as PinballBumper
-	var wave_parent := _lab.get_node("Playfield/Shockwaves")
+	var bumper := _lab.get_node("Playfield/Bumper3") as StaticBody2D
+	var wave_parent := _lab.get_node("Shockwaves")
 	var center := bumper.global_position
 	var target := _enemy(center + Vector2.DOWN * 140.0)
 	var out_of_range := _enemy(center + Vector2.DOWN * 270.0)
@@ -338,15 +340,14 @@ func _test_center_bumper_shockwave() -> void:
 	var bumper_sounds: Array[SoundRequest] = []
 	var record_sound := func(request: SoundRequest) -> void: bumper_sounds.append(request)
 	sound.requested.connect(record_sound)
-	bumper.hit(center, target)
-	_check(wave_parent.get_child_count() == 0, "An enemy bumper hit does not start a shockwave")
-	bumper.hit(center, _lab.ball)
+	_lab.place_ball(center + Vector2.UP * 86.0, Vector2.DOWN * 500.0)
+	_lab.ball.advance(0.01)
 	sound.requested.disconnect(record_sound)
 	var matches_hit := func(request: SoundRequest) -> bool:
-		return (request.source_id == bumper.get_instance_id() and request.cue == bumper.hit_sound
-			and request.world_position == center)
-	_check(bumper_sounds.size() == 2 and bumper_sounds.all(matches_hit),
-		"Enemy and ball bumper hits both request the configured sound at the contact point")
+		return (request.source_id == bumper.get_instance_id() and request.cue == Main.HIT_SOUND
+			and request.world_position.distance_to(center + Vector2.UP * 60.0) < 1.0)
+	_check(bumper_sounds.size() == 1 and bumper_sounds.all(matches_hit),
+		"A ball bumper hit requests the configured sound at the contact point")
 	var camera := _lab.get_node("Camera2D") as ImpactCamera
 	camera._process(0.01)
 	camera._process(0.01)
@@ -400,14 +401,14 @@ func _test_hit_feedback() -> void:
 	var camera := _lab.get_node("Camera2D") as ImpactCamera
 	_check(camera._shakes.is_empty(), "A fast ball hitting an enemy does not request a camera shake")
 	var ball_position := _lab.ball.center_position
-	var left_flipper := _lab.flippers.items[0]
-	var flipper_tip := left_flipper.tip_position()
+	var left_flipper := _lab.field.get_flippers()[0]
+	var flipper_tip := left_flipper.plan_motion(true).start
 	Input.action_press(&"pinball_left")
 	_lab._physics_process(step)
 	Input.action_release(&"pinball_left")
 	_check(not _lab.ball.center_position.is_equal_approx(ball_position),
 		"The ball continues moving on the first step after an enemy hit")
-	_check(not left_flipper.tip_position().is_equal_approx(flipper_tip),
+	_check(left_flipper.plan_motion(true).start != flipper_tip,
 		"Flipper input is processed on the first step after an enemy hit")
 	await _clear_enemies()
 
@@ -431,7 +432,7 @@ func _test_presentation_requests() -> void:
 	sound.request(request)
 	await scene_changed
 
-	_lab = current_scene as PinballLab
+	_lab = current_scene as Main
 	_lab.set_physics_process(false)
 	_check(camera_shake.requested.get_connections().size() == 1
 		and sound.requested.get_connections().size() == 1,

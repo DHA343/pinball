@@ -1,6 +1,8 @@
 extends CanvasLayer
 
-@export var boundary: PinballBoundary
+const Boundary = preload("res://experiments/playfield/boundary/boundary.gd")
+
+@export var boundary: Boundary
 
 @export_group("Appearance")
 @export var checker_material: ShaderMaterial
@@ -14,22 +16,21 @@ func _ready() -> void:
 	_inside.material = checker_material
 	_outside.material = outside_material
 	_outside.color = Color.WHITE
-	boundary.geometry_changed.connect(_refresh)
+	boundary.area_changed.connect(_refresh)
 	_outside.resized.connect(_refresh)
 	_refresh()
 
 
 func _refresh() -> void:
-	var view := _outside.get_rect()
-	var start := boundary.to_local(view.position)
-	var end := boundary.to_local(view.end)
-	_outside.set_instance_shader_parameter("half_width", boundary.width * 0.5)
-	_outside.set_instance_shader_parameter("view_left", start.x)
-	_outside.set_instance_shader_parameter("view_width", end.x - start.x)
-
+	var area := boundary.play_area()
 	_inside.transform = boundary.global_transform
-	_inside.polygon = _fill_outline(Rect2(start, end - start))
-
-
-func _fill_outline(_view: Rect2) -> PackedVector2Array:
-	return boundary.playfield_outline()
+	_inside.polygon = area
+	if area.is_empty():
+		return
+	var bounds := Rect2(boundary.to_global(area[0]), Vector2.ZERO)
+	for point in area:
+		bounds = bounds.expand(boundary.to_global(point))
+	var view := _outside.get_rect()
+	_outside.set_instance_shader_parameter("half_width", bounds.size.x * 0.5)
+	_outside.set_instance_shader_parameter("view_left", view.position.x - bounds.get_center().x)
+	_outside.set_instance_shader_parameter("view_width", view.size.x)

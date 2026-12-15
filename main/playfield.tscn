@@ -1,0 +1,116 @@
+[gd_scene format=3 uid="uid://pmum1c8lc28c"]
+
+[ext_resource type="Script" uid="uid://bt6yaequyn22l" path="res://experiments/playfield/playfield.gd" id="1_field"]
+[ext_resource type="Script" uid="uid://b716f37lvkona" path="res://experiments/playfield/outline.gd" id="2_outline"]
+[ext_resource type="Script" uid="uid://bg7i2afycju3w" path="res://experiments/playfield/boundary/boundary.gd" id="3_boundary"]
+[ext_resource type="PackedScene" path="res://experiments/playfield/bumpers/bumper.tscn" id="4_bumper"]
+
+[sub_resource type="Resource" id="Outline_Boundary"]
+resource_local_to_scene = true
+script = ExtResource("2_outline")
+points = PackedVector2Array(-42, 1044, -298.5, 996.4605, -478.5, 963.0995, -478.5, 0, 478.5, 0, 478.5, 963.0995, 298.5, 996.4605, 42, 1044)
+radii = PackedFloat32Array(0, 0, 15, 63, 63, 15, 0, 0)
+bulges = PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0)
+sections = Array[Dictionary]([{
+"flipper": {
+"direction": -1,
+"input_side": 0,
+"raise_speed": 600.0,
+"restitution": 0.1,
+"return_speed": 420.0,
+"root_at_end": true,
+"root_diameter": 36.0,
+"tip_diameter": 18.0,
+"travel": 18.0
+},
+"kind": 3
+}, {
+"kind": 0,
+"restitution": 0.1
+}, {
+"kind": 0
+}, {
+"kind": 0
+}, {
+"kind": 0
+}, {
+"kind": 0,
+"restitution": 0.1
+}, {
+"flipper": {
+"direction": 1,
+"input_side": 1,
+"raise_speed": 600.0,
+"restitution": 0.1,
+"return_speed": 420.0,
+"root_at_end": false,
+"root_diameter": 36.0,
+"tip_diameter": 18.0,
+"travel": 18.0
+},
+"kind": 3
+}, {
+"kind": 1
+}])
+
+[sub_resource type="Resource" id="Half_Boundary"]
+resource_local_to_scene = true
+script = ExtResource("2_outline")
+points = PackedVector2Array(-42, 1044, -298.5, 996.4605, -478.5, 963.0995, -478.5, 0)
+radii = PackedFloat32Array(0, 0, 15, 63)
+bulges = PackedFloat32Array(0, 0, 0, 0)
+sections = Array[Dictionary]([{
+"flipper": {
+"direction": -1,
+"input_side": 0,
+"raise_speed": 600.0,
+"restitution": 0.1,
+"return_speed": 420.0,
+"root_at_end": true,
+"root_diameter": 36.0,
+"tip_diameter": 18.0,
+"travel": 18.0
+},
+"kind": 3
+}, {
+"kind": 0,
+"restitution": 0.1
+}, {
+"kind": 0
+}, {
+"kind": 0
+}])
+
+[node name="Playfield" type="Node2D" unique_id=1779399686]
+script = ExtResource("1_field")
+
+[node name="Boundary" type="StaticBody2D" parent="." unique_id=438221068]
+collision_mask = 0
+script = ExtResource("3_boundary")
+closed = true
+outline = SubResource("Outline_Boundary")
+metadata/_playfield_half = {
+"begin": 0.0,
+"begin_section": {
+"kind": 1
+},
+"end": 0.0,
+"first": false,
+"last": false,
+"outline": SubResource("Half_Boundary")
+}
+
+[node name="Bumper" parent="." unique_id=883842341 instance=ExtResource("4_bumper")]
+position = Vector2(-255, 282)
+collision_mask = 0
+radius = 54.0
+
+[node name="Bumper2" parent="." unique_id=1489094805 instance=ExtResource("4_bumper")]
+position = Vector2(255, 282)
+collision_mask = 0
+radius = 54.0
+
+[node name="Bumper3" parent="." unique_id=1694713747 instance=ExtResource("4_bumper")]
+position = Vector2(0, 468)
+collision_mask = 0
+radius = 60.0

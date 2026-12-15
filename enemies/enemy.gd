@@ -2,11 +2,12 @@
 class_name Enemy
 extends CharacterBody2D
 
+signal traveled(start: Vector2, end: Vector2)
 signal removed(enemy: Enemy, reason: ExitReason)
 ## amount は攻撃側が算出したダメージ。
 signal damaged(amount: float, point: Vector2, knockback_velocity: Vector2)
 
-enum ExitReason { KILLED, ESCAPED }
+enum ExitReason { KILLED, ESCAPED, OUT_OF_BOUNDS }
 
 const MAX_CONTACTS: int = 8
 
@@ -113,6 +114,10 @@ func advance(delta: float) -> void:
 	var motion := (_movement_velocity + knockback_velocity()) * delta + crowd_motion
 	for _contact in MAX_CONTACTS:
 		var collision := move_and_collide(motion, false, 0.03, true)
+		# 法線方向の位置回復を通過判定に含めない。
+		var travel := motion if not collision else motion - collision.get_remainder()
+		if not travel.is_zero_approx():
+			traveled.emit(center_position - travel, center_position)
 		if collision == null:
 			break
 		var normal := collision.get_normal()

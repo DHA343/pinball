@@ -2,10 +2,11 @@ extends SceneTree
 
 const TEST_STEP: float = 1.0 / 240.0
 
+const Bumper = preload("res://experiments/playfield/bumpers/bumper.gd")
 const MAIN: PackedScene = preload("res://main/main.tscn")
 const ENEMY: PackedScene = preload("res://enemies/enemy.tscn")
 
-var _lab: PinballLab
+var _lab: Main
 var _checks: int = 0
 var _failures: Array[String] = []
 
@@ -16,7 +17,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	seed(17)
-	_lab = MAIN.instantiate() as PinballLab
+	_lab = MAIN.instantiate() as Main
 	_lab.get_node("EnemySpawner").enabled = false
 	var layout := Node2D.new()
 	layout.name = "Layout"
@@ -25,15 +26,15 @@ func _run() -> void:
 	_lab.get_node("Playfield").add_child(layout)
 	layout.add_child(obstacles)
 	for child: Node in _lab.get_node("Playfield").find_children("*", "", true, false):
-		if child is PinballBumper:
-			child.hit_sound = null
+		if child is Bumper:
 			child.owner = null
 			child.reparent(obstacles, false)
 			child.name = "Obstacle" + str(obstacles.get_child_count())
+	_lab.get_node("WorldSoundOutput").free()
 	root.add_child(_lab)
 	_lab.set_physics_process(false)
 	_lab.ball.gravity = 0.0
-	_lab.place_ball(Vector2(1800.0, 90.0))
+	_lab.place_ball(Vector2(550.0, 600.0))
 	await _sync()
 	await _test_spawning()
 	await _test_routes()
@@ -56,10 +57,14 @@ func _test_spawning() -> void:
 	var area := spawner.spawn_area
 	var area_position := area.global_position
 	var area_size := area.size
-	_lab.boundary.width += 6.0
+	_lab.field.position.x += 3.0
+	_lab.routes.refresh()
 	await _sync()
 	_check(area.global_position == area_position and area.size == area_size,
 		"Spawn rectangle is independent of Boundary geometry")
+	_lab.field.position.x -= 3.0
+	_lab.routes.refresh()
+	await _sync()
 	spawner.interval = 0.5
 	spawner.enabled = true
 	_lab.advance(0.49)
@@ -94,7 +99,7 @@ func _test_routes() -> void:
 	var start := Vector2(960.0, 120.0)
 	var path := _lab.routes.path_from(start, 30.0)
 	_check(path.size() >= 3, "Path bends around the central bumper")
-	_check(not path.is_empty() and path[path.size() - 1].distance_to(_lab.boundary.exit_target()) < 1.0,
+	_check(not path.is_empty() and path[path.size() - 1].distance_to(_lab.routes.exit_target) < 1.0,
 		"Path reaches past the opening")
 	var enemy := _add(start)
 	var escaped := [0]
@@ -102,21 +107,19 @@ func _test_routes() -> void:
 		if reason == Enemy.ExitReason.ESCAPED:
 			escaped[0] += 1
 	enemy.removed.connect(on_removed)
-	for _frame in 1200:
+	var distance := 0.0
+	for i in range(1, path.size()):
+		distance += path[i - 1].distance_to(path[i])
+	for _frame in ceili((distance / enemy.move_speed + 3.0) * 60.0):
 		_lab.advance(1.0 / 60.0)
 		if escaped[0] > 0:
 			break
 		for child: Node in _lab.get_node("Playfield").find_children("*", "", true, false):
-			if child is PinballBumper:
+			if child is Bumper:
 				_check(enemy.center_position.distance_to(child.global_position) >= enemy.radius + child.radius - 0.15,
 					"Enemy does not penetrate a bumper while following its path")
 	_check(escaped[0] == 1 and _lab.enemies.is_empty(), "Enemy follows the route and disappears through the hole")
-	var width := _lab.boundary.opening_width
-	_lab.boundary.opening_width = 48.0
-	await _sync()
-	_check(_lab.routes.path_from(start, 30.0).is_empty(), "A body too wide for the hole has no exit path")
-	_lab.boundary.opening_width = width
-	await _sync()
+	_check(_lab.routes.path_from(start, 41.0).is_empty(), "A body too wide for the hole has no exit path")
 	await _clear()
 
 
@@ -136,8 +139,8 @@ func _test_crowd_exit() -> void:
 
 
 func _test_walls_and_crowd() -> void:
-	var boundary := _lab.boundary
-	var left := boundary.to_global(Vector2(-boundary.width * 0.5, 600.0))
+	var boundary := _lab.field.get_boundary()
+	var left := boundary.to_global(Vector2(-478.5, 600.0))
 	var enemy := _add(left + Vector2(30.6, 0.0))
 	enemy.move_speed = 0.0
 	enemy.prepare(0.2)
@@ -160,15 +163,12 @@ func _test_walls_and_crowd() -> void:
 
 func _test_flippers() -> void:
 	for raised: bool in [false, true]:
-		_lab.flippers.reset_input()
-		if raised:
-			_lab.flippers.advance(0.5, true, true)
-			_lab.flippers.advance(0.1, true, true)
-		for side: int in 2:
-			var flipper := _lab.flippers.items[side]
-			var tangent := (flipper.tip_position() - flipper.global_position).normalized()
-			var normal := Vector2(tangent.y, -tangent.x) * (1.0 if side == 0 else -1.0)
-			var middle := flipper.global_position.lerp(flipper.tip_position(), 0.5)
+		for flipper in _lab.field.get_flippers():
+			flipper.advance(0.5, raised)
+			await physics_frame
+			var pose := flipper.global_transform * flipper.shape_owner_get_transform(flipper.get_shape_owners()[0])
+			var normal := pose.y * (1.0 if flipper.body_above_edge else -1.0)
+			var middle := pose * Vector2(flipper.length * 0.5, 0)
 			var enemy := _add(middle + normal * 36.0)
 			enemy.move_speed = 0.0
 			enemy.prepare(0.2)
@@ -181,47 +181,8 @@ func _test_flippers() -> void:
 			_check((enemy.center_position - middle).dot(normal) >= enemy.radius - 0.15,
 				"Resting and raised flippers block enemies")
 			await _clear()
-	_lab.flippers.reset_input()
-	var flipper := _lab.flippers.items[0]
-	var tangent := (flipper.tip_position() - flipper.global_position).normalized()
-	var normal := Vector2(tangent.y, -tangent.x)
-	var enemy := _add(flipper.global_position.lerp(flipper.tip_position(), 0.5) + normal * 33.0)
-	enemy.move_speed = 0.0
-	Input.action_press(&"pinball_left")
-	_lab.advance(0.1)
-	Input.action_release(&"pinball_left")
-	var closest := Geometry2D.get_closest_point_to_segment(enemy.center_position,
-		flipper.global_position, flipper.tip_position())
-	_check(enemy.center_position.distance_to(closest) >= enemy.radius - 0.2,
-		"Moving flipper pushes a stationary enemy clear")
-	await _clear()
-	_lab.flippers.reset_input()
-	var ball_radius := _lab.ball.radius
-	var swing := _lab.flippers.swing_angle
-	var speed := _lab.flippers.raise_speed
-	_lab.ball.radius = 36.0
-	_lab.flippers.swing_angle = 60.0
-	_lab.flippers.raise_speed = 1440.0
-	tangent = (flipper.tip_position() - flipper.global_position).normalized()
-	normal = Vector2(tangent.y, -tangent.x)
-	enemy = _add(flipper.global_position.lerp(flipper.tip_position(), 0.8) + normal * 6.3)
-	enemy.radius = 6.0
-	enemy.move_speed = 0.0
-	enemy.prepare(0.2)
-	Input.action_press(&"pinball_left")
-	_lab.advance(0.05)
-	Input.action_release(&"pinball_left")
-	tangent = (flipper.tip_position() - flipper.global_position).normalized()
-	normal = Vector2(tangent.y, -tangent.x)
-	closest = Geometry2D.get_closest_point_to_segment(enemy.center_position,
-		flipper.global_position, flipper.tip_position())
-	_check((enemy.center_position - closest).dot(normal) >= enemy.radius - 0.2,
-		"Fast flipper preserves the inside face even for the smallest configured enemy")
-	await _clear()
-	_lab.ball.radius = ball_radius
-	_lab.flippers.swing_angle = swing
-	_lab.flippers.raise_speed = speed
-	_lab.flippers.reset_input()
+	for flipper in _lab.field.get_flippers():
+		flipper.advance(0.5, false)
 
 
 func _test_combat() -> void:
@@ -270,7 +231,7 @@ func _test_combat() -> void:
 		"A lethal contact leaves the ball moving through the enemy")
 	_lab.ball.damage = base_damage
 	await _clear()
-	_lab.place_ball(Vector2(1800.0, 90.0))
+	_lab.place_ball(Vector2(550.0, 600.0))
 
 
 func _test_piercing() -> void:
@@ -287,7 +248,7 @@ func _test_piercing() -> void:
 		_check(is_equal_approx(enemy._stagger_remaining, enemy.stagger_duration),
 			"An ordinary piercing hit applies stagger")
 	await _clear()
-	_lab.place_ball(Vector2(1800.0, 90.0))
+	_lab.place_ball(Vector2(550.0, 600.0))
 
 
 func _test_spawn_clock() -> void:

@@ -1,32 +1,38 @@
 class_name ShotPrediction
 extends RefCounted
 
-const STEP: float = 1.0 / 240.0
+const Flipper = preload("res://experiments/playfield/flippers/flipper.gd")
 
 var _query := PhysicsShapeQueryParameters2D.new()
 var _excluded: Array[RID] = []
 
 
-func predict(ball: PinballBall, flippers: PinballFlippers) -> Vector2:
-	if not ball.active or flippers.is_target_disabled(ball.get_instance_id()):
+func predict(ball: Ball, flippers: Array[Flipper]) -> Vector2:
+	if not ball.active:
 		return Vector2.ZERO
-	var swings := flippers.contact_swings(ball, flippers.plan_motion(true, true))
-	if swings.is_empty():
+	var swings: Array[Flipper.Swing] = []
+	var horizon := 0.0
+	var ignored := ball._motion.ignored_flippers()
+	var excluded: Array[RID] = [ball.get_rid()]
+	for body in ball.get_collision_exceptions():
+		excluded.append(body.get_rid())
+	for item in flippers:
+		if not Motion.can_collide(ball, item):
+			excluded.append(item.get_rid())
+			continue
+		var swing := item.plan_motion(true)
+		if swing.stop > 0.0 or item in ignored:
+			swings.append(swing)
+			horizon = maxf(horizon, swing.stop)
+			excluded.append(item.get_rid())
+	if horizon == 0.0:
 		return Vector2.ZERO
-
-	var horizon := flippers.swing_angle / flippers.raise_speed
+	_query.shape = (ball.get_node("CollisionShape2D") as CollisionShape2D).shape
+	_query.collision_mask = ball.collision_mask
+	if excluded != _excluded:
+		_excluded = excluded
+		_query.exclude = excluded
 	var position := ball.center_position
-	var reach := ball.radius + ball.max_speed * horizon
-	var reachable := false
-	for swing: PinballFlipper.Swing in swings:
-		var distance := swing.reach + reach
-		if position.distance_squared_to(swing.origin) <= distance * distance:
-			reachable = true
-			break
-	if not reachable:
-		return Vector2.ZERO
-
-	_prepare_query(ball, flippers, swings)
 	var space := ball.get_world_2d().direct_space_state
 	_query.transform = Transform2D(0.0, position)
 	_query.motion = Vector2.ZERO
@@ -36,43 +42,26 @@ func predict(ball: PinballBall, flippers: PinballFlippers) -> Vector2:
 
 	var velocity := ball.velocity
 	var elapsed := 0.0
-	var step_limit := flippers.motion_step_limit(ball.radius, true, true)
+	var tick := ball.get_physics_process_delta_time() / ball.substeps
 	while elapsed < horizon:
-		var step := minf(minf(STEP, step_limit), horizon - elapsed)
-		velocity = ball.step_velocity(velocity, step)
+		for i in range(ignored.size() - 1, -1, -1):
+			if not ignored[i].overlaps_motion(position, ball.radius):
+				ignored.remove_at(i)
+		var step := minf(tick, horizon - elapsed)
+		velocity = Motion.step_velocity(velocity, tick, ball.gravity, ball.max_speed)
 		_query.transform = Transform2D(0.0, position)
 		_query.motion = velocity * step
 		var travel := space.cast_motion(_query)
 		var collision_time := step * travel[0]
-		var hit := flippers.first_contact(swings, position, velocity, ball.radius, elapsed,
-			collision_time)
+		var hit := Motion.first_contact(swings, position, velocity, ball.radius, elapsed,
+			collision_time, ignored)
 		if not hit.is_empty() and (travel[0] >= 1.0 or hit.time < collision_time):
-			var approach_speed := PinballMotion.flipper_approach_speed(velocity, hit)
-			if PinballMotion.is_flip_shot(hit, approach_speed):
-				var direction := flippers.outward_shot_direction(hit)
-				if direction != Vector2.ZERO:
-					return flippers.shot_velocity(velocity, hit, direction).limit_length(ball.max_speed)
+			var approach_speed := Motion.flipper_approach_speed(velocity, hit)
+			if Motion.is_flip_shot(hit, approach_speed):
+				return Motion.flipper_velocity(velocity, hit, true).limit_length(ball.max_speed)
 			return Vector2.ZERO
 		if travel[0] < 1.0:
 			return Vector2.ZERO
 		position += _query.motion
 		elapsed += step
 	return Vector2.ZERO
-
-
-func _prepare_query(
-	ball: PinballBall, flippers: PinballFlippers, swings: Array[PinballFlipper.Swing],
-) -> void:
-	_query.shape = (ball.get_node("CollisionShape2D") as CollisionShape2D).shape
-	_query.collision_mask = ball.collision_mask
-	var excluded: Array[RID] = [ball.get_rid()]
-	for body: PhysicsBody2D in ball.get_collision_exceptions():
-		excluded.append(body.get_rid())
-	for item: PinballFlipper in flippers.items:
-		if ball in item.get_collision_exceptions():
-			excluded.append(item.get_rid())
-	for swing: PinballFlipper.Swing in swings:
-		excluded.append(swing.flipper.get_rid())
-	if excluded != _excluded:
-		_excluded = excluded
-		_query.exclude = _excluded

@@ -1,10 +1,17 @@
 class_name EnemyRoutes
 extends Node
 
+const Boundary = preload("res://experiments/playfield/boundary/boundary.gd")
+const Wall = preload("res://experiments/playfield/walls/wall.gd")
+const Bumper = preload("res://experiments/playfield/bumpers/bumper.gd")
+
 ## 本体の半径ごとにナビゲーションマップを用意する。フリッパーは動く物理障害物として扱う。
 var revision: int = 0
-var _boundary: PinballBoundary
-var _bumpers: Array[PinballBumper] = []
+var exit_target: Vector2
+var area: PackedVector2Array
+var passage: Dictionary
+var _field: Playfield
+var _boundary: Boundary
 var _maps: Dictionary[float, RID] = {}
 var _regions: Dictionary[float, RID] = {}
 var _fingerprint: Array = []
@@ -14,21 +21,43 @@ func _exit_tree() -> void:
 	_clear_maps()
 
 
-func setup(boundary: PinballBoundary, bumpers: Array[PinballBumper]) -> void:
-	_boundary = boundary
-	_bumpers = bumpers
-	_boundary.geometry_changed.connect(_invalidate)
+func setup(field: Playfield) -> void:
+	_field = field
 	refresh()
 
 
 func refresh() -> void:
-	var current: Array = [_boundary.global_transform]
-	for bumper: PinballBumper in _bumpers:
-		current.append(bumper.global_transform)
-		current.append(bumper.radius)
+	var boundary := _field.get_boundary() as Boundary
+	if boundary != _boundary:
+		if is_instance_valid(_boundary):
+			_boundary.area_changed.disconnect(_update_area)
+		_boundary = boundary
+		if boundary:
+			boundary.area_changed.connect(_update_area)
+		_update_area()
+	elif _fingerprint.is_empty() or _field.global_transform != _fingerprint[0]:
+		_update_area()
+	var current: Array = [_field.global_transform, area, passage]
+	for node in _field.find_children("*", "StaticBody2D", true, false):
+		if node is Bumper:
+			current.append_array([node.global_transform, node.radius])
+		elif node is Wall and node != boundary:
+			current.append_array([node.global_transform, node.line])
 	if current != _fingerprint:
 		_fingerprint = current
 		_invalidate()
+
+
+func _update_area() -> void:
+	area = PackedVector2Array()
+	passage = {}
+	exit_target = Vector2.ZERO
+	if not _boundary:
+		return
+	area = _boundary.global_transform * _boundary.play_area()
+	passage = _boundary.passage()
+	if not passage.is_empty():
+		exit_target = (passage.a + passage.b) * 0.5 + passage.normal * 96.0
 
 
 func prepare(radius: float) -> void:
@@ -38,14 +67,29 @@ func prepare(radius: float) -> void:
 	navigation.cell_size = 3.0
 	navigation.agent_radius = radius + 1.5
 	var geometry := NavigationMeshSourceGeometryData2D.new()
-	var outline := _boundary.traversable_outline()
-	if outline.size() >= 3:
-		geometry.add_traversable_outline(outline)
-	for bumper: PinballBumper in _bumpers:
-		var points := PackedVector2Array()
-		for index in 48:
-			points.append(bumper.to_global(Vector2.RIGHT.rotated(TAU * index / 48.0) * bumper.radius))
-		geometry.add_obstruction_outline(points)
+	if passage.is_empty() or passage.a.distance_to(passage.b) <= 2.0 * navigation.agent_radius:
+		return
+	var extension: Vector2 = passage.normal * 192.0
+	geometry.add_traversable_outline(area)
+	geometry.add_traversable_outline(PackedVector2Array([
+		passage.a, passage.b, passage.b + extension, passage.a + extension,
+	]))
+	for node in _field.find_children("*", "StaticBody2D", true, false):
+		if node is Bumper:
+			var points := PackedVector2Array()
+			for index in 48:
+				var offset: Vector2 = Vector2.RIGHT.rotated(TAU * index / 48.0) * node.radius
+				points.append(node.to_global(offset))
+			geometry.add_obstruction_outline(points)
+		elif node is Wall and node != _boundary:
+			var line: PackedVector2Array = node.global_transform * node.line
+			for i in range(1, line.size()):
+				var a := line[i - 1]
+				var b := line[i]
+				if a.is_equal_approx(b):
+					continue
+				var side := a.direction_to(b).orthogonal() * 0.5
+				geometry.add_obstruction_outline(PackedVector2Array([a + side, b + side, b - side, a - side]))
 	NavigationServer2D.bake_from_source_geometry_data(navigation, geometry)
 	var map := NavigationServer2D.map_create()
 	NavigationServer2D.map_set_cell_size(map, 3.0)
@@ -59,12 +103,12 @@ func prepare(radius: float) -> void:
 
 func path_from(point: Vector2, radius: float) -> PackedVector2Array:
 	prepare(radius)
+	if not _maps.has(radius):
+		return PackedVector2Array()
 	var map: RID = _maps[radius]
 	if NavigationServer2D.map_get_iteration_id(map) == 0:
 		return PackedVector2Array()
-	if _boundary.opening_width <= radius * 2.0 + 3.0:
-		return PackedVector2Array()
-	var target := _boundary.exit_target()
+	var target := exit_target
 	var path := NavigationServer2D.map_get_path(map, point, target, true)
 	if path.is_empty() or path[path.size() - 1].distance_to(target) > 6.0:
 		return PackedVector2Array()

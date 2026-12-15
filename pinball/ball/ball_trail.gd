@@ -10,7 +10,7 @@ var _history: History = History.new()
 var _widths: Curve = Curve.new()
 var _ages: Gradient = Gradient.new()
 
-@onready var _ball: PinballBall = get_parent() as PinballBall
+@onready var _ball: Ball = get_parent() as Ball
 
 
 func _ready() -> void:

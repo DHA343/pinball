@@ -2,7 +2,7 @@ extends Node2D
 
 const Prediction = preload("res://pinball/shot_guide/shot_prediction.gd")
 
-@export var lab: PinballLab
+@export var lab: Main
 
 var _prediction := Prediction.new()
 var _shot_velocity: Vector2 = Vector2.ZERO
@@ -22,4 +22,4 @@ func _draw() -> void:
 
 
 func predict_shot() -> Vector2:
-	return _prediction.predict(lab.ball, lab.flippers)
+	return _prediction.predict(lab.ball, lab.field.get_flippers())
