@@ -1,10 +1,8 @@
 # ピンボール
 
-## 盤面の編集と実行
+## 盤面との関係
 
-盤面を編集するときは [本番用 Playfield](../main/playfield.tscn) を直接開く。ボールを打って確認するときは [Main](../main/main.tscn) を実行する。操作と設定値は [Playfield Editor の打球設定](../experiments/playfield/README.md#打球方式) を参照。
-
-`Main` は `Playfield` をワールド座標 (960, 6) に置く。盤面のローカル原点は上壁の中央で、左右対称軸は X=0。外周フリッパーは `Boundary` が区間設定から生成する。自由配置フリッパーも含め、描画・衝突・接触予測には同じ凸多角形と回転軸を使う。
+[盤面](playfield.md) が提供する形状と回転情報を使い、球の移動と予測線を計算する。設定項目は [Playfield Editor の打球方式](../../experiments/playfield/README.md#打球方式) を参照。
 
 ## 打球と衝突
 
@@ -37,7 +35,7 @@
 
 ## 退出と再出現
 
-球の中心が実際の移動で Passage を内側から外側へ横切ると正常退出となる。Gap やフリッパーから一時的に外に出ても正常退出にはならない。プレイエリアとフリッパーの全可動範囲を囲む矩形を各辺 120 px 広げ、その外に中心が出ると異常退出となる。どちらも `Main` が球を再出現させる。位置回復や再配置は通過判定に含めない。
+球の中心が Passage を内側から外側へ横切るか、[盤面の許容範囲](playfield.md#プレイエリアと退出) を出ると、`Main` が `Ball.drain()` を呼ぶ。`respawn_delay` の経過後に `reset_ball()` で再出現させる。
 
 ## 予測線
 
@@ -47,9 +45,9 @@
 
 ## 背景
 
-`playfield/background/` の背景は `Boundary.play_area()` の内側をチェック柄で塗り、左右の範囲から外側のグラデーションを決める。
+`pinball/playfield/background/` の背景は `Boundary.play_area()` の内側をチェック柄で塗り、左右の範囲から外側のグラデーションを決める。
 
-チェック柄は 32 px 四方。`main` の `Background` ノードを選び、**Appearance → Checker Material → Shader Parameters** の **Checker Color A / B** で配色を設定する。外側の配色と減衰幅は **Outside Material → Shader Parameters** の **Gradient Texture** と **Fade Length** で設定する。各マテリアルの初期値は `playfield/background/` の共通リソースを使う。
+チェック柄は 32 px 四方。内側の配色と外側のグラデーションは別々のマテリアルで設定する。
 
 ## ボールの軌跡
 
