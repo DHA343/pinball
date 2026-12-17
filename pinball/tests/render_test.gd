@@ -1,5 +1,7 @@
 extends SceneTree
 
+const PREVIEW_DIR := "res://.dev/temp/pinball_render_test"
+
 var _failures: Array[String] = []
 
 
@@ -8,7 +10,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	_check(DirAccess.make_dir_recursive_absolute("res://_temp") == OK, "Preview directory exists")
+	_check(DirAccess.make_dir_recursive_absolute(PREVIEW_DIR) == OK, "Preview directory exists")
 	var scene := load("res://main/main.tscn") as PackedScene
 	var main := scene.instantiate() as Main
 	root.add_child(main)
@@ -55,7 +57,8 @@ func _run() -> void:
 					"No unsolicited direction lines extend from the flipper")
 		if size == Vector2i(1280, 720):
 			background_720p = background
-			_check(output.save_png("res://_temp/pinball_flippers_rest.png") == OK, "Preview saves")
+			_check(output.save_png(PREVIEW_DIR.path_join("pinball_flippers_rest.png")) == OK,
+				"Preview saves")
 
 	root.size = Vector2i(1280, 720)
 	# 設定上の振れ幅が小さいと、ソリッドな衝突形状が静止時の線分と重なる場合がある。
@@ -74,13 +77,15 @@ func _run() -> void:
 		var old_pixel := old_midpoint * (2.0 / 3.0)
 		_check(_brightness(raised, old_pixel, 2.0) < _brightness(background_720p, old_pixel, 2.0) + 0.08,
 			"Resting segment disappears when raised")
-	_check(raised.save_png("res://_temp/pinball_flippers_raised.png") == OK, "Raised preview saves")
+	_check(raised.save_png(PREVIEW_DIR.path_join("pinball_flippers_raised.png")) == OK,
+		"Raised preview saves")
 	for item in items:
 		item.advance(0.5, false)
 		item.travel = 18.0
 	post.enabled = true
 	await _draw_frames()
-	_check(root.get_texture().get_image().save_png("res://_temp/pinball_optional_crt.png") == OK,
+	var crt := root.get_texture().get_image()
+	_check(crt.save_png(PREVIEW_DIR.path_join("pinball_optional_crt.png")) == OK,
 		"Migrated effects remain available")
 	post.enabled = false
 	await _draw_frames()

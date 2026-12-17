@@ -6,4 +6,4 @@ Thumbs.db
 .idea/
 *.log
 
-_temp/
+/.dev/
