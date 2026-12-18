@@ -2,8 +2,8 @@ extends SceneTree
 
 const MAIN: PackedScene = preload("res://main/main.tscn")
 const STEP: float = 1.0 / 120.0
-const Flipper = preload("res://experiments/playfield/flippers/flipper.gd")
-const Wall = preload("res://experiments/playfield/walls/wall.gd")
+const Flipper = preload("res://pinball/playfield/flippers/flipper.gd")
+const Wall = preload("res://pinball/playfield/walls/wall.gd")
 
 var _main: Main
 var _flippers: Array[Flipper]

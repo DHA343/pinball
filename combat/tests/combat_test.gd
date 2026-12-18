@@ -1,6 +1,6 @@
 extends SceneTree
 
-const Wall = preload("res://experiments/playfield/walls/wall.gd")
+const Wall = preload("res://pinball/playfield/walls/wall.gd")
 const MAIN := preload("res://main/main.tscn")
 const ENEMY := preload("res://enemies/enemy.tscn")
 const VISUALS := preload("res://missiles/visuals.tscn")

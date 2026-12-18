@@ -4,7 +4,11 @@
 
 ## 盤面と物理更新
 
-[本番盤面](../../main/playfield.tscn) の `Playfield` が外周と障害物を提供する。[Main.advance()](../../main/main.gd) が物理ティックごとに経路と退出判定を更新し、次の順で処理する。
+[本番盤面](../../pinball/playfield/playfield.tscn) の `Playfield` が外周と障害物を提供する。
+
+[Ball](../../pinball/ball/ball.tscn) は衝突形状、球の描画、軌跡、影をまとめた独立シーンで、Main の `Actors/Ball` に配置する。
+
+[Main.advance()](../../main/main.gd) が物理ティックごとに経路と退出判定を更新し、次の順で処理する。
 
 フリッパーの回転 → 敵の進行方向と群れの補正 → 敵の移動 → 球の移動または再出現の待機 → 敵の退出処理 → 敵の生成 → 衝撃波
 
@@ -24,7 +28,7 @@
 
 ## 開発用の操作
 
-[Playfield Editor](../../experiments/playfield/README.md) で盤面を編集し、[盤面のデバッグ操作](../../debug/README.md) で実行中の衝突形状や敵の配置を確認できる。テストの実行方法は [CLI テスト](../../tests/README.md) を参照。
+[Playfield Editor](../../addons/playfield_workbench/README.md) で盤面を編集し、[盤面のデバッグ操作](../../debug/README.md) で実行中の衝突形状や敵の配置を確認できる。テストの実行方法は [CLI テスト](../../tests/README.md) を参照。
 
 ## データ管理
 

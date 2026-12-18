@@ -7,7 +7,7 @@ signal bounced(point: Vector2, normal: Vector2)
 signal traveled(start: Vector2, end: Vector2, start_time: float, end_time: float)
 signal repositioned
 
-const Flipper = preload("res://experiments/playfield/flippers/flipper.gd")
+const Flipper = preload("res://pinball/playfield/flippers/flipper.gd")
 const BallVisual = preload("res://pinball/ball/ball_visual.gd")
 const BallOutline = preload("res://pinball/ball/ball_outline.gd")
 const MAX_CONTACTS: int = Motion.MAX_CONTACTS

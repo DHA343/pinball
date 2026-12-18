@@ -2,10 +2,10 @@
 class_name Motion
 extends RefCounted
 
-const Flipper = preload("res://experiments/playfield/flippers/flipper.gd")
-const Boundary = preload("res://experiments/playfield/boundary/boundary.gd")
-const Wall = preload("res://experiments/playfield/walls/wall.gd")
-const Bumper = preload("res://experiments/playfield/bumpers/bumper.gd")
+const Flipper = preload("res://pinball/playfield/flippers/flipper.gd")
+const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
+const Wall = preload("res://pinball/playfield/walls/wall.gd")
+const Bumper = preload("res://pinball/playfield/bumpers/bumper.gd")
 
 const MAX_CONTACTS: int = 8
 const CONTACT_MARGIN: float = 0.03

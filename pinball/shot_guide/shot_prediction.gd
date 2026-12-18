@@ -1,7 +1,7 @@
 class_name ShotPrediction
 extends RefCounted
 
-const Flipper = preload("res://experiments/playfield/flippers/flipper.gd")
+const Flipper = preload("res://pinball/playfield/flippers/flipper.gd")
 
 var _query := PhysicsShapeQueryParameters2D.new()
 var _excluded: Array[RID] = []

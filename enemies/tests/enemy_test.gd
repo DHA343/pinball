@@ -2,7 +2,7 @@ extends SceneTree
 
 const TEST_STEP: float = 1.0 / 240.0
 
-const Bumper = preload("res://experiments/playfield/bumpers/bumper.gd")
+const Bumper = preload("res://pinball/playfield/bumpers/bumper.gd")
 const MAIN: PackedScene = preload("res://main/main.tscn")
 const ENEMY: PackedScene = preload("res://enemies/enemy.tscn")
 

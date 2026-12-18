@@ -1,6 +1,6 @@
 # 盤面
 
-`Main` は [Playfield](../../main/playfield.tscn) をワールド座標 (960, 6) に置く。盤面のローカル原点は上壁の中央で、左右対称軸は X=0。編集操作と設定項目は [Playfield Editor](../../experiments/playfield/README.md) を参照。
+`Main` は [Playfield](../../pinball/playfield/playfield.tscn) をワールド座標 (960, 6) に置く。盤面のローカル原点は上壁の中央で、左右対称軸は X=0。編集操作と設定項目は [Playfield Editor](../../addons/playfield_workbench/README.md) を参照。
 
 ## プレイエリアと退出
 

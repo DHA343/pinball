@@ -1,6 +1,6 @@
 extends CanvasLayer
 
-const Boundary = preload("res://experiments/playfield/boundary/boundary.gd")
+const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
 
 @export var boundary: Boundary
 

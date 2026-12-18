@@ -1,41 +1,21 @@
 [gd_scene format=3 uid="uid://dvdsb43n7d23u"]
 
 [ext_resource type="Script" uid="uid://bf68tj2oh7sco" path="res://main/main.gd" id="1_main"]
-[ext_resource type="PackedScene" path="res://main/playfield.tscn" id="2_field"]
-[ext_resource type="Script" uid="uid://ccxy8hkpg3ugv" path="res://pinball/ball/ball.gd" id="3_ball"]
+[ext_resource type="PackedScene" path="res://pinball/playfield/playfield.tscn" id="2_field"]
+[ext_resource type="PackedScene" path="res://pinball/ball/ball.tscn" id="3_ball"]
 [ext_resource type="Script" uid="uid://bsop2brtcjspr" path="res://presentation/audio/world_sound_output.gd" id="5_audio"]
 [ext_resource type="PackedScene" uid="uid://1cph7125gclc" path="res://presentation/post_processing/post_processing.tscn" id="6_post"]
-[ext_resource type="PackedScene" path="res://presentation/drop_shadow/drop_shadow.tscn" id="7_shadow"]
-[ext_resource type="Resource" path="res://pinball/hit.tres" id="8_sound"]
 [ext_resource type="PackedScene" path="res://enemies/enemy.tscn" id="9_enemy"]
 [ext_resource type="Script" uid="uid://b7xtycwrc5lgt" path="res://enemies/spawn_area.gd" id="10_spawn_area"]
 [ext_resource type="Script" uid="uid://chw0eypgejfm3" path="res://enemies/spawner.gd" id="11_spawner"]
 [ext_resource type="Script" uid="uid://bawug645gica2" path="res://enemies/routes.gd" id="12_routes"]
 [ext_resource type="Script" uid="uid://bn2q3aont3gnx" path="res://enemies/crowd.gd" id="13_crowd"]
 [ext_resource type="Script" uid="uid://bvk5k2uiadu35" path="res://pinball/shot_guide/shot_guide.gd" id="14_guide"]
-[ext_resource type="Script" uid="uid://c2u5qrf72mtbb" path="res://pinball/ball/ball_trail.gd" id="20_trail"]
-[ext_resource type="Script" uid="uid://by24etl70605d" path="res://pinball/ball/ball_visual.gd" id="21_visual"]
-[ext_resource type="Material" uid="uid://cy3c208ylouii" path="res://pinball/ball/silver_band.tres" id="22_band"]
-[ext_resource type="Script" uid="uid://cfcdvhlljdv8f" path="res://pinball/ball/ball_outline.gd" id="23_outline"]
-[ext_resource type="Shader" uid="uid://dj0yhpolusyxb" path="res://pinball/ball/ball_trail.gdshader" id="24_trail_shader"]
 [ext_resource type="PackedScene" path="res://pinball/playfield/background/background.tscn" id="27_background"]
 [ext_resource type="Script" uid="uid://bg6xcak13rp8j" path="res://presentation/camera/impact_camera.gd" id="28_camera"]
 [ext_resource type="Script" uid="uid://cnksh2shqqm2j" path="res://presentation/damage_number/damage_number_spawner.gd" id="29_numbers"]
 [ext_resource type="PackedScene" path="res://presentation/damage_number/damage_number.tscn" id="30_number"]
 [ext_resource type="Script" uid="uid://b2vmsfy0r20hs" path="res://debug/collision_overlay.gd" id="31_collision_overlay"]
-
-[sub_resource type="CircleShape2D" id="CircleShape2D_qs5eo"]
-radius = 24.0
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_trail"]
-shader = ExtResource("24_trail_shader")
-shader_parameter/edge_color_end = 0.75
-
-[sub_resource type="Gradient" id="Gradient_trail"]
-colors = PackedColorArray(0.38431373, 0.92941177, 0.8627451, 1, 0.43137255, 0.65882355, 1, 0)
-
-[sub_resource type="GradientTexture1D" id="GradientTexture1D_trail"]
-gradient = SubResource("Gradient_trail")
 
 [node name="Main" type="Node2D" unique_id=2043606413]
 script = ExtResource("1_main")
@@ -60,48 +40,8 @@ lab = NodePath("..")
 [node name="Actors" type="Node2D" parent="." unique_id=912429531]
 y_sort_enabled = true
 
-[node name="Ball" type="CharacterBody2D" parent="Actors" unique_id=361712701]
-z_index = 2
+[node name="Ball" parent="Actors" unique_id=361712701 instance=ExtResource("3_ball")]
 position = Vector2(780, 564)
-collision_layer = 0
-script = ExtResource("3_ball")
-radius = 24.0
-gravity = 1500.0
-max_speed = 3600.0
-hit_sound = ExtResource("8_sound")
-aura_color = Color(0.38431373, 0.92941177, 0.8627451, 1)
-metadata/_edit_group_ = true
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Actors/Ball" unique_id=1980512776]
-position = Vector2(0, -24)
-shape = SubResource("CircleShape2D_qs5eo")
-
-[node name="Outline" type="Node2D" parent="Actors/Ball" unique_id=2113491907]
-position = Vector2(0, -24)
-script = ExtResource("23_outline")
-radius = 24.0
-tint = Color(0.38431373, 0.92941177, 0.8627451, 1)
-
-[node name="Sphere" type="Node2D" parent="Actors/Ball" unique_id=1266069448]
-material = ExtResource("22_band")
-position = Vector2(0, -24)
-script = ExtResource("21_visual")
-radius = 24.0
-knockback_color = Color(0.96, 0.18, 0.2, 1)
-
-[node name="Trail" type="Line2D" parent="Actors/Ball" unique_id=1772912489]
-top_level = true
-z_as_relative = false
-material = SubResource("ShaderMaterial_trail")
-texture = SubResource("GradientTexture1D_trail")
-texture_mode = 2
-joint_mode = 2
-script = ExtResource("20_trail")
-width_scale = 1.1
-
-[node name="DropShadow" parent="Actors/Ball" unique_id=1561716622 instance=ExtResource("7_shadow")]
-position = Vector2(0, 4)
-size = Vector2(36, 14.400001)
 
 [node name="Enemies" type="Node2D" parent="Actors" unique_id=1405321490]
 y_sort_enabled = true

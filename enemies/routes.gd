@@ -1,9 +1,9 @@
 class_name EnemyRoutes
 extends Node
 
-const Boundary = preload("res://experiments/playfield/boundary/boundary.gd")
-const Wall = preload("res://experiments/playfield/walls/wall.gd")
-const Bumper = preload("res://experiments/playfield/bumpers/bumper.gd")
+const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
+const Wall = preload("res://pinball/playfield/walls/wall.gd")
+const Bumper = preload("res://pinball/playfield/bumpers/bumper.gd")
 
 ## 本体の半径ごとにナビゲーションマップを用意する。フリッパーは動く物理障害物として扱う。
 var revision: int = 0

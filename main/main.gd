@@ -3,9 +3,9 @@ extends Node2D
 
 signal bumper_hit(center: Vector2)
 
-const Flipper = preload("res://experiments/playfield/flippers/flipper.gd")
-const ExitCheck = preload("res://main/exit_check.gd")
-const BumperFlash = preload("res://main/bumper_flash.gd")
+const Flipper = preload("res://pinball/playfield/flippers/flipper.gd")
+const ExitCheck = preload("res://pinball/playfield/exit_check.gd")
+const BumperFlash = preload("res://pinball/playfield/bumpers/bumper_flash.gd")
 const HIT_SOUND = preload("res://pinball/hit.tres")
 const WAVE = preload("res://combat/shockwave.tscn")
 
