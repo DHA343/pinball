@@ -11,10 +11,10 @@ config_version=5
 [application]
 
 config/name="Prototype"
-config/use_custom_user_dir=true
-config/use_custom_user_dir.editor=false
 run/main_scene="res://main/main.tscn"
+config/use_custom_user_dir=true
 config/features=PackedStringArray("4.8", "Forward Plus")
+config/use_custom_user_dir.editor=false
 
 [audio]
 
@@ -22,10 +22,10 @@ buses/default_bus_layout="res://presentation/audio/default_bus_layout.tres"
 
 [autoload]
 
-_mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 CameraShake="*res://presentation/camera/camera_shake.gd"
 Sound="*res://presentation/audio/sound.gd"
 DebugDock="*res://addons/debug_dock/autoload.gd"
+_mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 
 [debug_dock]
 
@@ -42,7 +42,7 @@ window/stretch/mode="canvas_items"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg", "res://addons/debug_dock/plugin.cfg", "res://addons/playfield_workbench/plugin.cfg")
+enabled=PackedStringArray("res://addons/debug_dock/plugin.cfg", "res://addons/godot_ai/plugin.cfg", "res://addons/playfield_workbench/plugin.cfg")
 
 [input]
 
