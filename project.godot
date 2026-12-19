@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="Prototype"
+config/name="Project Pinball"
 run/main_scene="res://main/main.tscn"
 config/use_custom_user_dir=true
 config/features=PackedStringArray("4.8", "Forward Plus")
