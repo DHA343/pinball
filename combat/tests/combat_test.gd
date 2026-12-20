@@ -3,7 +3,7 @@ extends SceneTree
 const Wall = preload("res://pinball/playfield/walls/wall.gd")
 const MAIN := preload("res://main/main.tscn")
 const ENEMY := preload("res://enemies/enemy.tscn")
-const VISUALS := preload("res://missiles/visuals.tscn")
+const VISUALS := preload("res://attacks/projectiles/visuals.tscn")
 
 var _lab: Main
 var _checks: int = 0
@@ -310,23 +310,14 @@ func _test_missiles() -> void:
 func _test_missile_tracking() -> void:
 	var growing := _enemy(Vector2(800, 700), false)
 	var grown := _enemy(Vector2(900, 700))
-	var homing := preload("res://missiles/homing_2.tscn").instantiate() as Projectile
-	_lab.ball.get_parent().add_child(homing)
-	homing.spawn(Vector2(700, 700), Vector2.ZERO, 0.0)
-	homing.advance(0.01, _lab.enemies)
-	_check(homing.get_target() == grown and not growing.can_be_tracked(),
-		"A homing missile chooses a grown target over a nearer growing enemy")
-	homing.free()
-	for path: String in ["res://missiles/archive/missile.tscn", "res://missiles/missile.tscn"]:
-		var scene := load(path) as PackedScene
-		var archived := scene.instantiate() as Missile
-		_lab.ball.get_parent().add_child(archived)
-		archived.launch(Vector2(700, 700), Vector2.RIGHT, grown, 0.0, 600.0)
-		archived.start_homing(grown)
-		archived.advance(0.01, _lab.enemies)
-		_check(archived.active and archived.max_hits == 0 and archived.get_target() == grown,
-			"Archived missile scenes load and still use their homing launch")
-		archived.free()
+	var seeker := preload("res://attacks/projectiles/seeker.tscn").instantiate() as Projectile
+	seeker.set("straight_enabled", false)
+	_lab.ball.get_parent().add_child(seeker)
+	seeker.spawn(Vector2(700, 700), Vector2.ZERO, 0.0)
+	seeker.advance(0.01, _lab.enemies)
+	_check(seeker.get_target() == grown and not growing.can_be_tracked(),
+		"A seeker chooses a grown target over a nearer growing enemy")
+	seeker.free()
 	await _clear_enemies()
 
 

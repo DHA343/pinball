@@ -22,8 +22,8 @@
 | [Playfield Editor](playfield_editor.md) | エディター連携、スクリプト構成、確認済み操作と未解決事項 |
 | [ピンボール](pinball.md) | 打球、球の移動と再出現、予測線、軌跡 |
 | [敵](enemies.md) | 生成、経路探索、群れの移動、被弾と退場 |
-| [衝突と命中](combat.md) | 接触の記録、命中の受理、衝撃波 |
-| [追尾弾](missiles.md) | 追尾、貫通、命中上限 |
+| [衝突と命中](combat.md) | 接触の記録、命中の受理、被弾形状 |
+| [攻撃](attacks.md) | 飛翔体（Seeker）、衝撃波、貫通と離脱旋回 |
 | [音声](audio.md) | 衝突音の集約と発音制限 |
 | [ポストプロセス](post_processing.md) | 拡大と CRT の適用順、Bloom の再描画 |
 

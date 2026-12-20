@@ -9,7 +9,7 @@ enum State {
 	HOMING,
 }
 
-const Visuals = preload("res://missiles/visuals.gd")
+const Visuals = preload("res://attacks/projectiles/visuals.gd")
 
 @export_group("Lifetime")
 @export_range(0.1, 20.0, 0.1, "suffix:s") var lifetime: float = 5.0
@@ -27,6 +27,7 @@ var active: bool = false
 var _visual_seed: float = 0.0
 var _target: Enemy
 var _velocity: Vector2 = Vector2.ZERO
+var _contact_normal: Vector2
 var _age: float = 0.0
 
 var _sweep := CircleSweep.new()
@@ -155,6 +156,7 @@ func _check_hits(previous_position: Vector2, duration: float, enemies: Array[Ene
 			_finish_flight()
 			return
 		if is_instance_valid(enemy):
+			_contact_normal = contact.normal
 			_on_hit(enemy)
 	global_position = end
 

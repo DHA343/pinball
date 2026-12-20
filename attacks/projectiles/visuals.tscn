@@ -1,8 +1,8 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://missiles/visuals.gd" id="1"]
-[ext_resource type="Shader" path="res://missiles/particles.gdshader" id="2"]
-[ext_resource type="Shader" path="res://missiles/particle_pixels.gdshader" id="3"]
+[ext_resource type="Script" path="res://attacks/projectiles/visuals.gd" id="1"]
+[ext_resource type="Shader" path="res://attacks/projectiles/particles.gdshader" id="2"]
+[ext_resource type="Shader" path="res://attacks/projectiles/particle_pixels.gdshader" id="3"]
 
 [sub_resource type="ShaderMaterial" id="Process"]
 shader = ExtResource("2")

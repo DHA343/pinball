@@ -7,7 +7,7 @@ const Flipper = preload("res://pinball/playfield/flippers/flipper.gd")
 const ExitCheck = preload("res://pinball/playfield/exit_check.gd")
 const BumperFlash = preload("res://pinball/playfield/bumpers/bumper_flash.gd")
 const HIT_SOUND = preload("res://pinball/hit.tres")
-const WAVE = preload("res://combat/shockwave.tscn")
+const WAVE = preload("res://attacks/shockwave/shockwave.tscn")
 
 @export_range(0.0, 1.0, 0.05, "suffix:s") var respawn_delay: float = 0.45
 
