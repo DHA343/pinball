@@ -22,13 +22,12 @@ const Guides = preload("res://addons/playfield_editor/guides.gd")
 const Placement = preload("res://addons/playfield_editor/placement.gd")
 const WallEdit = preload("res://addons/playfield_editor/wall_edit.gd")
 
+const Selection = preload("res://addons/playfield_editor/selection.gd")
+
 var plugin: EditorPlugin
+var selection: Selection
 var walls: WallEdit
 var placement_tool: Placement
-var selected: Node2D
-var selection: Array[Node2D] = []
-var vertex := -1
-var edge := -1
 var hover: Dictionary
 var rotation_pending := false
 
@@ -47,49 +46,8 @@ var _changed := false
 var _owns_press := false
 
 
-func set_selection(nodes: Array[Node2D]) -> void:
-	if nodes == selection:
-		return
-	cancel()
-	selection = nodes
-	selected = nodes[0] if nodes.size() == 1 else null
-	clear_element()
-
-
-func clear_element() -> void:
-	vertex = -1
-	edge = -1
-
-
-func validate_selection() -> void:
-	if not is_instance_valid(selected) or selected is not Wall or not plugin.can_edit_canvas(selected) or plugin.sync.source_for(selected):
-		clear_element()
-		return
-	var wall := selected as Wall
-	if vertex >= walls.vertex_count(wall):
-		vertex = -1
-	if edge >= 0 and not walls.can_edit_edge(wall, edge):
-		edge = -1
-
-
-func editable_selection(include_boundary := false) -> Array[Node2D]:
-	var items: Array[Node2D] = []
-	for item in selection:
-		if not is_instance_valid(item) or (not include_boundary and item is Boundary):
-			continue
-		if plugin.sync.transform_problem(item):
-			return []
-		if plugin.can_edit_canvas(item) and not plugin.sync.source_for(item):
-			items.append(item)
-	var roots: Array[Node2D] = []
-	for item in items:
-		if not items.any(func(other: Node2D): return other != item and other.is_ancestor_of(item)):
-			roots.append(item)
-	return roots
-
-
 func group_pivot() -> Vector2:
-	var items := editable_selection()
+	var items := selection.editable()
 	if items.size() < 2:
 		return Vector2.INF
 	var pivot := Vector2.ZERO
@@ -99,17 +57,17 @@ func group_pivot() -> Vector2:
 
 
 func rotation_center() -> Vector2:
-	if selection.size() > 1:
+	if selection.items.size() > 1:
 		return group_pivot()
-	if selected is Boundary or selected is Bumper or not plugin.can_edit_canvas(selected) or plugin.sync.source_for(selected):
+	if selection.selected is Boundary or selection.selected is Bumper or not plugin.can_edit_canvas(selection.selected) or plugin.sync.source_for(selection.selected):
 		return Vector2.INF
-	return relative(selected).origin
+	return relative(selection.selected).origin
 
 
 func request_rotation(screen: Vector2) -> void:
 	if not rotation_center().is_finite():
 		return
-	clear_element()
+	selection.clear_element()
 	hover = {}
 	_last_screen = screen
 	rotation_pending = true
@@ -138,10 +96,10 @@ func _begin_rotation(screen: Vector2) -> void:
 	if screen.distance_to(Guides.projection(plugin.field) * center) < pick_radius():
 		return
 	rotation_pending = false
-	if selection.size() > 1:
+	if selection.items.size() > 1:
 		_begin_group(Drag.ROTATE, screen, center)
 	else:
-		_begin(selected, Drag.ROTATE, screen)
+		_begin(selection.selected, Drag.ROTATE, screen)
 	plugin.update_overlays()
 
 
@@ -158,9 +116,9 @@ func is_active(handle: Dictionary) -> bool:
 		return false
 	match _drag:
 		Drag.VERTEX:
-			return vertex == handle.index
+			return selection.vertex == handle.index
 		Drag.ARC:
-			return edge == handle.index
+			return selection.edge == handle.index
 		Drag.DIMENSION:
 			return _dimension == handle.key
 	return true
@@ -179,9 +137,7 @@ func cancel() -> void:
 	rotation_pending = false
 	placement_tool.reset()
 	hover = {}
-	plugin.editing.cancel_slider()
-	if _drag != Drag.NONE:
-		plugin.editing.finish_preview(false)
+	plugin.editing.finish_preview(false)
 	_drag = Drag.NONE
 	_group_start.clear()
 	candidate.clear()
@@ -189,6 +145,8 @@ func cancel() -> void:
 
 
 func input(event: InputEvent) -> bool:
+	if not is_dragging() and plugin.editing.has_preview():
+		return false
 	if event is InputEventKey:
 		return _key(event)
 	if event is InputEventMouseMotion:
@@ -214,8 +172,8 @@ func input(event: InputEvent) -> bool:
 			return true
 		if placement_tool.mode == Placement.Place.NONE:
 			var next: Dictionary
-			if plugin.can_edit_canvas(selected) and not plugin.sync.source_for(selected):
-				next = _handle_at(selected, mouse.position)
+			if plugin.can_edit_canvas(selection.selected) and not plugin.sync.source_for(selection.selected):
+				next = _handle_at(selection.selected, mouse.position)
 			if next != hover:
 				hover = next
 				plugin.update_overlays()
@@ -281,25 +239,25 @@ func near_endpoint(screen: Vector2, source: Node2D, accepts := Callable()) -> Di
 
 func _press(event: InputEventMouseButton) -> bool:
 	var screen := event.position
-	var item := selected
+	var item := selection.selected
 	if event.meta_pressed or (event.ctrl_pressed and event.alt_pressed):
-		return not selection.is_empty() or _object_at(screen) != null
+		return not selection.items.is_empty() or _object_at(screen) != null
 	if event.shift_pressed:
 		var hit := _object_at(screen)
 		if hit:
 			plugin.select_object(hit, true)
 			return true
-		return not selection.is_empty() and (event.ctrl_pressed or event.alt_pressed)
-	if selection.size() > 1:
+		return not selection.items.is_empty() and (event.ctrl_pressed or event.alt_pressed)
+	if selection.items.size() > 1:
 		if not event.alt_pressed:
 			var pivot := group_pivot()
-			for member in selection:
+			for member in selection.items:
 				if plugin.can_edit_canvas(member) and _hits(member, screen):
 					if member is Boundary:
 						return true
-					if plugin.sync.source_for(member) and not selection.has(plugin.sync.source_for(member)):
+					if plugin.sync.source_for(member) and not selection.items.has(plugin.sync.source_for(member)):
 						return true
-					if not editable_selection().is_empty():
+					if not selection.editable().is_empty():
 						_begin_group(Drag.MOVE, screen, pivot)
 					return true
 	elif plugin.can_edit_canvas(item) and not plugin.sync.source_for(item):
@@ -307,7 +265,7 @@ func _press(event: InputEventMouseButton) -> bool:
 		var handle := _handle_at(item, screen)
 		if wall and event.alt_pressed and not event.ctrl_pressed:
 			if handle.get("kind") == Drag.VERTEX:
-				set_element(handle.index, -1)
+				selection.set_element(handle.index, -1)
 				if placement_tool.begin_extension():
 					placement_tool.update_cursor(screen, false)
 				plugin.refresh()
@@ -320,16 +278,16 @@ func _press(event: InputEventMouseButton) -> bool:
 				return true
 			match int(handle.kind):
 				Drag.VERTEX:
-					set_element(handle.index, -1)
+					selection.set_element(handle.index, -1)
 				Drag.ARC:
-					set_element(-1, handle.index)
+					selection.set_element(-1, handle.index)
 				Drag.DIMENSION:
 					_dimension = handle.key
 			_begin(item, handle.kind, screen)
 			plugin.refresh()
 			return true
 		if not event.alt_pressed and _hits(item, screen):
-			clear_element()
+			selection.clear_element()
 			if item is Boundary:
 				_select_section(item, screen)
 			else:
@@ -339,7 +297,7 @@ func _press(event: InputEventMouseButton) -> bool:
 
 	var hit := _object_at(screen)
 	if event.alt_pressed or (event.ctrl_pressed and not hit):
-		return hit != null or not selection.is_empty()
+		return hit != null or not selection.items.is_empty()
 	if hit:
 		plugin.select_object(hit)
 		if hit is Boundary and plugin.can_edit_canvas(hit):
@@ -347,7 +305,7 @@ func _press(event: InputEventMouseButton) -> bool:
 		elif plugin.can_edit_canvas(hit) and not plugin.sync.source_for(hit):
 			_begin(hit, Drag.MOVE, screen)
 		return true
-	if not selection.is_empty():
+	if not selection.items.is_empty():
 		plugin.select_object(null)
 	return false
 
@@ -360,7 +318,7 @@ func _select_section(boundary: Boundary, screen: Vector2) -> void:
 			if not walls.can_edit_edge(boundary, index):
 				var half: Dictionary = plugin.sync.half_for(boundary)
 				source = boundary.outline.points.size() - 2 - index + int(half.first)
-			set_element(-1, source)
+			selection.set_element(-1, source)
 			plugin.refresh()
 			return
 	var best := pick_radius()
@@ -372,13 +330,8 @@ func _select_section(boundary: Boundary, screen: Vector2) -> void:
 		var index := boundary.contour.sources[i]
 		if distance < best and walls.can_edit_edge(boundary, index):
 			best = distance
-			set_element(-1, index)
+			selection.set_element(-1, index)
 	plugin.refresh()
-
-
-func set_element(point: int, segment: int) -> void:
-	vertex = point
-	edge = segment
 
 
 func _key(event: InputEventKey) -> bool:
@@ -406,11 +359,11 @@ func _key(event: InputEventKey) -> bool:
 		if is_operating():
 			cancel()
 			return true
-		if vertex >= 0 or edge >= 0:
-			clear_element()
+		if selection.vertex >= 0 or selection.edge >= 0:
+			selection.clear_element()
 			plugin.refresh()
 			return true
-		if not selection.is_empty():
+		if not selection.items.is_empty():
 			plugin.select_object(null)
 			return true
 	if key == KEY_BACKSPACE and placement_tool.mode in [Placement.Place.WALL, Placement.Place.BOUNDARY]:
@@ -424,11 +377,11 @@ func _key(event: InputEventKey) -> bool:
 		return true
 	if is_operating():
 		return key in [KEY_DELETE, KEY_D, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]
-	if not selection.is_empty() and (event.ctrl_pressed or event.alt_pressed or event.meta_pressed) and (
+	if not selection.items.is_empty() and (event.ctrl_pressed or event.alt_pressed or event.meta_pressed) and (
 		key in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]
 	):
 		return true
-	if selection.is_empty() or event.alt_pressed:
+	if selection.items.is_empty() or event.alt_pressed:
 		return false
 	if event.ctrl_pressed or event.meta_pressed:
 		if key != KEY_D or event.shift_pressed:
@@ -438,28 +391,29 @@ func _key(event: InputEventKey) -> bool:
 		return true
 	if key == KEY_DELETE:
 		if not event.echo:
-			if vertex >= 0:
+			if selection.vertex >= 0:
 				walls.remove_vertex()
-			elif edge < 0:
+			elif selection.edge < 0:
 				plugin.editing.delete_selection()
 		return true
 	var shifts := {
 		KEY_LEFT: Vector2.LEFT, KEY_RIGHT: Vector2.RIGHT,
 		KEY_UP: Vector2.UP, KEY_DOWN: Vector2.DOWN,
 	}
-	if not shifts.has(key) or selection.is_empty():
+	if not shifts.has(key) or selection.items.is_empty():
 		return false
-	var items := editable_selection()
+	var items := selection.editable()
 	if items.is_empty():
 		return true
 	var snapping: bool = plugin.position_snap != event.shift_pressed
 	var step: Vector2 = shifts[key] * (plugin.interval if snapping else 1.0)
-	plugin.editing.begin_preview(items)
+	if not plugin.editing.begin_preview(items):
+		return true
 	var deltas: Dictionary
 	for item in items:
 		var transform := relative(item)
 		transform.origin += step
-		if selection.size() == 1:
+		if selection.items.size() == 1:
 			transform.origin = snap(transform.origin, event.shift_pressed)
 		deltas[item] = {&"transform": _local(item, transform)}
 	plugin.editing.preview_many(deltas)
@@ -475,56 +429,58 @@ func _right_click(screen: Vector2) -> bool:
 		cancel()
 		return true
 	var handle: Dictionary
-	if plugin.can_edit_canvas(selected) and not plugin.sync.source_for(selected):
-		handle = _handle_at(selected, screen)
-	var item := selected if handle else _object_at(screen)
+	if plugin.can_edit_canvas(selection.selected) and not plugin.sync.source_for(selection.selected):
+		handle = _handle_at(selection.selected, screen)
+	var item := selection.selected if handle else _object_at(screen)
 	if not item:
 		return plugin.menus.open_catalog(screen)
 	if plugin.sync.transform_problem(item):
 		plugin.select_object(item)
 		return true
-	if selection.size() > 1 and selection.has(item):
+	if selection.items.size() > 1 and selection.items.has(item):
 		return plugin.menus.open_context(screen)
-	if item != selected:
+	if item != selection.selected:
 		plugin.select_object(item)
-	clear_element()
+	selection.clear_element()
 	var insert_at := Vector2.INF
 	if item is Boundary and plugin.can_edit_canvas(item) and not handle:
 		_select_section(item, screen)
 	if item is Wall and plugin.can_edit_canvas(item) and not plugin.sync.source_for(item):
 		if handle.get("kind") == Drag.VERTEX:
-			vertex = handle.index
+			selection.vertex = handle.index
 		elif not handle or handle.kind == Drag.ARC:
 			var hit := walls.insertion_at(item, screen)
 			if handle:
-				edge = handle.index
+				selection.edge = handle.index
 			elif hit:
-				edge = hit.edge
-			if hit and hit.edge == edge:
+				selection.edge = hit.edge
+			if hit and hit.edge == selection.edge:
 				insert_at = screen
 	plugin.refresh()
 	return plugin.menus.open_context(screen, insert_at)
 
 
 func _begin(item: Node2D, mode: Drag, screen: Vector2) -> void:
+	var items: Array[Node2D] = [item]
+	if not plugin.editing.begin_preview(items):
+		return
 	_start_drag(mode, screen)
 	_start_field = relative(item)
 	var in_field := field_point(screen)
 	_anchor_offset = _start_field.origin - in_field
 	_start_angle = (in_field - _start_field.origin).angle()
 	_start_local = Guides.projection(item).affine_inverse() * screen
-	var items: Array[Node2D] = [item]
-	plugin.editing.begin_preview(items)
 
 
 func _begin_group(mode: Drag, screen: Vector2, pivot: Vector2) -> void:
+	var items := selection.editable()
+	if not plugin.editing.begin_preview(items):
+		return
 	_start_drag(mode, screen)
 	_group_center = pivot
 	_group_start.clear()
-	var items := editable_selection()
 	for item in items:
 		_group_start[item] = relative(item)
-	plugin.editing.begin_preview(items)
 
 
 func _start_drag(mode: Drag, screen: Vector2) -> void:
@@ -573,7 +529,7 @@ func _move(screen: Vector2, shift: bool) -> void:
 		_move_group(screen, shift)
 		return
 	var data: Dictionary
-	var item := selected
+	var item := selection.selected
 	if not plugin.can_edit_canvas(item):
 		cancel()
 		return
@@ -583,19 +539,19 @@ func _move(screen: Vector2, shift: bool) -> void:
 		Drag.VERTEX:
 			var wall := item as Wall
 			var full := initial.outline as Outline
-			var desired := _start_field * (local + full.points[vertex] - _start_local)
+			var desired := _start_field * (local + full.points[selection.vertex] - _start_local)
 			var half: Variant = initial[Mirrors.HALF]
 			if plugin.endpoint_snap and not shift and not walls.shared_vertex(wall) and (
-				wall is Boundary or (not wall.closed and (vertex == 0 or (not half and vertex == full.points.size() - 1)))
+				wall is Boundary or (not wall.closed and (selection.vertex == 0 or (not half and selection.vertex == full.points.size() - 1)))
 			):
 				candidate = near_endpoint(Guides.projection(plugin.field) * desired, item, func(point: Dictionary):
 					return plugin.editing.valid_edit(wall, walls.vertex_edit(wall, initial, point.position)))
 			data = walls.vertex_edit(wall, initial, candidate.position if candidate else snap(desired, shift))
 		Drag.ARC:
 			var full := initial.outline as Outline
-			var next := (edge + 1) % full.points.size()
-			var midpoint := Outline.arc_point(full.points[edge], full.points[next], full.bulges[edge], 0.5)
-			var a := full.points[edge]
+			var next := (selection.edge + 1) % full.points.size()
+			var midpoint := Outline.arc_point(full.points[selection.edge], full.points[next], full.bulges[selection.edge], 0.5)
+			var a := full.points[selection.edge]
 			var b := full.points[next]
 			var bulge := Outline.bulge_at(a, b, midpoint + local - _start_local)
 			var height := Guides.projection(item).basis_xform((b - a).orthogonal() * bulge * 0.5)

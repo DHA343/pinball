@@ -9,6 +9,7 @@ enum Mode {
 	BLOCKED,
 }
 
+const Selection = preload("res://addons/playfield_editor/selection.gd")
 const Mirrors = preload("res://addons/playfield_editor/mirrors.gd")
 const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
 const Guides = preload("res://addons/playfield_editor/guides.gd")
@@ -33,7 +34,7 @@ const GROUPS := {
 
 var item: Node2D
 var _plugin: EditorPlugin
-var _canvas: RefCounted
+var _selection: Selection
 var _mode: Mode
 var _rebuild_pending := false
 
@@ -43,6 +44,8 @@ var _point_y: SpinBox
 var _radius: SpinBox
 var _applied: Label
 var _segment: VBoxContainer
+var _slider: EditorSpinSlider
+var _interrupted_slider: EditorSpinSlider
 var _sagitta: EditorSpinSlider
 var _diagnostics: VBoxContainer
 var _validity: Label
@@ -66,7 +69,8 @@ var _transform: Dictionary
 func setup(plugin: EditorPlugin, node: Node2D) -> void:
 	item = node
 	_plugin = plugin
-	_canvas = plugin.canvas()
+	_selection = plugin.selection
+	plugin.editing.preview_finished.connect(_on_preview_finished)
 	_mode = _current_mode()
 	if _mode in [Mode.REPAIR, Mode.BLOCKED]:
 		_status = _value_label()
@@ -189,11 +193,11 @@ func _build_elements(wall: Wall) -> void:
 	_vertex = _section("Vertex")
 	_point_x = _number(_vertex, "X", "px", func(value: float):
 		_plugin.walls.set_vertex_component(wall, value, 0)
-		if _canvas.selected == wall and _canvas.vertex >= 0:
+		if _selection.selected == wall and _selection.vertex >= 0:
 			_restore(_point_x, _plugin.walls.point_in_field(wall).x))
 	_point_y = _number(_vertex, "Y", "px", func(value: float):
 		_plugin.walls.set_vertex_component(wall, value, 1)
-		if _canvas.selected == wall and _canvas.vertex >= 0:
+		if _selection.selected == wall and _selection.vertex >= 0:
 			_restore(_point_y, _plugin.walls.point_in_field(wall).y))
 	_radius = _number(_vertex, "Corner Radius", "px", func(value: float): _plugin.walls.set_radius(wall, value))
 	_radius.min_value = 0
@@ -201,26 +205,26 @@ func _build_elements(wall: Wall) -> void:
 	_applied = _value_label()
 	_vertex.add_child(_applied)
 	_segment = _section("Segment")
-	_sagitta = _slider(_segment, "Sagitta", "-1,1,0.1,suffix:px", func(value: float):
+	_sagitta = _make_slider(_segment, "Sagitta", "-1,1,0.1,suffix:px", func(value: float):
 		_plugin.walls.set_sagitta(wall, value)
-		if _canvas.selected == wall and _canvas.edge >= 0:
-			_restore(_sagitta, wall.outline.bulges[_canvas.edge] * _plugin.walls.sagitta_limit(wall)))
+		if _selection.selected == wall and _selection.edge >= 0:
+			_restore(_sagitta, wall.outline.bulges[_selection.edge] * _plugin.walls.sagitta_limit(wall)))
 	if wall is Boundary:
 		_kind = OptionButton.new()
 		for label in Guides.KINDS:
 			_kind.add_item(label)
 		_kind.item_selected.connect(func(index: int):
-			if _canvas.selected == wall:
+			if _selection.selected == wall:
 				_plugin.walls.set_section(index))
 		_row(_segment, "Type", _kind)
 		_override = CheckBox.new()
 		_override.text = "Override Restitution"
 		_override.toggled.connect(func(enabled: bool):
-			if _canvas.selected == wall:
+			if _selection.selected == wall:
 				_plugin.walls.set_section(0, wall.restitution if enabled else null, true))
 		_segment.add_child(_override)
-		_coefficient = _slider(_segment, "Restitution", "0,1,0.01", func(value: float):
-			if _canvas.selected == wall:
+		_coefficient = _make_slider(_segment, "Restitution", "0,1,0.01", func(value: float):
+			if _selection.selected == wall:
 				_plugin.walls.set_section(0, value, true))
 		_reason = _value_label()
 		_segment.add_child(_reason)
@@ -252,12 +256,45 @@ func _build_flipper() -> void:
 	for property: Dictionary in script.get_script_property_list():
 		var key: String = property.name
 		if Flipper.LIMITS.has(key):
-			_settings[key] = _slider(
+			_settings[key] = _make_slider(
 				_flipper, key.capitalize(), property.hint_string, _change_setting.bind(key)
 			)
 
 
-func _slider(
+func _on_preview_finished() -> void:
+	if _slider:
+		_interrupted_slider = _slider
+		_slider = null
+
+
+func _on_slider_grabbed(slider: EditorSpinSlider, wall: Wall) -> void:
+	var items: Array[Node2D] = [wall]
+	if wall != _selection.selected or not _plugin.can_edit_canvas(wall) \
+			or not _plugin.editing.begin_preview(items):
+		_interrupted_slider = slider
+		return
+	_interrupted_slider = null
+	_slider = slider
+
+
+func _on_slider_finished(slider: EditorSpinSlider, commit: bool) -> void:
+	if slider == _interrupted_slider:
+		_interrupted_slider = null
+		_plugin.refresh()
+		return
+	if _slider != slider:
+		return
+	_slider = null
+	_plugin.editing.finish_preview(commit)
+
+
+func _on_slider_changed(value: float, slider: EditorSpinSlider, edit: Callable) -> void:
+	# 履歴操作などで中断したドラッグは、ボタンを離すまで通常入力に戻さない。
+	if slider != _interrupted_slider and (not _slider or slider == _slider):
+		edit.call(value)
+
+
+func _make_slider(
 	section: VBoxContainer, label: String, hint: String, edit: Callable
 ) -> EditorSpinSlider:
 	var parts := hint.split(",")
@@ -270,23 +307,23 @@ func _slider(
 			slider.allow_greater = true
 		elif option.begins_with("suffix:"):
 			slider.suffix = option.trim_prefix("suffix:")
-	slider.grabbed.connect(_plugin.editing.begin_slider.bind(slider, item))
-	slider.ungrabbed.connect(_plugin.editing.finish_slider.bind(slider, true))
-	slider.tree_exiting.connect(_plugin.editing.finish_slider.bind(slider, false))
-	slider.value_changed.connect(_plugin.editing.change_slider.bind(slider, edit))
+	slider.grabbed.connect(_on_slider_grabbed.bind(slider, item))
+	slider.ungrabbed.connect(_on_slider_finished.bind(slider, true))
+	slider.tree_exiting.connect(_on_slider_finished.bind(slider, false))
+	slider.value_changed.connect(_on_slider_changed.bind(slider, edit))
 	_row(section, label, slider)
 	return slider
 
 
 func _change_setting(value: Variant, key: String) -> void:
-	if _canvas.selected == item and _canvas.edge >= 0 and item.outline.kind(_canvas.edge) == FLIPPER:
+	if _selection.selected == item and _selection.edge >= 0 and item.outline.kind(_selection.edge) == FLIPPER:
 		_plugin.walls.set_section(FLIPPER, null, false, {key: value})
 
 
 func _refresh_elements(wall: Wall) -> void:
-	var active: bool = _canvas.selected == item and _plugin.can_edit_canvas(item)
-	var vertex: int = _canvas.vertex if active else -1
-	var edge: int = _canvas.edge if active else -1
+	var active: bool = _selection.selected == item and _plugin.can_edit_canvas(item)
+	var vertex: int = _selection.vertex if active else -1
+	var edge: int = _selection.edge if active else -1
 	_vertex.visible = vertex >= 0
 	_segment.visible = edge >= 0
 	var element := vertex + 1 if vertex >= 0 else (-2 - edge if edge >= 0 else -1)

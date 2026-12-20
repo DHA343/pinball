@@ -11,11 +11,11 @@ const Editing = preload("res://addons/playfield_editor/editing.gd")
 
 var plugin: EditorPlugin
 var selected: Node2D:
-	get: return plugin.canvas().selected
+	get: return plugin.selection.selected
 var vertex: int:
-	get: return plugin.canvas().vertex
+	get: return plugin.selection.vertex
 var edge: int:
-	get: return plugin.canvas().edge
+	get: return plugin.selection.edge
 
 
 func point_in_field(wall: Wall) -> Vector2:
@@ -95,7 +95,7 @@ func set_section(
 	if not boundary or not plugin.can_edit_canvas(boundary) or not can_edit_edge(boundary, edge):
 		return
 	# ドラッグ中に既定値へ戻したときも、元の省略設定を保つ。
-	var start: Dictionary = plugin.editing.preview_start(boundary) if plugin.editing.is_sliding() else {}
+	var start: Dictionary = plugin.editing.preview_start(boundary) if plugin.editing.is_previewing(boundary) else {}
 	var state := edit_wall(boundary, start)
 	var source := source_outline(state)
 	var half: Variant = state[Mirrors.HALF]
@@ -143,7 +143,7 @@ func remove_vertex() -> void:
 		outline.remove_vertex(vertex, wall.closed)
 	var next := mini(vertex, outline.points.size() - 1)
 	if plugin.editing.commit_edit("Delete Vertex", wall, data):
-		plugin.canvas().set_element(next, edge)
+		plugin.selection.set_element(next, edge)
 		plugin.refresh()
 
 
@@ -193,7 +193,7 @@ func insert_vertex(screen: Vector2) -> bool:
 		))
 		next_vertex = 0 if hit.seam == &"begin" else outline.points.size() - 1
 	if plugin.editing.commit_edit("Insert Vertex", wall, data):
-		plugin.canvas().set_element(next_vertex, -1)
+		plugin.selection.set_element(next_vertex, -1)
 		plugin.refresh()
 	return true
 

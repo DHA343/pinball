@@ -14,6 +14,7 @@ const Placement = preload("res://addons/playfield_editor/placement.gd")
 const WallEdit = preload("res://addons/playfield_editor/wall_edit.gd")
 const Grid = preload("res://addons/playfield_editor/grid.gd")
 const Guides = preload("res://addons/playfield_editor/guides.gd")
+const Selection = preload("res://addons/playfield_editor/selection.gd")
 const Canvas = preload("res://addons/playfield_editor/canvas.gd")
 const Inspector = preload("res://addons/playfield_editor/inspector.gd")
 const Toolbar = preload("res://addons/playfield_editor/toolbar.gd")
@@ -28,6 +29,7 @@ const CATALOG := {
 }
 
 var field: Playfield
+var selection: Selection = Selection.new()
 var editing: Editing = Editing.new()
 var sync: MirrorSync = MirrorSync.new()
 var menus: Menus = Menus.new()
@@ -58,6 +60,8 @@ func _enter_tree() -> void:
 	menus.plugin = self
 	walls.plugin = self
 	placement.plugin = self
+	selection.plugin = self
+	_canvas.selection = selection
 	_canvas.plugin = self
 	_canvas.walls = walls
 	_canvas.placement_tool = placement
@@ -163,7 +167,7 @@ func _forward_canvas_force_draw_over_viewport(overlay: Control) -> void:
 		Guides.axes(overlay, view)
 	var placing := placement.mode not in [Placement.Place.NONE, Placement.Place.EXTEND]
 	if show_sweep and not placing:
-		for item in _canvas.selection:
+		for item in selection.items:
 			if is_instance_valid(item) and item is Flipper and item.is_visible_in_tree():
 				Guides.sweep(overlay, item)
 			elif is_instance_valid(item) and item is Boundary and item.is_visible_in_tree():
@@ -172,7 +176,7 @@ func _forward_canvas_force_draw_over_viewport(overlay: Control) -> void:
 	for item in sync.objects:
 		if not is_instance_valid(item) or not item.is_visible_in_tree():
 			continue
-		if placing or not _canvas.selection.has(item):
+		if placing or not selection.items.has(item):
 			var category: String = CATALOG[mode_for(item)].category
 			Guides.shape(overlay, item, Guides.projection(item), Guides.COLORS[category])
 	if not placing:
@@ -192,16 +196,16 @@ func canvas() -> Canvas:
 
 
 func select_object(item: Node2D, toggle := false) -> void:
-	var selection := EditorInterface.get_selection()
+	var editor_selection := EditorInterface.get_selection()
 	if toggle:
-		if selection.get_selected_nodes().has(item):
-			selection.remove_node(item)
+		if editor_selection.get_selected_nodes().has(item):
+			editor_selection.remove_node(item)
 		else:
-			selection.add_node(item)
+			editor_selection.add_node(item)
 	else:
-		selection.clear()
+		editor_selection.clear()
 		if item:
-			selection.add_node(item)
+			editor_selection.add_node(item)
 			EditorInterface.edit_node(item)
 		else:
 			EditorInterface.inspect_object(null)
@@ -247,7 +251,7 @@ func can_select_canvas(item: Node2D) -> bool:
 func refresh() -> void:
 	if not is_inside_tree():
 		return
-	_canvas.validate_selection()
+	selection.validate(walls)
 	_inspector.refresh()
 	update_overlays()
 
@@ -261,7 +265,7 @@ func _on_scene_changed(root: Node) -> void:
 		refresh()
 		return
 	_canvas.cancel()
-	_canvas.set_selection([])
+	selection.set_nodes([])
 	menus.close()
 	canvas_overlay = null
 	sync.clear()
@@ -297,7 +301,9 @@ func _on_selection_changed() -> void:
 			selected.append(node)
 	if selected.size() != nodes.size():
 		selected.clear()
-	_canvas.set_selection(selected)
+	if selection.items != selected:
+		_canvas.cancel()
+		selection.set_nodes(selected)
 	refresh()
 
 
@@ -339,24 +345,24 @@ func _on_settings_changed() -> void:
 
 
 func _draw_selection(overlay: Control) -> void:
-	for item in _canvas.selection:
+	for item in selection.items:
 		if is_instance_valid(item) and item.is_visible_in_tree():
 			Guides.shape(overlay, item, Guides.projection(item), Guides.TARGET)
 	_canvas.draw_rotation(overlay)
-	if _canvas.selection.size() > 1:
+	if selection.items.size() > 1:
 		var pivot := _canvas.group_pivot()
 		if _canvas.is_moving() and pivot.is_finite():
 			Guides.anchor(overlay, Guides.projection(field) * pivot, Guides.ACTIVE)
 		return
-	var item := _canvas.selected
+	var item := selection.selected
 	if not is_instance_valid(item) or not item.is_visible_in_tree():
 		return
 	if not can_edit_canvas(item) or sync.source_for(item):
 		return
 	if item is Wall:
-		Guides.wall(overlay, item, _canvas.edge)
-		if item is Boundary and item.flippers.has(_canvas.edge):
-			var generated: Flipper = item.flippers[_canvas.edge]
+		Guides.wall(overlay, item, selection.edge)
+		if item is Boundary and item.flippers.has(selection.edge):
+			var generated: Flipper = item.flippers[selection.edge]
 			Guides.shape(overlay, generated, Guides.projection(generated), Guides.ACTIVE)
 			Guides.pivot_mark(overlay, generated)
 	elif item is Flipper:
@@ -372,9 +378,9 @@ func _draw_selection(overlay: Control) -> void:
 		var chosen := active
 		match int(handle.kind):
 			Canvas.Drag.VERTEX:
-				chosen = handle.index == _canvas.vertex
+				chosen = handle.index == selection.vertex
 			Canvas.Drag.ARC:
-				chosen = handle.index == _canvas.edge
+				chosen = handle.index == selection.edge
 				style = Guides.Handle.DIAMOND
 				solid = item.outline.bulges[handle.index] != 0
 			Canvas.Drag.DIMENSION:
@@ -398,9 +404,9 @@ func _draw_placement(overlay: Control) -> void:
 		line.append(current)
 		if line.size() >= 2:
 			overlay.draw_polyline(line, Guides.ACTIVE, 2, true)
-	elif placement.mode == Placement.Place.EXTEND and is_instance_valid(_canvas.selected):
-		var wall := _canvas.selected as Wall
-		var start := Guides.projection(wall) * wall.outline.points[_canvas.vertex]
+	elif placement.mode == Placement.Place.EXTEND and is_instance_valid(selection.selected):
+		var wall := selection.selected as Wall
+		var start := Guides.projection(wall) * wall.outline.points[selection.vertex]
 		overlay.draw_line(start, current, Guides.ACTIVE, 2, true)
 
 

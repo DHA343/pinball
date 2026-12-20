@@ -20,6 +20,7 @@ enum Context {
 	DELETE,
 }
 
+const Selection = preload("res://addons/playfield_editor/selection.gd")
 const Canvas = preload("res://addons/playfield_editor/canvas.gd")
 const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
 const Wall = preload("res://pinball/playfield/walls/wall.gd")
@@ -37,6 +38,7 @@ var _menu_origin: Vector2
 var _context: PopupMenu
 var _context_insert: Vector2
 var _canvas: Canvas
+var _selection: Selection
 
 
 func close() -> void:
@@ -73,7 +75,7 @@ func open_catalog(position := Vector2.INF) -> bool:
 
 
 func open_context(position: Vector2, insert_at := Vector2.INF) -> bool:
-	var item := _canvas.selected
+	var item := _selection.selected
 	_context.clear()
 	if item and not plugin.can_edit_canvas(item):
 		return true
@@ -96,12 +98,12 @@ func open_context(position: Vector2, insert_at := Vector2.INF) -> bool:
 					item.outline, item.closed, Mirrors.relative(plugin.field, item, item.transform)
 				).is_empty():
 					_context.add_item("Internal Mirror", Context.INTERNAL)
-		if not _canvas.editable_selection(true).is_empty():
+		if not _selection.editable(true).is_empty():
 			if _context.item_count:
 				_context.add_separator()
 			if _canvas.rotation_center().is_finite():
 				_context.add_item("Rotate", Context.ROTATE)
-			if not _canvas.editable_selection().is_empty():
+			if not _selection.editable().is_empty():
 				_context.add_item("Duplicate", Context.COPY)
 			var label := "Delete Wall" if item is Wall else "Delete"
 			_context.add_item("Delete Boundary" if item is Boundary else label, Context.DELETE)
@@ -114,6 +116,7 @@ func open_context(position: Vector2, insert_at := Vector2.INF) -> bool:
 
 func build(canvas: Canvas) -> void:
 	_canvas = canvas
+	_selection = plugin.selection
 	_toolbar = Toolbar.new()
 	_toolbar.plugin = plugin
 	_context = PopupMenu.new()
@@ -182,7 +185,7 @@ func _on_context_command(command: int) -> void:
 	if command == Context.DELETE:
 		plugin.editing.delete_selection()
 		return
-	var item := _canvas.selected
+	var item := _selection.selected
 	if not plugin.can_edit_canvas(item):
 		return
 	match command:
@@ -216,25 +219,25 @@ func _on_context_command(command: int) -> void:
 func _wall_commands(item: Node2D, insert_at: Vector2) -> void:
 	if item is not Wall:
 		return
-	if _canvas.vertex >= 0:
-		if item.outline.radii[_canvas.vertex] > 0:
+	if _selection.vertex >= 0:
+		if item.outline.radii[_selection.vertex] > 0:
 			_context.add_item("Remove Rounding", Context.UNROUND)
 		if plugin.placement.can_extend():
 			_context.add_item("Extend", Context.EXTEND)
 		if plugin.walls.can_remove_vertex():
 			_context.add_item("Delete Vertex", Context.REMOVE)
-	elif _canvas.edge >= 0:
+	elif _selection.edge >= 0:
 		if item is Boundary:
-			var reason: String = plugin.walls.flipper_restriction(item, _canvas.edge)
+			var reason: String = plugin.walls.flipper_restriction(item, _selection.edge)
 			for kind in Outline.Kind.values():
 				_context.add_radio_check_item(Guides.KINDS[kind], Context.WALL + kind)
-				_context.set_item_checked(_context.item_count - 1, item.outline.kind(_canvas.edge) == kind)
+				_context.set_item_checked(_context.item_count - 1, item.outline.kind(_selection.edge) == kind)
 			if not reason.is_empty():
 				_context.set_item_disabled(_context.item_count - 1, true)
 				_context.set_item_tooltip(_context.item_count - 1, reason)
-			if item.outline.bulges[_canvas.edge] != 0 or insert_at.is_finite():
+			if item.outline.bulges[_selection.edge] != 0 or insert_at.is_finite():
 				_context.add_separator()
-		if item.outline.bulges[_canvas.edge] != 0:
+		if item.outline.bulges[_selection.edge] != 0:
 			_context.add_item("Straighten", Context.STRAIGHT)
 		if insert_at.is_finite():
 			_context.add_item("Insert Vertex", Context.INSERT)

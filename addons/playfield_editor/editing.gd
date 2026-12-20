@@ -1,6 +1,8 @@
 @tool
 extends RefCounted
 
+signal preview_finished
+
 const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
 const Wall = preload("res://pinball/playfield/walls/wall.gd")
 const Flipper = preload("res://pinball/playfield/flippers/flipper.gd")
@@ -22,8 +24,7 @@ var _preview_last: Dictionary
 var _preview_invalid: Node2D
 var _scene_history: UndoRedo
 var _history_version: int
-var _slider: EditorSpinSlider
-var _interrupted_slider: EditorSpinSlider
+
 
 
 static func snapshot(node: Node2D) -> Dictionary:
@@ -82,46 +83,8 @@ func is_applying() -> bool:
 	return _applying
 
 
-func is_sliding() -> bool:
-	return _slider != null
-
-
-func cancel_slider() -> void:
-	if _slider:
-		_interrupted_slider = _slider
-		_slider = null
-		finish_preview(false)
-
-
-func begin_slider(slider: EditorSpinSlider, wall: Wall) -> void:
-	if wall != plugin.canvas().selected or plugin.canvas().is_dragging() or _slider or not plugin.can_edit_canvas(wall):
-		_interrupted_slider = slider
-		return
-	_interrupted_slider = null
-	_slider = slider
-	var items: Array[Node2D] = [wall]
-	begin_preview(items)
-
-
-func finish_slider(slider: EditorSpinSlider, commit: bool) -> void:
-	if slider == _interrupted_slider:
-		_interrupted_slider = null
-		plugin.refresh()
-		return
-	if _slider != slider:
-		return
-	_slider = null
-	finish_preview(commit)
-
-
-func change_slider(value: float, slider: EditorSpinSlider, edit: Callable) -> void:
-	# 履歴操作などで中断したドラッグは、ボタンを離すまで通常入力に戻さない。
-	if slider != _interrupted_slider and (not _slider or slider == _slider):
-		edit.call(value)
-
-
 func edit_segment(title: String, wall: Wall, state: Dictionary) -> void:
-	if _slider:
+	if is_previewing(wall):
 		preview(wall, state)
 	else:
 		commit_edit(title, wall, state)
@@ -140,13 +103,20 @@ func reset_boundary_transform(item: Boundary) -> void:
 	plugin.sync.queue_reindex()
 
 
-func begin_preview(items: Array[Node2D]) -> void:
+func has_preview() -> bool:
+	return not _preview_start.is_empty()
+
+
+func begin_preview(items: Array[Node2D]) -> bool:
+	if has_preview() or items.is_empty():
+		return false
 	_preview_invalid = null
 	for item in items:
 		_preview_start[item] = snapshot(item)
 		var target: Node2D = plugin.sync.target_for(item)
 		if target:
 			_preview_start[target] = snapshot(target)
+	return true
 
 
 func preview_start(item: Node2D) -> Dictionary:
@@ -194,6 +164,7 @@ func finish_preview(commit: bool) -> void:
 	_preview_start = {}
 	_preview_last = {}
 	_preview_invalid = null
+	preview_finished.emit()
 	if commit:
 		var after: Dictionary
 		for item: Node2D in before:
@@ -213,7 +184,7 @@ func finish_preview(commit: bool) -> void:
 
 
 func commit_edit(title: String, item: Node2D, delta: Dictionary) -> bool:
-	if item.owner != plugin.field or plugin.sync.source_for(item) or plugin.sync.transform_problem(item):
+	if has_preview() or item.owner != plugin.field or plugin.sync.source_for(item) or plugin.sync.transform_problem(item):
 		return false
 	var before := snapshot(item)
 	var state := before.duplicate()
@@ -235,7 +206,7 @@ func commit_edit(title: String, item: Node2D, delta: Dictionary) -> bool:
 
 
 func duplicate_selection() -> void:
-	var items: Array[Node2D] = plugin.canvas().editable_selection()
+	var items: Array[Node2D] = plugin.selection.editable()
 	if items.is_empty():
 		return
 	var copies: Array[Node2D] = []
@@ -260,7 +231,7 @@ func duplicate_selection() -> void:
 
 
 func delete_selection() -> void:
-	var items: Array[Node2D] = plugin.canvas().editable_selection(true)
+	var items: Array[Node2D] = plugin.selection.editable(true)
 	if items.is_empty():
 		return
 	var before: Dictionary = plugin.field.get_meta(Mirrors.PAIRS, {})

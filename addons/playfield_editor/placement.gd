@@ -28,9 +28,9 @@ var candidate: Dictionary
 var preview_item: Node2D
 var _last_screen: Vector2
 var selected: Node2D:
-	get: return plugin.canvas().selected
+	get: return plugin.selection.selected
 var vertex: int:
-	get: return plugin.canvas().vertex
+	get: return plugin.selection.vertex
 var _extend_first: bool = false
 
 
@@ -50,7 +50,7 @@ func start_placement(kind: int, origin: Vector2) -> void:
 		return
 	_start(kind, plugin.new_item(kind), origin)
 	plugin.canvas_overlay.grab_focus()
-	plugin.canvas().clear_element()
+	plugin.selection.clear_element()
 	plugin.refresh()
 
 
@@ -59,7 +59,7 @@ func redraw_boundary(item: Boundary) -> void:
 		return
 	_start(Place.BOUNDARY, Boundary.new())
 	replacing = item
-	plugin.canvas().clear_element()
+	plugin.selection.clear_element()
 	plugin.canvas_overlay.grab_focus()
 	plugin.refresh()
 
@@ -107,7 +107,7 @@ func place(screen: Vector2, shift: bool) -> void:
 			if data.is_empty():
 				return
 			if plugin.editing.commit_edit("Extend Wall", wall, data):
-				plugin.canvas().set_element(0 if _extend_first else plugin.walls.vertex_count(wall) - 1, -1)
+				plugin.selection.set_element(0 if _extend_first else plugin.walls.vertex_count(wall) - 1, -1)
 				mode = Place.NONE
 				candidate.clear()
 				plugin.refresh()
