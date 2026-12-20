@@ -158,14 +158,14 @@ func refresh() -> void:
 	_mirror.visible = _mirror_sync.has_relation(item)
 	_source.visible = from != null or peer != null
 	_source.text = "Select Source" if from else "Select Target"
-	if from:
+	if _mirror_sync.has_invalid_pair(item):
+		_status.text = "ミラーの参照が不正。Unlink Mirror で解除できる"
+	elif from:
 		_status.text = "Target · Source %s" % from.name
 	elif peer:
 		_status.text = "Source · Target %s" % peer.name
 	elif _mode == Mode.INTERNAL:
 		_status.text = "Internal Mirror"
-	else:
-		_status.text = "ミラーの参照が不正。Unlink Mirror で解除できる"
 
 	if item is Wall and _mode != Mode.TARGET:
 		_refresh_elements(item)

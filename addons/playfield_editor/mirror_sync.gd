@@ -13,18 +13,21 @@ var plugin: EditorPlugin
 var editing: Editing
 var objects: Array[Node2D] = []
 var field: Playfield:
-	get: return plugin.field
+	get: return plugin.field if is_instance_valid(plugin) and is_instance_valid(plugin.field) else null
 
 var _index: Dictionary[String, Node2D]
 var _targets: Dictionary[String, Node2D]
 var _sources: Dictionary[String, Node2D]
 var _invalid: Dictionary[String, bool]
-var _known: Dictionary[String, Node2D]
+var _known: Dictionary[String, int]
 var _pending: Dictionary
 var _synced: Dictionary
 var _transforms: Transforms = Transforms.new()
 var _last_notice: int = -2000
 var _members: Dictionary[Node, bool]
+var _parents: Dictionary[int, bool]
+var _ids: Dictionary[int, String]
+var _halves: Dictionary[int, bool]
 var _pairs: Dictionary
 var _queued_index: bool = false
 var _busy: bool = false
@@ -32,7 +35,10 @@ var _busy: bool = false
 
 func clear() -> void:
 	_queued_index = false
+	_disconnect_parents()
 	_members.clear()
+	_ids.clear()
+	_halves.clear()
 	_pairs.clear()
 	_disconnect_objects()
 	_index.clear()
@@ -52,6 +58,7 @@ func history_changed(undoing: bool) -> void:
 	for item in _pending.values():
 		if is_instance_valid(item):
 			_transforms.history_changed(item, undoing)
+	check_pair_changes()
 
 
 func has_relation(item: Node2D) -> bool:
@@ -117,7 +124,9 @@ func contains(node: Node) -> bool:
 
 
 func check_pair_changes() -> void:
-	if _pairs != field.get_meta(Mirrors.PAIRS, {}):
+	if not is_instance_valid(field):
+		return
+	if _pairs != field.get_meta(Mirrors.PAIRS, {}) or _metadata_changed():
 		queue_reindex()
 
 
@@ -133,10 +142,22 @@ func reindex() -> void:
 		return
 	var all: Array[Node2D] = []
 	var members: Dictionary[Node, bool]
+	var ids: Dictionary[int, String]
+	var halves: Dictionary[int, bool]
 	var outlines: Dictionary
 	for id in _synced.keys():
 		if not is_instance_id_valid(id):
 			_synced.erase(id)
+	for identity in _known.keys():
+		var owner_id: int = _known[identity]
+		if not is_instance_id_valid(owner_id):
+			_known.erase(identity)
+			continue
+		var owner_node := instance_from_id(owner_id) as Node2D
+		if not owner_node or not owner_node.is_inside_tree() \
+				or owner_node.owner != field or owner_node.get_playfield() != field \
+				or String(owner_node.get_meta(Mirrors.ID, "")) != identity:
+			_known.erase(identity)
 	for existing in objects:
 		if is_instance_valid(existing) and existing is Wall and existing.owner == field:
 			_remember_outlines(existing, outlines)
@@ -148,15 +169,19 @@ func reindex() -> void:
 		item.editor_outline = plugin.canvas_active
 		all.append(item)
 		members[item] = true
+		var item_id := item.get_instance_id()
 		var identity := String(item.get_meta(Mirrors.ID, ""))
 		if not identity.is_empty():
-			var previous: Node2D = _known.get(identity)
-			if is_instance_valid(previous) and previous != item:
+			var previous_id: int = _known.get(identity, 0)
+			if is_instance_id_valid(previous_id) and previous_id != item_id:
 				# Godot のノード複製はメタデータもコピーする。関係は元のノードに残す。
 				item.remove_meta(Mirrors.ID)
+				identity = ""
 			else:
-				_known[identity] = item
+				_known[identity] = item_id
 				_index[identity] = item
+		ids[item_id] = identity
+		halves[item_id] = not half_for(item).is_empty()
 		if not _members.has(item):
 			if item is Wall:
 				_isolate_outlines(item, outlines)
@@ -170,6 +195,9 @@ func reindex() -> void:
 			_synced.erase(object.get_instance_id())
 	objects = all
 	_members = members
+	_ids = ids
+	_halves = halves
+	_sync_parents(all)
 	_index_pairs()
 	_transforms.register(objects)
 	for item in objects:
@@ -272,7 +300,7 @@ func create_internal(wall: Wall) -> void:
 func unlink(item: Node2D) -> void:
 	if transform_problem(item):
 		return
-	if item.has_meta(Mirrors.HALF):
+	if not has_invalid_pair(item) and item.has_meta(Mirrors.HALF):
 		editing.commit_edit("Unlink Internal Mirror", item, {Mirrors.HALF: null})
 		EditorInterface.edit_node(item)
 		return
@@ -299,7 +327,8 @@ func _identity(item: Node2D) -> String:
 
 func _compatible(source: Node2D, target: Node2D) -> bool:
 	return source is not Boundary and plugin.mode_for(source) == plugin.mode_for(target) \
-		and not source.is_ancestor_of(target) and not target.is_ancestor_of(source)
+		and not source.is_ancestor_of(target) and not target.is_ancestor_of(source) \
+		and half_for(source).is_empty() and half_for(target).is_empty()
 
 
 func _index_pairs() -> void:
@@ -366,6 +395,48 @@ func _disconnect_objects() -> void:
 			item.renamed.disconnect(plugin.refresh)
 	objects.clear()
 	_transforms.register([])
+
+
+func _metadata_changed() -> bool:
+	for item in objects:
+		if not is_instance_valid(item):
+			return true
+		var item_id := item.get_instance_id()
+		if String(item.get_meta(Mirrors.ID, "")) != _ids.get(item_id, "") \
+				or (not half_for(item).is_empty()) != _halves.get(item_id, false):
+			return true
+	return false
+
+
+func _sync_parents(items: Array[Node2D]) -> void:
+	var parents: Dictionary[int, bool]
+	for item in items:
+		var parent := item.get_parent()
+		while parent:
+			parents[parent.get_instance_id()] = true
+			if parent == field:
+				break
+			parent = parent.get_parent()
+	for parent_id in _parents:
+		if is_instance_id_valid(parent_id) and not parents.has(parent_id):
+			var parent := instance_from_id(parent_id) as Node
+			if parent:
+				parent.child_order_changed.disconnect(queue_reindex)
+	for parent_id in parents:
+		if not _parents.has(parent_id) and is_instance_id_valid(parent_id):
+			var parent := instance_from_id(parent_id) as Node
+			if parent:
+				parent.child_order_changed.connect(queue_reindex)
+	_parents = parents
+
+
+func _disconnect_parents() -> void:
+	for parent_id in _parents:
+		if is_instance_id_valid(parent_id):
+			var parent := instance_from_id(parent_id) as Node
+			if parent:
+				parent.child_order_changed.disconnect(queue_reindex)
+	_parents.clear()
 
 
 func _check_transform(item: Node2D) -> void:

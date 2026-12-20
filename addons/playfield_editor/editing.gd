@@ -215,15 +215,9 @@ func duplicate_selection() -> void:
 	history.create_action("Duplicate Object", UndoRedo.MERGE_DISABLE, plugin.field)
 	for item in items:
 		var copy := item.duplicate() as Node2D
-		if copy.has_meta(Mirrors.ID):
-			copy.remove_meta(Mirrors.ID)
-		if copy is Wall:
-			copy.outline = item.outline.copy()
-			var half: Dictionary = plugin.mirror_sync.half_for(item).duplicate()
-			if half:
-				half.outline = half.outline.copy()
-				copy.set_meta(Mirrors.HALF, half)
+		_prepare_duplicate(item, copy)
 		record_add(history, item.get_parent(), copy)
+		_record_duplicate_owners(history, item, copy)
 		copies.append(copy)
 	history.commit_action()
 	plugin.mirror_sync.reindex()
@@ -341,6 +335,30 @@ func _record_owners(history: EditorUndoRedoManager, root: Node, node: Node) -> v
 		history.add_undo_method(node, &"set_owner", node.owner)
 	for child in node.get_children():
 		_record_owners(history, root, child)
+
+
+func _prepare_duplicate(source: Node, copy: Node) -> void:
+	if source.owner == plugin.field:
+		if copy.has_meta(Mirrors.ID):
+			copy.remove_meta(Mirrors.ID)
+		if source is Wall and copy is Wall:
+			copy.outline = source.outline.copy()
+			var half: Dictionary = plugin.mirror_sync.half_for(source).duplicate()
+			if half:
+				if half.get("outline") is Outline:
+					half.outline = half.outline.copy()
+				copy.set_meta(Mirrors.HALF, half)
+	for index in mini(source.get_child_count(), copy.get_child_count()):
+		_prepare_duplicate(source.get_child(index), copy.get_child(index))
+
+
+func _record_duplicate_owners(history: EditorUndoRedoManager, source: Node, copy: Node) -> void:
+	for index in mini(source.get_child_count(), copy.get_child_count()):
+		var source_child := source.get_child(index)
+		var copy_child := copy.get_child(index)
+		if source_child.owner == plugin.field:
+			history.add_do_method(copy_child, &"set_owner", plugin.field)
+		_record_duplicate_owners(history, source_child, copy_child)
 
 
 func _cancel_preview_for_history() -> void:
