@@ -72,6 +72,7 @@ func _enter_tree() -> void:
 	scene_changed.connect(_on_scene_changed)
 	main_screen_changed.connect(_on_main_screen_changed)
 	canvas_active = true
+	menus.set_visible(false)
 	get_tree().node_added.connect(_on_node_changed)
 	get_tree().node_removed.connect(_on_node_changed)
 	get_undo_redo().version_changed.connect(_on_history_changed)
@@ -246,7 +247,6 @@ func can_select_canvas(item: Node2D) -> bool:
 func refresh() -> void:
 	if not is_inside_tree():
 		return
-	menus.set_visible(is_instance_valid(field) and canvas_active)
 	_canvas.validate_selection()
 	_inspector.refresh()
 	update_overlays()
@@ -266,6 +266,7 @@ func _on_scene_changed(root: Node) -> void:
 	canvas_overlay = null
 	sync.clear()
 	field = next
+	menus.set_visible(is_instance_valid(field) and canvas_active)
 	editing.watch_history(field)
 	if field:
 		sync.reindex()
@@ -275,6 +276,7 @@ func _on_scene_changed(root: Node) -> void:
 
 func _on_main_screen_changed(screen: String) -> void:
 	canvas_active = screen == "2D"
+	menus.set_visible(is_instance_valid(field) and canvas_active)
 	for item in sync.objects:
 		if is_instance_valid(item):
 			(item as PlayfieldObject).editor_outline = canvas_active
@@ -291,7 +293,7 @@ func _on_selection_changed() -> void:
 	var nodes := EditorInterface.get_selection().get_selected_nodes()
 	var selected: Array[Node2D] = []
 	for node in nodes:
-		if sync.objects.has(node):
+		if sync.contains(node):
 			selected.append(node)
 	if selected.size() != nodes.size():
 		selected.clear()
@@ -301,16 +303,17 @@ func _on_selection_changed() -> void:
 
 func _on_node_changed(node: Node) -> void:
 	if node is PlayfieldObject:
-		if sync.objects.has(node) and (editing.is_previewing(node) or placement.replacing == node):
+		if sync.contains(node) and (editing.is_previewing(node) or placement.replacing == node):
 			_canvas.cancel()
 		sync.queue_reindex()
 
 
 func _on_history_changed() -> void:
 	var root := EditorInterface.get_edited_scene_root()
-	_on_scene_changed(root)
-	if field:
-		sync.queue_reindex()
+	if root != field:
+		_on_scene_changed(root)
+	elif field:
+		sync.check_pair_changes()
 		refresh()
 
 
@@ -430,4 +433,4 @@ func set_preference(key: StringName, value: Variant) -> void:
 	set(key, value)
 	EditorInterface.get_editor_settings().set_project_metadata(SETTINGS, key, value)
 	menus.refresh()
-	refresh()
+	update_overlays()

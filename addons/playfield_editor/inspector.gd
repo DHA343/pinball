@@ -16,7 +16,7 @@ var _creating_editor := false
 
 func _can_handle(object: Object) -> bool:
 	return object is Node2D and is_instance_valid(plugin) and (
-		plugin.sync.objects.has(object)
+		plugin.sync.contains(object)
 	)
 
 

@@ -23,11 +23,16 @@ var _pending: Dictionary
 var _synced: Dictionary
 var _transforms: Transforms = Transforms.new()
 var _last_notice: int = -2000
+var _members: Dictionary[Node, bool]
+var _pairs: Dictionary
 var _queued_index: bool = false
 var _busy: bool = false
 
 
 func clear() -> void:
+	_queued_index = false
+	_members.clear()
+	_pairs.clear()
 	_disconnect_objects()
 	_index.clear()
 	_targets.clear()
@@ -106,10 +111,19 @@ func notify_invalid(item: Node2D) -> void:
 	)
 
 
+func contains(node: Node) -> bool:
+	return _members.has(node)
+
+
+func check_pair_changes() -> void:
+	if _pairs != field.get_meta(Mirrors.PAIRS, {}):
+		queue_reindex()
+
+
 func queue_reindex() -> void:
 	if is_instance_valid(field) and not _queued_index:
 		_queued_index = true
-		reindex.call_deferred()
+		_run_queued_index.call_deferred()
 
 
 func reindex() -> void:
@@ -117,6 +131,7 @@ func reindex() -> void:
 	if not is_instance_valid(field):
 		return
 	var all: Array[Node2D] = []
+	var members: Dictionary[Node, bool]
 	var outlines: Dictionary
 	for id in _synced.keys():
 		if not is_instance_id_valid(id):
@@ -131,6 +146,7 @@ func reindex() -> void:
 		var item := node as PlayfieldObject
 		item.editor_outline = plugin.canvas_active
 		all.append(item)
+		members[item] = true
 		var identity := String(item.get_meta(Mirrors.ID, ""))
 		if not identity.is_empty():
 			var previous: Node2D = _known.get(identity)
@@ -140,18 +156,19 @@ func reindex() -> void:
 			else:
 				_known[identity] = item
 				_index[identity] = item
-		if not objects.has(item):
+		if not _members.has(item):
 			if item is Wall:
 				_isolate_outlines(item, outlines)
 			item.edited.connect(_on_object_edited.bind(item))
 			item.renamed.connect(plugin.refresh)
 	for object in objects:
-		if is_instance_valid(object) and not all.has(object):
+		if is_instance_valid(object) and not members.has(object):
 			(object as PlayfieldObject).editor_outline = false
 			(object as PlayfieldObject).edited.disconnect(_on_object_edited.bind(object))
 			object.renamed.disconnect(plugin.refresh)
 			_synced.erase(object.get_instance_id())
 	objects = all
+	_members = members
 	_index_pairs()
 	_transforms.register(objects)
 	for item in objects:
@@ -165,15 +182,17 @@ func reindex() -> void:
 
 
 func flush_changes() -> void:
+	if _pending.is_empty():
+		return
 	var changed := _pending.values()
 	_pending.clear()
 	if not is_instance_valid(field):
 		return
 	for item in changed:
-		if is_instance_valid(item) and objects.has(item) and not plugin.editing.is_previewing(item):
+		if is_instance_valid(item) and _members.has(item) and not plugin.editing.is_previewing(item):
 			_check_transform(item)
 	for item in changed:
-		if is_instance_valid(item) and objects.has(item):
+		if is_instance_valid(item) and _members.has(item):
 			_synchronize(item)
 	plugin.refresh()
 
@@ -233,8 +252,7 @@ func create_pair(source: Node2D) -> void:
 	history.add_undo_method(field, &"set_meta", Mirrors.PAIRS, previous)
 	history.commit_action()
 	reindex()
-	# 再追加する場合も確定した反転先のデータを保持する。
-	plugin.refresh()
+
 
 
 func create_internal(wall: Wall) -> void:
@@ -288,6 +306,7 @@ func _index_pairs() -> void:
 	_sources.clear()
 	_invalid.clear()
 	var pairs: Dictionary = field.get_meta(Mirrors.PAIRS, {})
+	_pairs = pairs.duplicate()
 	var counts: Dictionary[String, int]
 	for id in pairs:
 		var target := String(pairs[id])
@@ -304,6 +323,11 @@ func _index_pairs() -> void:
 			continue
 		_targets[id] = _index[target]
 		_sources[target] = _index[id]
+
+
+func _run_queued_index() -> void:
+	if _queued_index:
+		reindex()
 
 
 func _on_object_edited(item: Node2D) -> void:

@@ -97,7 +97,7 @@ func place(screen: Vector2, shift: bool) -> void:
 				return
 			if draft.is_empty() or not draft[-1].is_equal_approx(cursor):
 				draft.append(cursor)
-			plugin.refresh()
+			plugin.update_overlays()
 		Place.EXTEND:
 			if not can_extend():
 				plugin.canvas().cancel()
@@ -152,7 +152,7 @@ func undo_point(shift: bool) -> void:
 	if not draft.is_empty():
 		draft.remove_at(draft.size() - 1)
 		update_snap(shift)
-		plugin.refresh()
+		plugin.update_overlays()
 
 
 func update_snap(shift: bool) -> void:

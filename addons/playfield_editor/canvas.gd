@@ -203,7 +203,7 @@ func input(event: InputEvent) -> bool:
 			return true
 		if placement_tool.mode != Placement.Place.NONE:
 			placement_tool.update_cursor(mouse.position, mouse.shift_pressed)
-			plugin.refresh()
+			plugin.update_overlays()
 		if _drag != Drag.NONE:
 			if mouse.button_mask & MOUSE_BUTTON_MASK_LEFT:
 				_move(mouse.position, mouse.shift_pressed)
@@ -392,7 +392,7 @@ func _key(event: InputEventKey) -> bool:
 			return true
 		if placement_tool.mode != Placement.Place.NONE and placement_tool.has_cursor:
 			placement_tool.update_snap(event.pressed)
-			plugin.refresh()
+			plugin.update_overlays()
 			return true
 	if not event.pressed:
 		return false
