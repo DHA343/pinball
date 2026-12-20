@@ -29,7 +29,7 @@
 
 ## 開発用の操作
 
-[Playfield Editor](../../addons/playfield_editor/README.md) で盤面を編集し、[盤面のデバッグ操作](../../debug/README.md) で実行中の衝突形状や敵の配置を確認できる。テストの実行方法は [CLI テスト](../../tests/README.md) を参照。
+[Playfield Editor](../../addons/playfield_editor/README.md) で盤面を編集し、[盤面のデバッグ操作](../../debug/README.md) で実行中の衝突形状や敵の配置を確認できる。
 
 ## データ管理
 

@@ -1,11 +1,11 @@
 # Playfield Editor
 
-Godot の標準2Dエディタで、外周・壁・フリッパー・バンパーを編集する。サンプルでは、外周の左右が内部ミラーで連動する。下部の外周フリッパーの間に通路があり、側面には隙間と反発係数の異なる固定壁がある。
+Godot の標準2Dエディタで、外周・壁・フリッパー・バンパーを編集する。
 
 ## 盤面を開く・作成する
 
 1. **プロジェクト設定 → プラグイン**で **Playfield Editor** を有効にする。
-2. [本番盤面](../../pinball/playfield/playfield.tscn) または [サンプル](../../pinball/playfield/tests/playfield_sample.tscn) を2Dで直接開くか、`Playfield` をルートにしたシーンを作成する。
+2. [本番盤面](../../pinball/playfield/playfield.tscn) を2Dで直接開くか、`Playfield` をルートにしたシーンを作成する。
    - 既存の Node2D ルートでスクリプトが未設定なら、[playfield.gd](../../pinball/playfield/playfield.gd) を取り付ける。旧ツールメニューで指定した盤面にもこの変更が必要。
    - 編集対象は直接開いたシーンのルートが `Playfield` の場合に限る。別のシーンに配置した盤面は元のシーンを開いて編集する。
 3. キャンバス左上の**Add**を押すか、空白を右クリックする。
@@ -83,8 +83,6 @@ Root Speed、Tip Speed、Min Rebound Speed はスライダーの上限を超え�
 左右で角度の符号を手動反転する必要はない。内部ミラーとオブジェクトミラーは同じ設定値を使う。打球後の再接触を防ぐ条件は [指定打球後の衝突](../../docs/design/pinball.md#指定打球後の衝突) を参照。
 
 ### 動作と衝突の確認
-
-[playfield_sample.tscn](../../pinball/playfield/tests/playfield_sample.tscn) を単独で実行すると、[sample_controls.gd](../../pinball/playfield/tests/sample_controls.gd) が左右の入力を読み取る。左入力で左外周と自由配置、右入力で右外周が動く。入力の割り当てを変えても形状と回転方向は維持する。
 
 外周と自由配置は、描画・衝突・接触予測に同じ凸多角形と回転軸を使う。Godot の **衝突形状を表示** で確認できる。回転で空いた隙間や背面には物体が入れる。
 
@@ -183,17 +181,3 @@ Playfield Editor のキャンバス操作は Godot 標準のスナップやロ�
 - 内部ミラーの通常頂点と区間は軸の同じ側に置く。共有頂点は Y だけを編集できる。中央接続に頂点を挿入すると中央で二分し、共有頂点を削除すると再結合する。開閉の変更は解除後に行う。
 
 確定した形状と配置はプラグインを無効にしても残る。ミラーの同期にはプラグインが必要。
-
-## 回帰テスト
-
-プロジェクトルートで [CLI テスト](../../tests/README.md) のランナーに対象のスクリプトを渡す。
-
-| スクリプト | 確認内容 |
-| --- | --- |
-| [flipper_test.gd](../../pinball/playfield/tests/flipper_test.gd) | 外周の復元、フリッパーの登録、回転と接触の境界条件 |
-| [bumper_test.gd](../../pinball/playfield/tests/bumper_test.gd) | バンパーの反発速度 |
-
-```powershell
-godot --headless --path . --script res://tests/run.gd -- res://pinball/playfield/tests/flipper_test.gd
-godot --headless --path . --script res://tests/run.gd -- res://pinball/playfield/tests/bumper_test.gd
-```
