@@ -1,0 +1,386 @@
+@tool
+extends RefCounted
+
+const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
+const Wall = preload("res://pinball/playfield/walls/wall.gd")
+const Outline = preload("res://pinball/playfield/outline.gd")
+const PlayfieldObject = preload("res://pinball/playfield/playfield_object.gd")
+const Mirrors = preload("res://addons/playfield_editor/mirrors.gd")
+const Transforms = preload("res://addons/playfield_editor/transforms.gd")
+const Editing = preload("res://addons/playfield_editor/editing.gd")
+
+var plugin: EditorPlugin
+var objects: Array[Node2D] = []
+var field: Playfield:
+	get: return plugin.field
+
+var _index: Dictionary[String, Node2D]
+var _known: Dictionary[String, Node2D]
+var _pending: Dictionary
+var _synced: Dictionary
+var _transforms: Transforms = Transforms.new()
+var _last_notice: int = -2000
+var _queued_index: bool = false
+var _busy: bool = false
+
+
+func clear() -> void:
+	_disconnect_objects()
+	_index.clear()
+	_known.clear()
+	_pending.clear()
+	_synced.clear()
+
+
+func accept(item: Node2D) -> void:
+	_transforms.accept(item)
+
+
+func history_changed(undoing: bool) -> void:
+	for item in _pending.values():
+		if is_instance_valid(item):
+			_transforms.history_changed(item, undoing)
+
+
+func has_relation(item: Node2D) -> bool:
+	return not half_for(item).is_empty() or not relation(item).is_empty()
+
+
+func half_for(item: Node2D) -> Dictionary:
+	if item is Boundary and not item.mirror_readable():
+		return {}
+	return item.get_meta(Mirrors.HALF, {})
+
+
+func target_for(item: Node2D) -> Node2D:
+	if not is_instance_valid(field) or not is_instance_valid(item):
+		return null
+	var id := String(item.get_meta(Mirrors.ID, ""))
+	if _index.get(id) != item:
+		return null
+	var pairs: Dictionary = field.get_meta(Mirrors.PAIRS, {})
+	return _index.get(pairs.get(id, ""))
+
+
+func source_for(item: Node2D) -> Node2D:
+	if not is_instance_valid(field) or not is_instance_valid(item):
+		return null
+	var id := String(item.get_meta(Mirrors.ID, ""))
+	if _index.get(id) != item:
+		return null
+	var pairs: Dictionary = field.get_meta(Mirrors.PAIRS, {})
+	var key: Variant = pairs.find_key(id)
+	return _index.get(key) if key != null else null
+
+
+func transform_problem(item: Node2D) -> CanvasItem:
+	var issue := Transforms.problem(item)
+	if issue:
+		return issue
+	var peer := target_for(item)
+	if not peer:
+		peer = source_for(item)
+	if peer:
+		issue = Transforms.problem(peer)
+		if issue:
+			return issue
+	# top_level でも盤面座標への変換にはルートの逆変換を使う。
+	return Transforms.problem(field)
+
+
+func notify_invalid(item: Node2D) -> void:
+	if item is Boundary:
+		EditorInterface.get_editor_toaster().push_toast("外周の形状または内部ミラーが成立しないため変更を取り消した")
+		return
+	EditorInterface.get_editor_toaster().push_toast(
+		"%s：内部ミラーの形状を維持できない" % item.name
+	)
+
+
+func queue_reindex() -> void:
+	if is_instance_valid(field) and not _queued_index:
+		_queued_index = true
+		reindex.call_deferred()
+
+
+func reindex() -> void:
+	_queued_index = false
+	if not is_instance_valid(field):
+		return
+	var all: Array[Node2D] = []
+	var outlines: Dictionary
+	for id in _synced.keys():
+		if not is_instance_id_valid(id):
+			_synced.erase(id)
+	for existing in objects:
+		if is_instance_valid(existing) and existing is Wall and existing.owner == field:
+			_remember_outlines(existing, outlines)
+	_index.clear()
+	for node in field.find_children("*", "StaticBody2D"):
+		if node is not PlayfieldObject or node.owner != field or node.get_playfield() != field:
+			continue
+		var item := node as PlayfieldObject
+		item.editor_outline = plugin.canvas_active
+		all.append(item)
+		var identity := String(item.get_meta(Mirrors.ID, ""))
+		if not identity.is_empty():
+			var previous: Node2D = _known.get(identity)
+			if is_instance_valid(previous) and previous != item:
+				# Godot のノード複製はメタデータもコピーする。関係は元のノードに残す。
+				item.remove_meta(Mirrors.ID)
+			else:
+				_known[identity] = item
+				_index[identity] = item
+		if not objects.has(item):
+			if item is Wall:
+				_isolate_outlines(item, outlines)
+			item.edited.connect(_on_object_edited.bind(item))
+			item.renamed.connect(plugin.refresh)
+	for object in objects:
+		if is_instance_valid(object) and not all.has(object):
+			(object as PlayfieldObject).editor_outline = false
+			(object as PlayfieldObject).edited.disconnect(_on_object_edited.bind(object))
+			object.renamed.disconnect(plugin.refresh)
+			_synced.erase(object.get_instance_id())
+	objects = all
+	_transforms.register(objects)
+	for item in objects:
+		if not plugin.editing.is_previewing(item):
+			_check_transform(item)
+	# 構成変更時は参照を解決し直す。同じ入力のままなら反転形状を再計算しない。
+	for item in objects:
+		if not source_for(item):
+			_synchronize(item)
+	plugin.refresh()
+
+
+func flush_changes() -> void:
+	var changed := _pending.values()
+	_pending.clear()
+	if not is_instance_valid(field):
+		return
+	for item in changed:
+		if is_instance_valid(item) and objects.has(item) and not plugin.editing.is_previewing(item):
+			_check_transform(item)
+	for item in changed:
+		if is_instance_valid(item) and objects.has(item):
+			_synchronize(item)
+	plugin.refresh()
+
+
+func materialize(item: Node2D, state: Dictionary) -> Dictionary:
+	if transform_problem(item) or not Transforms.rigid(state.transform):
+		return {}
+	var half: Variant = state.get(Mirrors.HALF)
+	if item is Boundary:
+		if item != field.get_boundary():
+			return {}
+		if not state.transform.is_equal_approx(Transform2D.IDENTITY) or not state.closed:
+			return {}
+	if not half:
+		return _validated(item, state)
+	var local := Mirrors.relative(field, item, state.transform)
+	var side := 0.0
+	if item is Boundary and not half_for(item).is_empty():
+		side = Mirrors.half_side(half_for(item), local)
+	var previous: Array = _synced.get(item.get_instance_id(), [])
+	if not previous.is_empty() and previous[0].get(Mirrors.HALF) and not half_for(item).is_empty():
+		if state.closed != previous[0].closed:
+			return {}
+		side = Mirrors.half_side(previous[0][Mirrors.HALF], previous[1])
+	if not local.is_finite() or not Mirrors.valid_half(half, state.closed, local, side):
+		return {}
+	var outline := half.outline as Outline
+	var first := Mirrors.on_axis(outline.points[0], local) if half.first else outline.points[0]
+	var last := Mirrors.on_axis(outline.points[-1], local) if half.last else outline.points[-1]
+	if not first.is_equal_approx(outline.points[0]) or not last.is_equal_approx(outline.points[-1]):
+		half = half.duplicate()
+		outline = outline.copy() as Outline
+		outline.points[0] = first
+		outline.points[-1] = last
+		half.outline = outline
+		state[Mirrors.HALF] = half
+	state.outline = Mirrors.compose(half, state.closed, local)
+	return _validated(item, state)
+
+
+func relation(item: Node2D) -> String:
+	var identity := String(item.get_meta(Mirrors.ID, ""))
+	if _index.get(identity) != item:
+		return ""
+	var pairs: Dictionary = field.get_meta(Mirrors.PAIRS, {})
+	if pairs.has(identity):
+		return identity
+	return String(pairs.find_key(identity)) if identity in pairs.values() else ""
+
+
+func create_pair(source: Node2D) -> void:
+	if source is Boundary or not plugin.can_edit_canvas(source) or has_relation(source):
+		return
+	if not plugin.can_place(source.get_parent()):
+		return
+	var target: Node2D = plugin.new_item(plugin.mode_for(source))
+	target.name = String(source.name) + "Mirror"
+	var history := plugin.get_undo_redo()
+	var previous: Variant = field.get_meta(Mirrors.PAIRS) if field.has_meta(Mirrors.PAIRS) else null
+	var pairs: Dictionary = previous.duplicate() if previous else {}
+	history.create_action("Object Mirror", UndoRedo.MERGE_DISABLE, field)
+	plugin.editing.record_add(history, source.get_parent(), target)
+	var origin := _record_id(history, source)
+	var copy := _record_id(history, target)
+	pairs[origin] = copy
+	history.add_do_method(field, &"set_meta", Mirrors.PAIRS, pairs)
+	history.add_undo_method(field, &"set_meta", Mirrors.PAIRS, previous)
+	history.commit_action()
+	reindex()
+	# 再追加する場合も確定した反転先のデータを保持する。
+	plugin.refresh()
+
+
+func create_internal(wall: Wall) -> void:
+	if not plugin.can_edit_canvas(wall) or has_relation(wall):
+		return
+	var local := Mirrors.relative(field, wall, wall.transform)
+	var half := Mirrors.new_half(wall.outline, wall.closed, local)
+	if half.is_empty():
+		EditorInterface.get_editor_toaster().push_toast(
+			"壁内部のミラーには、対称軸の片側にある壁を選ぶ。共有頂点は接続側の端に置く。"
+		)
+		return
+	plugin.editing.commit_edit("Internal Mirror", wall, {Mirrors.HALF: half})
+
+
+func unlink(item: Node2D) -> void:
+	if transform_problem(item):
+		return
+	if item.has_meta(Mirrors.HALF):
+		plugin.editing.commit_edit("Unlink Internal Mirror", item, {Mirrors.HALF: null})
+		EditorInterface.edit_node(item)
+		return
+	var identity := relation(item)
+	if identity.is_empty():
+		return
+	var before: Dictionary = field.get_meta(Mirrors.PAIRS, {})
+	var after := before.duplicate()
+	after.erase(identity)
+	var history := plugin.get_undo_redo()
+	history.create_action("Unlink Mirror", UndoRedo.MERGE_DISABLE, field)
+	history.add_do_method(field, &"set_meta", Mirrors.PAIRS, after)
+	history.add_undo_method(field, &"set_meta", Mirrors.PAIRS, before)
+	history.commit_action()
+	reindex()
+	EditorInterface.edit_node(item)
+
+
+func _on_object_edited(item: Node2D) -> void:
+	if not _busy and not plugin.editing.is_applying() and is_instance_valid(field):
+		if not plugin.editing.is_previewing(item):
+			_transforms.accept(item)
+		if _pending.is_empty():
+			flush_changes.call_deferred()
+		_pending[item.get_instance_id()] = item
+
+
+func _isolate_outlines(wall: Wall, known: Dictionary) -> void:
+	if wall.outline and known.has(wall.outline):
+		wall.outline = wall.outline.copy() as Outline
+	var half := half_for(wall)
+	if half and half.get("outline") is Outline and known.has(half.outline):
+		half = half.duplicate()
+		half.outline = half.outline.copy()
+		wall.set_meta(Mirrors.HALF, half)
+	_remember_outlines(wall, known)
+
+
+func _remember_outlines(wall: Wall, known: Dictionary) -> void:
+	known[wall.outline] = true
+	var half := half_for(wall)
+	if half and half.get("outline") is Outline:
+		known[half.outline] = true
+
+
+func _disconnect_objects() -> void:
+	for item in objects:
+		if is_instance_valid(item):
+			(item as PlayfieldObject).editor_outline = false
+			(item as PlayfieldObject).edited.disconnect(_on_object_edited.bind(item))
+			item.renamed.disconnect(plugin.refresh)
+	objects.clear()
+	_transforms.register([])
+
+
+func _check_transform(item: Node2D) -> void:
+	_busy = true
+	var warning := _transforms.check(item)
+	_busy = false
+	if not warning.is_empty() and Time.get_ticks_msec() - _last_notice > 1500:
+		_last_notice = Time.get_ticks_msec()
+		EditorInterface.get_editor_toaster().push_toast(warning)
+
+
+func _synchronize(item: Node2D, force := false) -> void:
+	if item is Boundary:
+		item.refresh_validity()
+		return
+	if _busy or plugin.editing.is_previewing(item) or transform_problem(item):
+		return
+	var source := source_for(item)
+	if source:
+		_synchronize(source, true)
+		return
+	var target := target_for(item)
+	if not target and half_for(item).is_empty():
+		_synced.erase(item.get_instance_id())
+		return
+	var input := Editing.snapshot(item)
+	var relative := Mirrors.relative(field, item, item.transform)
+	var signature := [
+		input, relative, target.get_instance_id() if target else 0,
+		Mirrors.parent_transform(target) if target else Transform2D.IDENTITY,
+	]
+	var identity := item.get_instance_id()
+	var previous: Array = _synced.get(identity, [])
+	if not force and previous == signature:
+		return
+	var state := materialize(item, input.duplicate())
+	if state.is_empty():
+		if previous.is_empty():
+			return
+		var old: Dictionary = previous[0]
+		# 標準ツールを経由した変更にも、直前に成立した盤面上の配置を使う。
+		var parent := Mirrors.relative(field, item, Transform2D.IDENTITY)
+		if absf(parent.determinant()) < 0.000001:
+			return
+		state = old.duplicate()
+		state.transform = parent.affine_inverse() * previous[1]
+		if materialize(item, state).is_empty():
+			return
+		notify_invalid(item)
+	_busy = true
+	Editing.apply(item, state)
+	_transforms.accept(item)
+	if target:
+		var target_state := Mirrors.object_state(field, target, item, state)
+		if Transforms.rigid(target_state.transform):
+			Editing.apply(target, target_state)
+			_transforms.accept(target)
+	_synced[identity] = [
+		Editing.snapshot(item), Mirrors.relative(field, item, item.transform),
+		signature[2], signature[3],
+	]
+	_busy = false
+
+
+func _validated(item: Node2D, state: Dictionary) -> Dictionary:
+	if item is Boundary and not item.prepare(state.outline).is_empty():
+		return {}
+	return state
+
+
+func _record_id(history: EditorUndoRedoManager, item: Node2D) -> String:
+	var identity := String(item.get_meta(Mirrors.ID, ""))
+	if identity.is_empty():
+		identity = Crypto.new().generate_random_bytes(12).hex_encode()
+		history.add_do_method(item, &"set_meta", Mirrors.ID, identity)
+		history.add_undo_method(item, &"remove_meta", Mirrors.ID)
+	return identity

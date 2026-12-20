@@ -16,7 +16,7 @@ var _creating_editor := false
 
 func _can_handle(object: Object) -> bool:
 	return object is Node2D and is_instance_valid(plugin) and (
-		plugin.objects.has(object)
+		plugin.sync.objects.has(object)
 	)
 
 
@@ -46,12 +46,12 @@ func _parse_property(
 		return false
 	if object is Boundary and (property == "closed" or property in TRANSFORM_PROPERTIES):
 		return true
-	var issue: CanvasItem = plugin.transform_problem(object)
+	var issue: CanvasItem = plugin.sync.transform_problem(object)
 	if property in ["scale", "skew"]:
 		return issue != object
-	if issue or plugin.source_for(object):
+	if issue or plugin.sync.source_for(object):
 		return true
-	if not plugin.half_for(object).is_empty() and (
+	if not plugin.sync.half_for(object).is_empty() and (
 		property == "closed" or property in TRANSFORM_PROPERTIES
 	):
 		return true

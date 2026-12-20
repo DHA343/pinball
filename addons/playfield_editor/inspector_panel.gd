@@ -72,21 +72,21 @@ func setup(plugin: EditorPlugin, node: Node2D) -> void:
 		_status = _value_label()
 		_section("Editing Paused").add_child(_status)
 		_button(self, "Select Transformed Node", func():
-			var issue: CanvasItem = _plugin.transform_problem(item)
+			var issue: CanvasItem = _plugin.sync.transform_problem(item)
 			if issue is Node2D:
 				_plugin.select_object(issue)
 			elif issue:
 				EditorInterface.edit_node(issue)).visible = _mode == Mode.BLOCKED
 		if item is Boundary and _mode == Mode.REPAIR:
-			_button(self, "Reset Transform", func(): _plugin.reset_boundary_transform(item))
+			_button(self, "Reset Transform", func(): _plugin.editing.reset_boundary_transform(item))
 		refresh()
 		return
 	if item is Boundary:
 		_diagnostics = _section("Boundary")
 		_validity = _value_label()
 		_diagnostics.add_child(_validity)
-		_detach = _button(_diagnostics, "Unlink and Keep Boundary", func(): _plugin.unlink(item))
-		_repair = _button(_diagnostics, "Redraw Boundary", func(): _plugin.redraw_boundary(item))
+		_detach = _button(_diagnostics, "Unlink and Keep Boundary", func(): _plugin.sync.unlink(item))
+		_repair = _button(_diagnostics, "Redraw Boundary", func(): _plugin.placement.redraw_boundary(item))
 		_repair.tooltip_text = "始点で閉じると、外周・区間設定・内部ミラーを新しい輪郭に置き換える"
 	if item is Wall and _mode != Mode.TARGET:
 		_build_elements(item)
@@ -128,7 +128,7 @@ func refresh() -> void:
 		_status.text = "このノードの Scale を (1, 1)、Skew を 0° に戻すと編集を再開できる。"
 		return
 	if _mode == Mode.BLOCKED:
-		var issue: CanvasItem = _plugin.transform_problem(item)
+		var issue: CanvasItem = _plugin.sync.transform_problem(item)
 		var role := "親" if issue.is_ancestor_of(item) else "ミラー相手またはその親"
 		_status.text = "%sの変形を修正する\n%s" % [role, issue.get_path()]
 		return
@@ -138,9 +138,9 @@ func refresh() -> void:
 		_repair.visible = not item.problem.is_empty() and item == _plugin.field.get_boundary()
 		_detach.visible = _repair.visible and not item.mirror_readable() \
 			and item.contour and item.contour.error.is_empty()
-	var from: Node2D = _plugin.source_for(item)
-	var peer: Node2D = _plugin.target_for(item)
-	_mirror.visible = _plugin.has_relation(item)
+	var from: Node2D = _plugin.sync.source_for(item)
+	var peer: Node2D = _plugin.sync.target_for(item)
+	_mirror.visible = _plugin.sync.has_relation(item)
 	_source.visible = from != null or peer != null
 	_source.text = "Select Source" if from else "Select Target"
 	if from:
@@ -160,12 +160,12 @@ func refresh() -> void:
 
 
 func _current_mode() -> Mode:
-	var issue: CanvasItem = _plugin.transform_problem(item)
+	var issue: CanvasItem = _plugin.sync.transform_problem(item)
 	if issue:
 		return Mode.REPAIR if issue == item else Mode.BLOCKED
-	if _plugin.source_for(item):
+	if _plugin.sync.source_for(item):
 		return Mode.TARGET
-	if not _plugin.half_for(item).is_empty():
+	if not _plugin.sync.half_for(item).is_empty():
 		return Mode.INTERNAL
 	return Mode.OBJECT
 
@@ -177,51 +177,51 @@ func _build_mirror() -> void:
 	var actions := HBoxContainer.new()
 	_mirror.add_child(actions)
 	_source = _button(actions, "Select Source", func():
-		var source: Node2D = _plugin.source_for(item)
+		var source: Node2D = _plugin.sync.source_for(item)
 		if not source:
-			source = _plugin.target_for(item)
+			source = _plugin.sync.target_for(item)
 		if source:
 			_plugin.select_object(source))
-	_button(actions, "Unlink Mirror", func(): _plugin.unlink(item))
+	_button(actions, "Unlink Mirror", func(): _plugin.sync.unlink(item))
 
 
 func _build_elements(wall: Wall) -> void:
 	_vertex = _section("Vertex")
 	_point_x = _number(_vertex, "X", "px", func(value: float):
-		_canvas.set_vertex_component(wall, value, 0)
+		_plugin.walls.set_vertex_component(wall, value, 0)
 		if _canvas.selected == wall and _canvas.vertex >= 0:
-			_restore(_point_x, _canvas.point_in_field(wall).x))
+			_restore(_point_x, _plugin.walls.point_in_field(wall).x))
 	_point_y = _number(_vertex, "Y", "px", func(value: float):
-		_canvas.set_vertex_component(wall, value, 1)
+		_plugin.walls.set_vertex_component(wall, value, 1)
 		if _canvas.selected == wall and _canvas.vertex >= 0:
-			_restore(_point_y, _canvas.point_in_field(wall).y))
-	_radius = _number(_vertex, "Corner Radius", "px", func(value: float): _canvas.set_radius(wall, value))
+			_restore(_point_y, _plugin.walls.point_in_field(wall).y))
+	_radius = _number(_vertex, "Corner Radius", "px", func(value: float): _plugin.walls.set_radius(wall, value))
 	_radius.min_value = 0
 	_radius.allow_lesser = false
 	_applied = _value_label()
 	_vertex.add_child(_applied)
 	_segment = _section("Segment")
 	_sagitta = _slider(_segment, "Sagitta", "-1,1,0.1,suffix:px", func(value: float):
-		_canvas.set_sagitta(wall, value)
+		_plugin.walls.set_sagitta(wall, value)
 		if _canvas.selected == wall and _canvas.edge >= 0:
-			_restore(_sagitta, wall.outline.bulges[_canvas.edge] * _canvas.sagitta_limit(wall)))
+			_restore(_sagitta, wall.outline.bulges[_canvas.edge] * _plugin.walls.sagitta_limit(wall)))
 	if wall is Boundary:
 		_kind = OptionButton.new()
 		for label in Guides.KINDS:
 			_kind.add_item(label)
 		_kind.item_selected.connect(func(index: int):
 			if _canvas.selected == wall:
-				_canvas.set_section(index))
+				_plugin.walls.set_section(index))
 		_row(_segment, "Type", _kind)
 		_override = CheckBox.new()
 		_override.text = "Override Restitution"
 		_override.toggled.connect(func(enabled: bool):
 			if _canvas.selected == wall:
-				_canvas.set_section(0, wall.restitution if enabled else null, true))
+				_plugin.walls.set_section(0, wall.restitution if enabled else null, true))
 		_segment.add_child(_override)
 		_coefficient = _slider(_segment, "Restitution", "0,1,0.01", func(value: float):
 			if _canvas.selected == wall:
-				_canvas.set_section(0, value, true))
+				_plugin.walls.set_section(0, value, true))
 		_reason = _value_label()
 		_segment.add_child(_reason)
 		_build_flipper()
@@ -270,17 +270,17 @@ func _slider(
 			slider.allow_greater = true
 		elif option.begins_with("suffix:"):
 			slider.suffix = option.trim_prefix("suffix:")
-	slider.grabbed.connect(_canvas.begin_slider.bind(slider, item))
-	slider.ungrabbed.connect(_canvas.finish_slider.bind(slider, true))
-	slider.tree_exiting.connect(_canvas.finish_slider.bind(slider, false))
-	slider.value_changed.connect(_canvas.change_slider.bind(slider, edit))
+	slider.grabbed.connect(_plugin.editing.begin_slider.bind(slider, item))
+	slider.ungrabbed.connect(_plugin.editing.finish_slider.bind(slider, true))
+	slider.tree_exiting.connect(_plugin.editing.finish_slider.bind(slider, false))
+	slider.value_changed.connect(_plugin.editing.change_slider.bind(slider, edit))
 	_row(section, label, slider)
 	return slider
 
 
 func _change_setting(value: Variant, key: String) -> void:
 	if _canvas.selected == item and _canvas.edge >= 0 and item.outline.kind(_canvas.edge) == FLIPPER:
-		_canvas.set_section(FLIPPER, null, false, {key: value})
+		_plugin.walls.set_section(FLIPPER, null, false, {key: value})
 
 
 func _refresh_elements(wall: Wall) -> void:
@@ -293,10 +293,10 @@ func _refresh_elements(wall: Wall) -> void:
 	var changed := element != _element
 	_element = element
 	if vertex >= 0:
-		var position: Vector2 = _canvas.point_in_field(wall)
+		var position: Vector2 = _plugin.walls.point_in_field(wall)
 		_display(_point_x, position.x, changed)
 		_display(_point_y, position.y, changed)
-		_point_x.editable = not _canvas.shared_vertex(wall)
+		_point_x.editable = not _plugin.walls.shared_vertex(wall)
 		var radius := wall.outline.radii[vertex]
 		var applied := wall.outline.applied_radius(vertex, wall.closed)
 		_display(_radius, radius, changed)
@@ -310,7 +310,7 @@ func _refresh_elements(wall: Wall) -> void:
 		if wall is Boundary:
 			var section := wall.outline.sections[edge]
 			_kind.select(section.kind)
-			_reason.text = _canvas.flipper_restriction(wall, edge)
+			_reason.text = _plugin.walls.flipper_restriction(wall, edge)
 			_reason.visible = not _reason.text.is_empty()
 			if _reason.visible:
 				_reason.text = "Flipper の制限　" + _reason.text
@@ -329,7 +329,7 @@ func _refresh_elements(wall: Wall) -> void:
 			_override.set_pressed_no_signal(section.has("restitution"))
 			_coefficient.get_parent().visible = _override.visible and _override.button_pressed
 			_coefficient.set_value_no_signal(section.get("restitution", wall.restitution))
-		var limit: float = _canvas.sagitta_limit(wall)
+		var limit: float = _plugin.walls.sagitta_limit(wall)
 		if not is_equal_approx(_sagitta.max_value, limit):
 			_sagitta.set_block_signals(true)
 			_sagitta.min_value = -limit
@@ -373,7 +373,7 @@ func _change_transform(value: float, index: int) -> void:
 			position[index] = value
 		2:
 			rotation = deg_to_rad(value)
-	_plugin.commit_edit("Change Wall Transform", item, {
+	_plugin.editing.commit_edit("Change Wall Transform", item, {
 		&"transform": Transform2D(rotation, size, skew, position),
 	})
 	var actual := [
