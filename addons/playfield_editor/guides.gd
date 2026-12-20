@@ -1,10 +1,10 @@
 @tool
 extends RefCounted
 
-const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
-const Wall = preload("res://pinball/playfield/walls/wall.gd")
-const Flipper = preload("res://pinball/playfield/flippers/flipper.gd")
-const Bumper = preload("res://pinball/playfield/bumpers/bumper.gd")
+const Boundary = preload("res://gameplay/playfield/boundary/playfield_boundary.gd")
+const Wall = preload("res://gameplay/playfield/walls/wall.gd")
+const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
+const Bumper = preload("res://gameplay/playfield/bumpers/bumper.gd")
 
 enum Handle {
 	CIRCLE,

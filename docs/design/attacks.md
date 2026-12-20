@@ -1,11 +1,11 @@
 # 攻撃
 
-バンパーなどのトリガーから発動する攻撃コンテンツを `attacks/` 配下に集約する。当たり判定や被弾受理の基盤は [衝突と命中](combat.md)（`combat/`）に置き、攻撃種別が増えてもトップレベルのディレクトリが増えない構成とする。
+バンパーなどのトリガーから発動する攻撃コンテンツを `gameplay/attacks/` 配下に集約する。当たり判定や被弾受理の基盤は [衝突と命中](combat.md)（`gameplay/combat/`）に置き、攻撃種別が増えても上位ディレクトリが増えない構成とする。
 
 | 種別 | 配置先 | 内容 |
 | --- | --- | --- |
-| 飛翔体 | `attacks/projectiles/` | 基底クラス [Projectile](../../attacks/projectiles/projectile.gd)、共通描画 [Visuals](../../attacks/projectiles/visuals.tscn)、追尾弾 [Seeker](../../attacks/projectiles/seeker.tscn) |
-| 衝撃波 | `attacks/shockwave/` | バンパー中心から広がる範囲攻撃 [Shockwave](../../attacks/shockwave/shockwave.tscn) |
+| 飛翔体 | `gameplay/attacks/projectiles/` | 基底クラス `Projectile`、共通描画 `projectile_visuals.tscn`、追尾弾 `seeker.tscn` |
+| 衝撃波 | `gameplay/attacks/shockwaves/` | バンパー中心から広がる範囲攻撃 `Shockwave` |
 
 ## 飛翔体（Projectile）
 
@@ -17,11 +17,11 @@
 
 ## Seeker
 
-[Seeker](../../attacks/projectiles/seeker.tscn) は敵を距離で捕捉して追尾し、接触中は外側へ旋回しながら貫通離脱する飛翔体である。
+`seeker.tscn` は敵を距離で捕捉して追尾し、接触中は外側へ旋回しながら貫通離脱する飛翔体である。
 
 ### 責務と設定の持ち方
 
-バンパーにはミサイル以外の攻撃も割り当てるため、バンパー側へ飛翔体専用の設定を持たせない。発射数・連射間隔・拡散角・初速範囲・直進挙動・追尾・揺れ・離脱旋回の設定はすべて [seeker.gd](../../attacks/projectiles/seeker.gd) に集約している。
+バンパーにはミサイル以外の攻撃も割り当てるため、バンパー側へ飛翔体専用の設定を持たせない。発射数・連射間隔・拡散角・初速範囲・直進挙動・追尾・揺れ・離脱旋回の設定はすべて `seeker.gd` に集約している。
 
 ### 採用した仕様と理由
 
@@ -38,7 +38,7 @@
 
 ## 衝撃波（Shockwave）
 
-球がバンパーに当たると、`Main` がバンパーの中心から [Shockwave](../../attacks/shockwave/shockwave.gd) を広げる。範囲内の[敵](enemies.md)に1体につき1回、ダメージと外向きのノックバックを与える。
+球がバンパーに当たると、`GameSession` がバンパーの中心から `Shockwave` を広げる。範囲内の[敵](enemies.md)に1体につき1回、ダメージと外向きのノックバックを与える。
 
 ## 関連する開発記録
 

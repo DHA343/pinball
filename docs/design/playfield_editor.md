@@ -6,25 +6,27 @@ Playfield Editor は Godot 4.8 の2Dエディターで、シーンルートが P
 
 ## スクリプト構成
 
+`addons/playfield_editor/` 配下のスクリプト構成は次の通りである。
+
 | スクリプト | 役割 |
 | --- | --- |
-| [plugin.gd](../../addons/playfield_editor/plugin.gd) | EditorPlugin のライフサイクル、Godotからの入力、キャンバスオーバーレイの接続 |
-| [canvas.gd](../../addons/playfield_editor/canvas.gd) | キャンバス入力、ハンドル操作、単体・複数オブジェクトのドラッグと回転 |
-| [selection.gd](../../addons/playfield_editor/selection.gd) | 選択オブジェクト、頂点、辺、編集可能な選択対象 |
-| [editing.gd](../../addons/playfield_editor/editing.gd) | 編集状態の取得と適用、プレビュー、確定、取消、Undo/Redo登録 |
-| [mirror_sync.gd](../../addons/playfield_editor/mirror_sync.gd) | 盤面オブジェクトの索引、ミラーペアの検証と同期 |
-| [placement.gd](../../addons/playfield_editor/placement.gd) | Boundary、Wall、Flipper、Bumper の配置、Wall の延長 |
-| [wall_edit.gd](../../addons/playfield_editor/wall_edit.gd) | Wall と Boundary の頂点、円弧、区間の編集 |
-| [snapping.gd](../../addons/playfield_editor/snapping.gd) | 座標変換、位置・角度スナップ、端点候補の検索 |
-| [menus.gd](../../addons/playfield_editor/menus.gd) | Add とコンテキストメニュー、キャンバス上のツールバー接続 |
-| [settings.gd](../../addons/playfield_editor/settings.gd) | プロジェクト設定の読み込み、検証、旧設定の移行 |
-| [inspector.gd](../../addons/playfield_editor/inspector.gd) | Godot のインスペクターへの連携 |
-| [inspector_panel.gd](../../addons/playfield_editor/inspector_panel.gd) | Boundary、Wall、Flipper、Bumper の編集項目 |
-| [toolbar.gd](../../addons/playfield_editor/toolbar.gd) | スナップと表示設定の操作 |
-| [grid.gd](../../addons/playfield_editor/grid.gd) | グリッド設定と描画 |
-| [guides.gd](../../addons/playfield_editor/guides.gd) | 外周、形状、ハンドル、回転範囲の補助表示 |
-| [mirrors.gd](../../addons/playfield_editor/mirrors.gd) | ミラー識別子と、反転対象プロパティの定義。対称形状の処理を継承 |
-| [transforms.gd](../../addons/playfield_editor/transforms.gd) | 変形の検出、編集可能な Transform の検証 |
+| `plugin.gd` | EditorPlugin のライフサイクル、Godotからの入力、キャンバスオーバーレイの接続 |
+| `canvas.gd` | キャンバス入力、ハンドル操作、単体・複数オブジェクトのドラッグと回転 |
+| `selection.gd` | 選択オブジェクト、頂点、辺、編集可能な選択対象 |
+| `editing.gd` | 編集状態の取得と適用、プレビュー、確定、取消、Undo/Redo登録 |
+| `mirror_sync.gd` | 盤面オブジェクトの索引、ミラーペアの検証と同期 |
+| `placement.gd` | Boundary、Wall、Flipper、Bumper の配置、Wall の延長 |
+| `wall_edit.gd` | Wall と Boundary の頂点、円弧、区間の編集 |
+| `snapping.gd` | 座標変換、位置・角度スナップ、端点候補の検索 |
+| `menus.gd` | Add とコンテキストメニュー、キャンバス上のツールバー接続 |
+| `settings.gd` | プロジェクト設定の読み込み、検証、旧設定の移行 |
+| `inspector.gd` | Godot のインスペクターへの連携 |
+| `inspector_panel.gd` | Boundary、Wall、Flipper、Bumper の編集項目 |
+| `toolbar.gd` | スナップと表示設定の操作 |
+| `grid.gd` | グリッド設定と描画 |
+| `guides.gd` | 外周、形状、ハンドル、回転範囲の補助表示 |
+| `mirrors.gd` | ミラー識別子と、反転対象プロパティの定義。対称形状の処理を継承 |
+| `transforms.gd` | 変形の検出、編集可能な Transform の検証 |
 
 ## 編集処理の流れ
 

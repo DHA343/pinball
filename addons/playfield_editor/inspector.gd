@@ -2,7 +2,7 @@
 extends EditorInspectorPlugin
 
 const MirrorSync = preload("res://addons/playfield_editor/mirror_sync.gd")
-const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
+const Boundary = preload("res://gameplay/playfield/boundary/playfield_boundary.gd")
 const Mirrors = preload("res://addons/playfield_editor/mirrors.gd")
 const InspectorPanel = preload("res://addons/playfield_editor/inspector_panel.gd")
 

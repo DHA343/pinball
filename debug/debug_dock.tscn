@@ -1,0 +1,37 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://debug/debug_dock.gd" id="1_dock"]
+
+[node name="DebugDock" type="EditorDock" node_paths=PackedStringArray("session_selector")]
+title = "Debug"
+layout_key = "PrototypeDebugTools"
+icon_name = &"Debug"
+force_show_icon = true
+script = ExtResource("1_dock")
+session_selector = NodePath("Controls/Sessions")
+
+[node name="Controls" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Sessions" type="OptionButton" parent="Controls"]
+visible = false
+layout_mode = 2
+tooltip_text = "操作対象のゲーム"
+
+[node name="CollisionLabel" type="Label" parent="Controls"]
+layout_mode = 2
+text = "衝突判定"
+
+[node name="CollisionMode" type="OptionButton" parent="Controls"]
+layout_mode = 2
+disabled = true
+
+[node name="Placement" type="Button" parent="Controls"]
+layout_mode = 2
+disabled = true
+text = "敵を配置"
+
+[node name="Status" type="Label" parent="Controls"]
+layout_mode = 2
+autowrap_mode = 3

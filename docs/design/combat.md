@@ -8,4 +8,4 @@
 
 ## バンパーの衝撃波
 
-球がバンパーに当たると、`Main` がバンパーの中心から [Shockwave](../../attacks/shockwave/shockwave.gd) を広げる。`Main` は敵の生成後に `Enemy.hurtboxes(enemies)` で被弾形状を集め、`Shockwave.advance()` に渡す。衝撃波は範囲内の[敵](enemies.md)に1体につき1回、ダメージと外向きのノックバックを与える。攻撃全体の構成は [攻撃](attacks.md) を参照。
+球がバンパーに当たると、`GameSession` がバンパーの中心から `Shockwave` を広げる。`GameSession` は敵の生成後に `Enemy.hurtboxes(enemies)` で被弾形状を集め、`Shockwave.advance()` に渡す。衝撃波は範囲内の[敵](enemies.md)に1体につき1回、ダメージと外向きのノックバックを与える。攻撃全体の構成は [攻撃](attacks.md) を参照。

@@ -1,7 +1,7 @@
 @tool
 extends RefCounted
 
-const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
+const Boundary = preload("res://gameplay/playfield/boundary/playfield_boundary.gd")
 
 
 class State:

@@ -11,26 +11,26 @@ config_version=5
 [application]
 
 config/name="Project Pinball"
-run/main_scene="res://main/main.tscn"
+run/main_scene="res://gameplay/session/game_session.tscn"
 config/use_custom_user_dir=true
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/use_custom_user_dir.editor=false
 
 [audio]
 
-buses/default_bus_layout="res://presentation/audio/default_bus_layout.tres"
+buses/default_bus_layout="res://audio/default_bus_layout.tres"
 
 [autoload]
 
-CameraShake="*res://presentation/camera/camera_shake.gd"
-Sound="*res://presentation/audio/sound.gd"
+CameraShake="*res://rendering/camera/camera_shake.gd"
+Sound="*res://audio/sound.gd"
 DebugDock="*res://addons/debug_dock/autoload.gd"
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 
 [debug_dock]
 
-dock_scene="res://debug/dock.tscn"
-session_script="res://debug/session.gd"
+dock_scene="res://debug/debug_dock.tscn"
+session_script="res://debug/debug_session.gd"
 
 [display]
 

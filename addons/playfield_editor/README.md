@@ -5,8 +5,8 @@ Godot の標準2Dエディタで、外周・壁・フリッパー・バンパー
 ## 盤面を開く・作成する
 
 1. **プロジェクト設定 → プラグイン**で **Playfield Editor** を有効にする。
-2. [本番盤面](../../pinball/playfield/playfield.tscn) を2Dで直接開くか、`Playfield` をルートにしたシーンを作成する。
-   - 既存の Node2D ルートでスクリプトが未設定なら、[playfield.gd](../../pinball/playfield/playfield.gd) を取り付ける。旧ツールメニューで指定した盤面にもこの変更が必要。
+2. 本番盤面（`gameplay/playfield/playfield.tscn`）を2Dで直接開くか、`Playfield` をルートにしたシーンを作成する。
+   - 既存の Node2D ルートでスクリプトが未設定なら、`playfield.gd` を取り付ける。旧ツールメニューで指定した盤面にもこの変更が必要。
    - 編集対象は直接開いたシーンのルートが `Playfield` の場合に限る。別のシーンに配置した盤面は元のシーンを開いて編集する。
 3. キャンバス左上の**Add**を押すか、空白を右クリックする。
 4. **Boundary**、**Wall**、**Flipper**、**Bumper**から選ぶ。
@@ -55,7 +55,7 @@ Godot の標準2Dエディタで、外周・壁・フリッパー・バンパー
 
 ### 数値の調整
 
-自由配置と外周区間のフリッパーは、[flipper.gd](../../pinball/playfield/flippers/flipper.gd) の `@export_range` を共有する。数値はスライダーと直接入力で調整できる。外周区間の長さは両端の頂点で決まる。
+自由配置と外周区間のフリッパーは、`flipper.gd` の `@export_range` を共有する。数値はスライダーと直接入力で調整できる。外周区間の長さは両端の頂点で決まる。
 
 | 項目 | スライダー範囲 | 刻み幅 |
 | --- | --- | --- |
@@ -86,7 +86,7 @@ Root Speed、Tip Speed、Min Rebound Speed はスライダーの上限を超え�
 
 外周と自由配置は、描画・衝突・接触予測に同じ凸多角形と回転軸を使う。Godot の **衝突形状を表示** で確認できる。回転で空いた隙間や背面には物体が入れる。
 
-球を使って打球方式や予測線を確認するときは、[Main](../../main/main.tscn) を実行する。
+球を使って打球方式や予測線を確認するときは、`GameSession`（`gameplay/session/game_session.tscn`）を実行する。
 
 盤面をゲームから利用する際の外周の取得、回転の更新、接触判定は [盤面の設計](../../docs/design/playfield.md) を参照。
 

@@ -1,8 +1,8 @@
 @tool
 extends RefCounted
 
-const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
-const Wall = preload("res://pinball/playfield/walls/wall.gd")
+const Boundary = preload("res://gameplay/playfield/boundary/playfield_boundary.gd")
+const Wall = preload("res://gameplay/playfield/walls/wall.gd")
 const WallEdit = preload("res://addons/playfield_editor/wall_edit.gd")
 const MirrorSync = preload("res://addons/playfield_editor/mirror_sync.gd")
 

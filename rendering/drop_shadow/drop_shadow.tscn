@@ -1,0 +1,20 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://rendering/drop_shadow/drop_shadow.gd" id="1_drop_shadow"]
+[ext_resource type="Shader" path="res://rendering/drop_shadow/drop_shadow.gdshader" id="2_drop_shadow_shader"]
+
+[sub_resource type="QuadMesh" id="QuadMesh_drop_shadow"]
+resource_local_to_scene = true
+size = Vector2(42, 16)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_drop_shadow"]
+shader = ExtResource("2_drop_shadow_shader")
+
+[node name="DropShadow" type="Node2D"]
+script = ExtResource("1_drop_shadow")
+z_index = -1
+z_as_relative = false
+
+[node name="Shape" type="MeshInstance2D" parent="."]
+material = SubResource("ShaderMaterial_drop_shadow")
+mesh = SubResource("QuadMesh_drop_shadow")

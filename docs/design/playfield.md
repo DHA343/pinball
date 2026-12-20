@@ -1,6 +1,6 @@
 # 盤面
 
-`Main` は [Playfield](../../pinball/playfield/playfield.tscn) をワールド座標 (960, 6) に置く。盤面のローカル原点は上壁の中央で、左右対称軸は X=0。編集操作と設定項目は [Playfield Editor](../../addons/playfield_editor/README.md) を参照。
+`GameSession` は `Playfield` をワールド座標 (960, 6) に置く。盤面のローカル原点は上壁の中央で、左右対称軸は X=0。編集操作と設定項目は [Playfield Editor](../../addons/playfield_editor/README.md) を参照。
 
 ## プレイエリアと退出
 
@@ -25,7 +25,7 @@
 
 ## フリッパーの回転と接触
 
-外周フリッパーと自由配置フリッパーは、描画・衝突・接触予測で同じ凸多角形と回転軸を使う。[球の物理更新](pinball.md#物理更新とサブステップ) では、`Main` が姿勢の更新前に記録した回転を `Ball` に渡す。
+外周フリッパーと自由配置フリッパーは、描画・衝突・接触予測で同じ凸多角形と回転軸を使う。[球の物理更新](pinball.md#物理更新とサブステップ) では、`GameSession` が姿勢の更新前に記録した回転を `Ball` に渡す。
 
 `Playfield.get_flippers()` は、その時点でこの盤面に所属するフリッパーの一覧を返す。外周の生成物を含み、入れ子の盤面のフリッパーは含まない。入力の取得と更新順は呼び出し側が決める。
 

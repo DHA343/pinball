@@ -1,7 +1,7 @@
 @tool
 extends RefCounted
 
-const Wall = preload("res://pinball/playfield/walls/wall.gd")
+const Wall = preload("res://gameplay/playfield/walls/wall.gd")
 const Mirrors = preload("res://addons/playfield_editor/mirrors.gd")
 const Guides = preload("res://addons/playfield_editor/guides.gd")
 const Settings = preload("res://addons/playfield_editor/settings.gd")

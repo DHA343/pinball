@@ -1,10 +1,10 @@
 @tool
 extends RefCounted
 
-const Wall = preload("res://pinball/playfield/walls/wall.gd")
-const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
-const Flipper = preload("res://pinball/playfield/flippers/flipper.gd")
-const Outline = preload("res://pinball/playfield/outline.gd")
+const Wall = preload("res://gameplay/playfield/walls/wall.gd")
+const Boundary = preload("res://gameplay/playfield/boundary/playfield_boundary.gd")
+const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
+const Outline = preload("res://gameplay/playfield/playfield_outline.gd")
 const Mirrors = preload("res://addons/playfield_editor/mirrors.gd")
 const Guides = preload("res://addons/playfield_editor/guides.gd")
 const Editing = preload("res://addons/playfield_editor/editing.gd")

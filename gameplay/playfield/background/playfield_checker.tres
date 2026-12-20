@@ -1,0 +1,8 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://dh5qrclrix0it"]
+
+[ext_resource type="Shader" uid="uid://cusa7ew0wo1dl" path="res://gameplay/playfield/background/playfield_checker.gdshader" id="1_checker"]
+
+[resource]
+shader = ExtResource("1_checker")
+shader_parameter/checker_color_a = Color(0.22, 0.29, 0.35, 1)
+shader_parameter/checker_color_b = Color(0.2645, 0.34, 0.4018, 1)

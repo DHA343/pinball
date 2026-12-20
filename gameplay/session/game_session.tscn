@@ -1,0 +1,87 @@
+[gd_scene format=3 uid="uid://dvdsb43n7d23u"]
+
+[ext_resource type="Script" uid="uid://bf68tj2oh7sco" path="res://gameplay/session/game_session.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://gameplay/playfield/playfield.tscn" id="2_field"]
+[ext_resource type="PackedScene" path="res://gameplay/ball/ball.tscn" id="3_ball"]
+[ext_resource type="Script" uid="uid://bsop2brtcjspr" path="res://audio/world_sound_output.gd" id="5_audio"]
+[ext_resource type="PackedScene" uid="uid://1cph7125gclc" path="res://rendering/post_processing/post_processing.tscn" id="6_post"]
+[ext_resource type="PackedScene" path="res://gameplay/enemies/enemy.tscn" id="9_enemy"]
+[ext_resource type="Script" uid="uid://b7xtycwrc5lgt" path="res://gameplay/enemies/enemy_spawn_area.gd" id="10_spawn_area"]
+[ext_resource type="Script" uid="uid://chw0eypgejfm3" path="res://gameplay/enemies/enemy_spawner.gd" id="11_spawner"]
+[ext_resource type="Script" uid="uid://bawug645gica2" path="res://gameplay/enemies/enemy_routes.gd" id="12_routes"]
+[ext_resource type="Script" uid="uid://bn2q3aont3gnx" path="res://gameplay/enemies/enemy_crowd.gd" id="13_crowd"]
+[ext_resource type="Script" uid="uid://bvk5k2uiadu35" path="res://gameplay/shot_guide/shot_guide.gd" id="14_guide"]
+[ext_resource type="PackedScene" path="res://gameplay/playfield/background/playfield_background.tscn" id="27_background"]
+[ext_resource type="Script" uid="uid://bg6xcak13rp8j" path="res://rendering/camera/impact_camera.gd" id="28_camera"]
+[ext_resource type="Script" uid="uid://cnksh2shqqm2j" path="res://vfx/damage_number/damage_number_spawner.gd" id="29_numbers"]
+[ext_resource type="PackedScene" path="res://vfx/damage_number/damage_number.tscn" id="30_number"]
+[ext_resource type="Script" uid="uid://b2vmsfy0r20hs" path="res://debug/debug_collision_overlay.gd" id="31_collision_overlay"]
+
+[node name="GameSession" type="Node2D" unique_id=2043606413]
+script = ExtResource("1_main")
+
+[node name="Background" parent="." unique_id=521017197 node_paths=PackedStringArray("boundary") instance=ExtResource("27_background")]
+follow_viewport_enabled = true
+boundary = NodePath("../Playfield/Boundary")
+
+[node name="Camera2D" type="Camera2D" parent="." unique_id=2147166883]
+process_priority = -10
+physics_interpolation_mode = 2
+anchor_mode = 0
+script = ExtResource("28_camera")
+
+[node name="Playfield" parent="." instance=ExtResource("2_field")]
+position = Vector2(960, 6)
+
+[node name="ShotGuide" type="Node2D" parent="." unique_id=1909654514 node_paths=PackedStringArray("session")]
+script = ExtResource("14_guide")
+session = NodePath("..")
+
+[node name="Actors" type="Node2D" parent="." unique_id=912429531]
+y_sort_enabled = true
+
+[node name="Ball" parent="Actors" unique_id=361712701 instance=ExtResource("3_ball")]
+position = Vector2(780, 564)
+
+[node name="Enemies" type="Node2D" parent="Actors" unique_id=1405321490]
+y_sort_enabled = true
+
+[node name="Shockwaves" type="Node2D" parent="." unique_id=904414299]
+
+[node name="EnemySpawnArea" type="Node2D" parent="." unique_id=1165301394]
+position = Vector2(960, 120)
+script = ExtResource("10_spawn_area")
+
+[node name="EnemySpawner" type="Node" parent="." unique_id=1347142709 node_paths=PackedStringArray("spawn_area", "spawn_parent")]
+script = ExtResource("11_spawner")
+enemy_scene = ExtResource("9_enemy")
+spawn_area = NodePath("../EnemySpawnArea")
+spawn_parent = NodePath("../Actors/Enemies")
+
+[node name="Routes" type="Node" parent="." unique_id=1098445792]
+script = ExtResource("12_routes")
+
+[node name="EnemyCrowd" type="Node" parent="." unique_id=1059045130]
+script = ExtResource("13_crowd")
+
+[node name="WorldSoundOutput" type="Node2D" parent="." unique_id=850030289]
+script = ExtResource("5_audio")
+
+[node name="PostProcessing" parent="." unique_id=83329764 instance=ExtResource("6_post")]
+
+[node name="DamageNumbers" type="CanvasLayer" parent="." unique_id=62790579]
+layer = 199
+follow_viewport_enabled = true
+
+[node name="Spawner" type="Node2D" parent="DamageNumbers" unique_id=1047220906]
+script = ExtResource("29_numbers")
+damage_number_scene = ExtResource("30_number")
+
+[node name="CollisionOverlay" type="Node2D" parent="." node_paths=PackedStringArray("playfield_visual", "boundary_visual", "actors", "background_visual")]
+visible = false
+z_index = 100
+script = ExtResource("31_collision_overlay")
+playfield_visual = NodePath("../Playfield")
+boundary_visual = NodePath("../Playfield/Boundary")
+actors = NodePath("../Actors")
+background_visual = NodePath("../Background")

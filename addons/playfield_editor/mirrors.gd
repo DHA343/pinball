@@ -1,7 +1,7 @@
 @tool
-extends "res://pinball/playfield/symmetry.gd"
+extends "res://gameplay/playfield/playfield_symmetry.gd"
 
-const Wall = preload("res://pinball/playfield/walls/wall.gd")
+const Wall = preload("res://gameplay/playfield/walls/wall.gd")
 
 const PAIRS := &"_playfield_pairs"
 const ID := &"_playfield_id"

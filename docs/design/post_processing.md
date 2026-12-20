@@ -1,6 +1,6 @@
 # ポストプロセス
 
-[PostProcessing](../../presentation/post_processing/post_processing.tscn) は固定解像度で描いた盤面を出力サイズに拡大してから CRT を適用する。マスクの寸法と色ずれを出力ピクセル単位で指定できるようにするためである。
+`PostProcessing` は固定解像度で描いた盤面を出力サイズに拡大してから CRT を適用する。マスクの寸法と色ずれを出力ピクセル単位で指定できるようにするためである。
 
 ## CRT と Bloom
 

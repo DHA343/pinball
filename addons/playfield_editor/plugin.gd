@@ -1,11 +1,11 @@
 @tool
 extends EditorPlugin
 
-const PlayfieldObject = preload("res://pinball/playfield/playfield_object.gd")
-const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
-const Wall = preload("res://pinball/playfield/walls/wall.gd")
-const Flipper = preload("res://pinball/playfield/flippers/flipper.gd")
-const BUMPER = preload("res://pinball/playfield/bumpers/bumper.tscn")
+const PlayfieldObject = preload("res://gameplay/playfield/playfield_object.gd")
+const Boundary = preload("res://gameplay/playfield/boundary/playfield_boundary.gd")
+const Wall = preload("res://gameplay/playfield/walls/wall.gd")
+const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
+const BUMPER = preload("res://gameplay/playfield/bumpers/bumper.tscn")
 const Transforms = preload("res://addons/playfield_editor/transforms.gd")
 const Editing = preload("res://addons/playfield_editor/editing.gd")
 const MirrorSync = preload("res://addons/playfield_editor/mirror_sync.gd")

@@ -15,10 +15,10 @@ const WallEdit = preload("res://addons/playfield_editor/wall_edit.gd")
 const Placement = preload("res://addons/playfield_editor/placement.gd")
 const Selection = preload("res://addons/playfield_editor/selection.gd")
 const Mirrors = preload("res://addons/playfield_editor/mirrors.gd")
-const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
+const Boundary = preload("res://gameplay/playfield/boundary/playfield_boundary.gd")
 const Guides = preload("res://addons/playfield_editor/guides.gd")
-const Wall = preload("res://pinball/playfield/walls/wall.gd")
-const Flipper = preload("res://pinball/playfield/flippers/flipper.gd")
+const Wall = preload("res://gameplay/playfield/walls/wall.gd")
+const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
 const FLIPPER := Boundary.Outline.Kind.FLIPPER
 const GROUPS := {
 	"Shape": {
