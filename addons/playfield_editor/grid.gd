@@ -1,7 +1,7 @@
 @tool
 extends RefCounted
 
-const PREFIX := "playfield_workbench/display/"
+const PREFIX := "playfield_editor/display/"
 const OLD_PREFIX := "playfield_workbench/表示/"
 const MAJOR := PREFIX + "major_grid_opacity"
 const RATIO := PREFIX + "minor_grid_opacity_ratio"
@@ -14,6 +14,10 @@ var spacing := 10.0
 
 
 func register(settings: EditorSettings) -> void:
+	for key: String in [MAJOR, RATIO, SPACING]:
+		var legacy := key.replace("playfield_editor/", "playfield_workbench/")
+		if settings.has_setting(legacy) and not settings.has_setting(key):
+			settings.set_setting(key, settings.get_setting(legacy))
 	var previous := {
 		"グリッド主線の不透明度": MAJOR, "グリッド補助線の不透明度倍率": RATIO,
 		"グリッドの最小描画間隔": SPACING,

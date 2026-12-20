@@ -24,8 +24,8 @@ const Wall = preload("res://pinball/playfield/walls/wall.gd")
 const Outline = preload("res://pinball/playfield/outline.gd")
 const Flipper = preload("res://pinball/playfield/flippers/flipper.gd")
 const Bumper = preload("res://pinball/playfield/bumpers/bumper.gd")
-const Mirrors = preload("res://addons/playfield_workbench/mirrors.gd")
-const Guides = preload("res://addons/playfield_workbench/guides.gd")
+const Mirrors = preload("res://addons/playfield_editor/mirrors.gd")
+const Guides = preload("res://addons/playfield_editor/guides.gd")
 
 var plugin: EditorPlugin
 var selected: Node2D

@@ -2,8 +2,8 @@
 extends EditorInspectorPlugin
 
 const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
-const Mirrors = preload("res://addons/playfield_workbench/mirrors.gd")
-const InspectorPanel = preload("res://addons/playfield_workbench/inspector_panel.gd")
+const Mirrors = preload("res://addons/playfield_editor/mirrors.gd")
+const InspectorPanel = preload("res://addons/playfield_editor/inspector_panel.gd")
 
 const TRANSFORM_PROPERTIES := [
 	"position", "rotation", "rotation_degrees", "scale", "skew", "transform", "top_level",

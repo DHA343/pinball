@@ -26,15 +26,15 @@ const Wall = preload("res://pinball/playfield/walls/wall.gd")
 const Outline = preload("res://pinball/playfield/outline.gd")
 const Flipper = preload("res://pinball/playfield/flippers/flipper.gd")
 const BUMPER = preload("res://pinball/playfield/bumpers/bumper.tscn")
-const Mirrors = preload("res://addons/playfield_workbench/mirrors.gd")
-const Transforms = preload("res://addons/playfield_workbench/transforms.gd")
-const Grid = preload("res://addons/playfield_workbench/grid.gd")
-const Guides = preload("res://addons/playfield_workbench/guides.gd")
-const Canvas = preload("res://addons/playfield_workbench/canvas.gd")
-const Inspector = preload("res://addons/playfield_workbench/inspector.gd")
-const Toolbar = preload("res://addons/playfield_workbench/toolbar.gd")
+const Mirrors = preload("res://addons/playfield_editor/mirrors.gd")
+const Transforms = preload("res://addons/playfield_editor/transforms.gd")
+const Grid = preload("res://addons/playfield_editor/grid.gd")
+const Guides = preload("res://addons/playfield_editor/guides.gd")
+const Canvas = preload("res://addons/playfield_editor/canvas.gd")
+const Inspector = preload("res://addons/playfield_editor/inspector.gd")
+const Toolbar = preload("res://addons/playfield_editor/toolbar.gd")
 
-const SETTINGS := "playfield_workbench"
+const SETTINGS := "playfield_editor"
 
 const CATALOG := {
 	Canvas.Place.BOUNDARY: {"category": "Boundary", "label": "Boundary", "name": "Boundary", "type": Boundary},
@@ -1272,6 +1272,14 @@ func _draw_placement(overlay: Control) -> void:
 
 func _read_settings() -> void:
 	var settings := EditorInterface.get_editor_settings()
+	for key: String in [
+		"interval", "angle_step", "position_snap", "angle_snap", "endpoint_snap",
+		"show_grid", "show_sweep", "show_area", "show_axes",
+	]:
+		if settings.get_project_metadata(SETTINGS, key, "") == "":
+			var previous: Variant = settings.get_project_metadata("playfield_workbench", key, "")
+			if previous != "":
+				settings.set_project_metadata(SETTINGS, key, previous)
 	interval = int(settings.get_project_metadata(SETTINGS, "interval", 16))
 	if not Toolbar.STEPS.has(interval):
 		interval = 16
