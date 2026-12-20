@@ -15,6 +15,9 @@ var field: Playfield:
 	get: return plugin.field
 
 var _index: Dictionary[String, Node2D]
+var _targets: Dictionary[String, Node2D]
+var _sources: Dictionary[String, Node2D]
+var _invalid: Dictionary[String, bool]
 var _known: Dictionary[String, Node2D]
 var _pending: Dictionary
 var _synced: Dictionary
@@ -27,6 +30,9 @@ var _busy: bool = false
 func clear() -> void:
 	_disconnect_objects()
 	_index.clear()
+	_targets.clear()
+	_sources.clear()
+	_invalid.clear()
 	_known.clear()
 	_pending.clear()
 	_synced.clear()
@@ -43,7 +49,8 @@ func history_changed(undoing: bool) -> void:
 
 
 func has_relation(item: Node2D) -> bool:
-	return not half_for(item).is_empty() or not relation(item).is_empty()
+	return not half_for(item).is_empty() or has_invalid_pair(item) or target_for(item) != null \
+		or source_for(item) != null
 
 
 func half_for(item: Node2D) -> Dictionary:
@@ -53,24 +60,26 @@ func half_for(item: Node2D) -> Dictionary:
 
 
 func target_for(item: Node2D) -> Node2D:
-	if not is_instance_valid(field) or not is_instance_valid(item):
-		return null
-	var id := String(item.get_meta(Mirrors.ID, ""))
-	if _index.get(id) != item:
-		return null
-	var pairs: Dictionary = field.get_meta(Mirrors.PAIRS, {})
-	return _index.get(pairs.get(id, ""))
+	return _targets.get(_identity(item))
 
 
 func source_for(item: Node2D) -> Node2D:
-	if not is_instance_valid(field) or not is_instance_valid(item):
-		return null
-	var id := String(item.get_meta(Mirrors.ID, ""))
-	if _index.get(id) != item:
-		return null
-	var pairs: Dictionary = field.get_meta(Mirrors.PAIRS, {})
-	var key: Variant = pairs.find_key(id)
-	return _index.get(key) if key != null else null
+	return _sources.get(_identity(item))
+
+
+func has_invalid_pair(item: Node2D) -> bool:
+	return _invalid.has(_identity(item))
+
+
+func remove_relations(pairs: Dictionary, items: Array[Node2D]) -> void:
+	var removed: Dictionary[String, bool]
+	for item in items:
+		var id := _identity(item)
+		if not id.is_empty():
+			removed[id] = true
+	for id in pairs.keys():
+		if removed.has(id) or removed.has(pairs[id]):
+			pairs.erase(id)
 
 
 func transform_problem(item: Node2D) -> CanvasItem:
@@ -143,6 +152,7 @@ func reindex() -> void:
 			object.renamed.disconnect(plugin.refresh)
 			_synced.erase(object.get_instance_id())
 	objects = all
+	_index_pairs()
 	_transforms.register(objects)
 	for item in objects:
 		if not plugin.editing.is_previewing(item):
@@ -204,16 +214,6 @@ func materialize(item: Node2D, state: Dictionary) -> Dictionary:
 	return _validated(item, state)
 
 
-func relation(item: Node2D) -> String:
-	var identity := String(item.get_meta(Mirrors.ID, ""))
-	if _index.get(identity) != item:
-		return ""
-	var pairs: Dictionary = field.get_meta(Mirrors.PAIRS, {})
-	if pairs.has(identity):
-		return identity
-	return String(pairs.find_key(identity)) if identity in pairs.values() else ""
-
-
 func create_pair(source: Node2D) -> void:
 	if source is Boundary or not plugin.can_edit_canvas(source) or has_relation(source):
 		return
@@ -257,12 +257,11 @@ func unlink(item: Node2D) -> void:
 		plugin.editing.commit_edit("Unlink Internal Mirror", item, {Mirrors.HALF: null})
 		EditorInterface.edit_node(item)
 		return
-	var identity := relation(item)
-	if identity.is_empty():
+	if not has_relation(item):
 		return
 	var before: Dictionary = field.get_meta(Mirrors.PAIRS, {})
 	var after := before.duplicate()
-	after.erase(identity)
+	remove_relations(after, [item])
 	var history := plugin.get_undo_redo()
 	history.create_action("Unlink Mirror", UndoRedo.MERGE_DISABLE, field)
 	history.add_do_method(field, &"set_meta", Mirrors.PAIRS, after)
@@ -270,6 +269,41 @@ func unlink(item: Node2D) -> void:
 	history.commit_action()
 	reindex()
 	EditorInterface.edit_node(item)
+
+
+func _identity(item: Node2D) -> String:
+	if not is_instance_valid(item):
+		return ""
+	var id := String(item.get_meta(Mirrors.ID, ""))
+	return id if _index.get(id) == item else ""
+
+
+func _compatible(source: Node2D, target: Node2D) -> bool:
+	return source is not Boundary and plugin.mode_for(source) == plugin.mode_for(target) \
+		and not source.is_ancestor_of(target) and not target.is_ancestor_of(source)
+
+
+func _index_pairs() -> void:
+	_targets.clear()
+	_sources.clear()
+	_invalid.clear()
+	var pairs: Dictionary = field.get_meta(Mirrors.PAIRS, {})
+	var counts: Dictionary[String, int]
+	for id in pairs:
+		var target := String(pairs[id])
+		counts[target] = counts.get(target, 0) + 1
+	# 編集元と反転先を兼ねるノードを含む組はすべて同期対象から外す。
+	for id: String in pairs:
+		var target := String(pairs[id])
+		if not _index.has(id) or not _index.has(target) or counts.has(id) \
+				or pairs.has(target) or counts[target] != 1 or not _compatible(_index[id], _index[target]):
+			if _index.has(id):
+				_invalid[id] = true
+			if _index.has(target):
+				_invalid[target] = true
+			continue
+		_targets[id] = _index[target]
+		_sources[target] = _index[id]
 
 
 func _on_object_edited(item: Node2D) -> void:
@@ -322,7 +356,7 @@ func _synchronize(item: Node2D, force := false) -> void:
 	if item is Boundary:
 		item.refresh_validity()
 		return
-	if _busy or plugin.editing.is_previewing(item) or transform_problem(item):
+	if _busy or has_invalid_pair(item) or plugin.editing.is_previewing(item) or transform_problem(item):
 		return
 	var source := source_for(item)
 	if source:

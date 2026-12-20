@@ -265,13 +265,29 @@ func delete_selection() -> void:
 		return
 	var before: Dictionary = plugin.field.get_meta(Mirrors.PAIRS, {})
 	var after := before.duplicate()
-	for item in items.duplicate():
-		var target: Node2D = plugin.sync.target_for(item)
-		if target:
-			if not plugin.can_edit_canvas(target):
-				return
-			items.append(target)
-		after.erase(plugin.sync.relation(item))
+	# 子孫の編集元に対応する反転先も、同じ履歴で削除する。
+	var removed: Array[Node2D] = []
+	var pending: Array[Node] = []
+	pending.append_array(items)
+	var visited: Dictionary[Node, bool]
+	while not pending.is_empty():
+		var node: Node = pending.pop_back()
+		if visited.has(node):
+			continue
+		visited[node] = true
+		pending.append_array(node.get_children())
+		if node is not Node2D:
+			continue
+		removed.append(node)
+		var target: Node2D = plugin.sync.target_for(node)
+		if not target or items.any(func(root: Node2D): return root == target or root.is_ancestor_of(target)):
+			continue
+		if not plugin.can_edit_canvas(target):
+			return
+		items = items.filter(func(root: Node2D): return not target.is_ancestor_of(root))
+		items.append(target)
+		pending.append(target)
+	plugin.sync.remove_relations(after, removed)
 	# Undo 時に元の兄弟順で再挿入する。
 	items.sort_custom(func(a: Node, b: Node): return b.is_greater_than(a))
 	var history := plugin.get_undo_redo()

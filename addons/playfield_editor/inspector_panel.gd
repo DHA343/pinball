@@ -150,7 +150,7 @@ func refresh() -> void:
 	elif _mode == Mode.INTERNAL:
 		_status.text = "Internal Mirror"
 	else:
-		_status.text = "ミラーの相手が見つからない"
+		_status.text = "ミラーの参照が不正。Unlink Mirror で解除できる"
 
 	if item is Wall and _mode != Mode.TARGET:
 		_refresh_elements(item)
