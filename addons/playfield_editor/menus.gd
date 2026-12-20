@@ -118,7 +118,7 @@ func build(canvas: Canvas) -> void:
 	_canvas = canvas
 	_selection = plugin.selection
 	_toolbar = Toolbar.new()
-	_toolbar.plugin = plugin
+	_toolbar.preferences = plugin.preferences
 	_context = PopupMenu.new()
 	_context.id_pressed.connect(_on_context_command)
 	plugin.add_child(_context)

@@ -17,9 +17,8 @@ const Guides = preload("res://addons/playfield_editor/guides.gd")
 const Selection = preload("res://addons/playfield_editor/selection.gd")
 const Canvas = preload("res://addons/playfield_editor/canvas.gd")
 const Inspector = preload("res://addons/playfield_editor/inspector.gd")
-const Toolbar = preload("res://addons/playfield_editor/toolbar.gd")
-
-const SETTINGS := "playfield_editor"
+const Settings = preload("res://addons/playfield_editor/settings.gd")
+const Snapping = preload("res://addons/playfield_editor/snapping.gd")
 
 const CATALOG := {
 	Placement.Place.BOUNDARY: {"category": "Boundary", "label": "Boundary", "name": "Boundary", "type": Boundary},
@@ -28,6 +27,8 @@ const CATALOG := {
 	Placement.Place.BUMPER: {"category": "Bumper", "label": "Circle", "name": "Bumper", "type": BUMPER},
 }
 
+var preferences: Settings = Settings.new()
+var snapping: Snapping = Snapping.new()
 var field: Playfield
 var selection: Selection = Selection.new()
 var editing: Editing = Editing.new()
@@ -35,16 +36,6 @@ var sync: MirrorSync = MirrorSync.new()
 var menus: Menus = Menus.new()
 var walls: WallEdit = WallEdit.new()
 var placement: Placement = Placement.new()
-var interval := 16
-var angle_step := 5.0
-var position_snap := true
-var angle_snap := true
-var endpoint_snap := true
-var show_grid := true
-var show_sweep := true
-var show_axes := true
-var show_area := true
-
 var canvas_active: bool = false
 var canvas_overlay: Control
 
@@ -66,9 +57,13 @@ func _enter_tree() -> void:
 	_canvas.walls = walls
 	_canvas.placement_tool = placement
 	_inspector.plugin = self
-	_read_settings()
+	snapping.plugin = self
+	snapping.preferences = preferences
+	_canvas.snapping = snapping
+	placement.snapping = snapping
 	var settings := EditorInterface.get_editor_settings()
-	_grid.register(settings)
+	preferences.register(settings)
+	preferences.changed.connect(_on_preferences_changed)
 	settings.settings_changed.connect(_on_settings_changed)
 	menus.build(_canvas)
 	add_inspector_plugin(_inspector)
@@ -85,6 +80,7 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	preferences.changed.disconnect(_on_preferences_changed)
 	editing.watch_history(null)
 	EditorInterface.get_editor_settings().settings_changed.disconnect(_on_settings_changed)
 	_canvas.cancel()
@@ -157,16 +153,16 @@ func _forward_canvas_force_draw_over_viewport(overlay: Control) -> void:
 		canvas_overlay = overlay
 		menus.attach_toolbar.call_deferred(overlay)
 	var view := Guides.projection(field)
-	if show_area:
+	if preferences.show_area:
 		var boundary := field.get_boundary() as Boundary
 		if boundary and boundary.is_visible_in_tree() and boundary.problem.is_empty():
 			Guides.area(overlay, boundary, view)
-	if show_grid:
-		_grid.draw(overlay, view, interval, show_axes)
-	if show_axes:
+	if preferences.show_grid:
+		_grid.draw(overlay, view, preferences)
+	if preferences.show_axes:
 		Guides.axes(overlay, view)
 	var placing := placement.mode not in [Placement.Place.NONE, Placement.Place.EXTEND]
-	if show_sweep and not placing:
+	if preferences.show_sweep and not placing:
 		for item in selection.items:
 			if is_instance_valid(item) and item is Flipper and item.is_visible_in_tree():
 				Guides.sweep(overlay, item)
@@ -191,8 +187,8 @@ func _apply_changes() -> void:
 		sync.flush_changes()
 
 
-func canvas() -> Canvas:
-	return _canvas
+func cancel_operation() -> void:
+	_canvas.cancel()
 
 
 func select_object(item: Node2D, toggle := false) -> void:
@@ -339,7 +335,7 @@ func mode_for(item: Node2D) -> Placement.Place:
 
 
 func _on_settings_changed() -> void:
-	_grid.read(EditorInterface.get_editor_settings())
+	preferences.read(EditorInterface.get_editor_settings())
 	if canvas_active and is_instance_valid(field):
 		update_overlays()
 
@@ -410,33 +406,6 @@ func _draw_placement(overlay: Control) -> void:
 		overlay.draw_line(start, current, Guides.ACTIVE, 2, true)
 
 
-func _read_settings() -> void:
-	var settings := EditorInterface.get_editor_settings()
-	for key: String in [
-		"interval", "angle_step", "position_snap", "angle_snap", "endpoint_snap",
-		"show_grid", "show_sweep", "show_area", "show_axes",
-	]:
-		if settings.get_project_metadata(SETTINGS, key, "") == "":
-			var previous: Variant = settings.get_project_metadata("playfield_workbench", key, "")
-			if previous != "":
-				settings.set_project_metadata(SETTINGS, key, previous)
-	interval = int(settings.get_project_metadata(SETTINGS, "interval", 16))
-	if not Toolbar.STEPS.has(interval):
-		interval = 16
-	angle_step = clampf(float(settings.get_project_metadata(SETTINGS, "angle_step", 5.0)), 0.5, 90.0)
-	position_snap = bool(settings.get_project_metadata(SETTINGS, "position_snap", true))
-	angle_snap = bool(settings.get_project_metadata(SETTINGS, "angle_snap", true))
-	endpoint_snap = bool(settings.get_project_metadata(SETTINGS, "endpoint_snap", true))
-	if not Toolbar.ANGLES.has(angle_step):
-		angle_step = 5.0
-	show_grid = bool(settings.get_project_metadata(SETTINGS, "show_grid", true))
-	show_sweep = bool(settings.get_project_metadata(SETTINGS, "show_sweep", true))
-	show_area = bool(settings.get_project_metadata(SETTINGS, "show_area", true))
-	show_axes = bool(settings.get_project_metadata(SETTINGS, "show_axes", true))
-
-
-func set_preference(key: StringName, value: Variant) -> void:
-	set(key, value)
-	EditorInterface.get_editor_settings().set_project_metadata(SETTINGS, key, value)
+func _on_preferences_changed() -> void:
 	menus.refresh()
 	update_overlays()

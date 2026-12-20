@@ -18,7 +18,10 @@ const Flipper = preload("res://pinball/playfield/flippers/flipper.gd")
 const Mirrors = preload("res://addons/playfield_editor/mirrors.gd")
 const Guides = preload("res://addons/playfield_editor/guides.gd")
 
+const Snapping = preload("res://addons/playfield_editor/snapping.gd")
+
 var plugin: EditorPlugin
+var snapping: Snapping
 var mode: Place = Place.NONE
 var replacing: Boundary
 var draft: PackedVector2Array = PackedVector2Array()
@@ -100,7 +103,7 @@ func place(screen: Vector2, shift: bool) -> void:
 			plugin.update_overlays()
 		Place.EXTEND:
 			if not can_extend():
-				plugin.canvas().cancel()
+				plugin.cancel_operation()
 				return
 			var wall := selected as Wall
 			var data := _extension_at(wall, cursor)
@@ -123,7 +126,7 @@ func place(screen: Vector2, shift: bool) -> void:
 
 func finish_wall(closed := false) -> void:
 	if not plugin.can_place(plugin.field):
-		plugin.canvas().cancel()
+		plugin.cancel_operation()
 		return
 	if draft.size() < 2:
 		return
@@ -162,13 +165,13 @@ func update_snap(shift: bool) -> void:
 func update_cursor(screen: Vector2, shift: bool) -> void:
 	var destination: Node2D = selected if mode == Place.EXTEND else plugin.field
 	if not plugin.can_place(destination) or (mode == Place.EXTEND and not can_extend()):
-		plugin.canvas().cancel()
+		plugin.cancel_operation()
 		return
 	_last_screen = screen
-	cursor = plugin.canvas().snap(plugin.canvas().field_point(screen), shift)
+	cursor = snapping.position(snapping.field_point(screen), shift)
 	candidate.clear()
-	if plugin.endpoint_snap and not shift and mode != Place.BUMPER:
-		candidate = plugin.canvas().near_endpoint(screen, selected if mode == Place.EXTEND else null, func(point: Dictionary):
+	if snapping.endpoints_enabled(shift) and mode != Place.BUMPER:
+		candidate = snapping.near_endpoint(screen, selected if mode == Place.EXTEND else null, func(point: Dictionary):
 			if mode == Place.FLIPPER:
 				return not point.tangent.is_zero_approx()
 			if mode == Place.EXTEND:
@@ -178,7 +181,7 @@ func update_cursor(screen: Vector2, shift: bool) -> void:
 		if candidate:
 			cursor = candidate.position
 	if mode in [Place.WALL, Place.BOUNDARY] and draft.size() >= 3:
-		if screen.distance_to(Guides.projection(plugin.field) * draft[0]) < plugin.canvas().pick_radius():
+		if screen.distance_to(Guides.projection(plugin.field) * draft[0]) < snapping.pick_radius():
 			cursor = draft[0]
 			candidate.clear()
 	has_cursor = true
@@ -220,7 +223,7 @@ func _place_item(item: Node2D, kind: int, transform: Transform2D) -> void:
 func _start(
 	kind: Place, item: Node2D = null, screen := Vector2.INF
 ) -> void:
-	plugin.canvas().cancel()
+	plugin.cancel_operation()
 	mode = kind
 	preview_item = item
 	if item is Flipper:
@@ -233,7 +236,7 @@ func _start(
 func _extension_at(wall: Wall, point: Vector2) -> Dictionary:
 	var data: Dictionary = plugin.walls.edit_wall(wall)
 	var outline: Outline = plugin.walls.source_outline(data)
-	var local: Vector2 = plugin.canvas().relative(wall).affine_inverse() * point
+	var local: Vector2 = snapping.relative(wall).affine_inverse() * point
 	if local.is_equal_approx(outline.points[0 if _extend_first else -1]):
 		return {}
 	outline.extend(local, _extend_first)

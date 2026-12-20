@@ -352,7 +352,7 @@ func _cancel_preview_for_history() -> void:
 		for key in original.keys():
 			if not last.has(key) or not equal(value(item, key), last[key]):
 				original.erase(key)
-	plugin.canvas().cancel()
+	plugin.cancel_operation()
 
 
 func _record(

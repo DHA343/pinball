@@ -24,7 +24,10 @@ const WallEdit = preload("res://addons/playfield_editor/wall_edit.gd")
 
 const Selection = preload("res://addons/playfield_editor/selection.gd")
 
+const Snapping = preload("res://addons/playfield_editor/snapping.gd")
+
 var plugin: EditorPlugin
+var snapping: Snapping
 var selection: Selection
 var walls: WallEdit
 var placement_tool: Placement
@@ -52,7 +55,7 @@ func group_pivot() -> Vector2:
 		return Vector2.INF
 	var pivot := Vector2.ZERO
 	for item in items:
-		pivot += relative(item).origin
+		pivot += snapping.relative(item).origin
 	return pivot / items.size()
 
 
@@ -61,7 +64,7 @@ func rotation_center() -> Vector2:
 		return group_pivot()
 	if selection.selected is Boundary or selection.selected is Bumper or not plugin.can_edit_canvas(selection.selected) or plugin.sync.source_for(selection.selected):
 		return Vector2.INF
-	return relative(selection.selected).origin
+	return snapping.relative(selection.selected).origin
 
 
 func request_rotation(screen: Vector2) -> void:
@@ -93,7 +96,7 @@ func _begin_rotation(screen: Vector2) -> void:
 	if not center.is_finite():
 		cancel()
 		return
-	if screen.distance_to(Guides.projection(plugin.field) * center) < pick_radius():
+	if screen.distance_to(Guides.projection(plugin.field) * center) < snapping.pick_radius():
 		return
 	rotation_pending = false
 	if selection.items.size() > 1:
@@ -211,32 +214,6 @@ func input(event: InputEvent) -> bool:
 	return _owns_press
 
 
-func near_endpoint(screen: Vector2, source: Node2D, accepts := Callable()) -> Dictionary:
-	var best := 14.0 * EditorInterface.get_editor_scale()
-	var match_point: Dictionary
-	var target: Node2D = plugin.sync.target_for(source) if source else null
-	for node: Node2D in plugin.sync.objects:
-		if node == source or node == target or node is not Wall or not node.is_visible_in_tree():
-			continue
-		var wall := node as Wall
-		if wall.closed or wall.outline.points.size() < 2 or plugin.sync.transform_problem(wall):
-			continue
-		var view := Guides.projection(wall)
-		for index: int in [0, wall.outline.points.size() - 1]:
-			var point := wall.outline.points[index]
-			var distance := screen.distance_to(view * point)
-			if distance < best:
-				var option := {
-					"screen": view * point,
-					"position": plugin.field.to_local(wall.to_global(point)),
-					"tangent": relative(wall).basis_xform(-wall.outline.inward_at(index)),
-				}
-				if not accepts.is_valid() or accepts.call(option):
-					best = distance
-					match_point = option
-	return match_point
-
-
 func _press(event: InputEventMouseButton) -> bool:
 	var screen := event.position
 	var item := selection.selected
@@ -321,7 +298,7 @@ func _select_section(boundary: Boundary, screen: Vector2) -> void:
 			selection.set_element(-1, source)
 			plugin.refresh()
 			return
-	var best := pick_radius()
+	var best := snapping.pick_radius()
 	for i in boundary.contour.sources.size():
 		var near := Geometry2D.get_closest_point_to_segment(
 			screen, view * boundary.line[i], view * boundary.line[i + 1]
@@ -405,16 +382,15 @@ func _key(event: InputEventKey) -> bool:
 	var items := selection.editable()
 	if items.is_empty():
 		return true
-	var snapping: bool = plugin.position_snap != event.shift_pressed
-	var step: Vector2 = shifts[key] * (plugin.interval if snapping else 1.0)
+	var step: Vector2 = shifts[key] * snapping.step(event.shift_pressed)
 	if not plugin.editing.begin_preview(items):
 		return true
 	var deltas: Dictionary
 	for item in items:
-		var transform := relative(item)
+		var transform := snapping.relative(item)
 		transform.origin += step
 		if selection.items.size() == 1:
-			transform.origin = snap(transform.origin, event.shift_pressed)
+			transform.origin = snapping.position(transform.origin, event.shift_pressed)
 		deltas[item] = {&"transform": _local(item, transform)}
 	plugin.editing.preview_many(deltas)
 	plugin.editing.finish_preview(true)
@@ -465,8 +441,8 @@ func _begin(item: Node2D, mode: Drag, screen: Vector2) -> void:
 	if not plugin.editing.begin_preview(items):
 		return
 	_start_drag(mode, screen)
-	_start_field = relative(item)
-	var in_field := field_point(screen)
+	_start_field = snapping.relative(item)
+	var in_field := snapping.field_point(screen)
 	_anchor_offset = _start_field.origin - in_field
 	_start_angle = (in_field - _start_field.origin).angle()
 	_start_local = Guides.projection(item).affine_inverse() * screen
@@ -480,7 +456,7 @@ func _begin_group(mode: Drag, screen: Vector2, pivot: Vector2) -> void:
 	_group_center = pivot
 	_group_start.clear()
 	for item in items:
-		_group_start[item] = relative(item)
+		_group_start[item] = snapping.relative(item)
 
 
 func _start_drag(mode: Drag, screen: Vector2) -> void:
@@ -495,14 +471,13 @@ func _move_group(screen: Vector2, shift: bool) -> void:
 		if not plugin.can_edit_canvas(item):
 			cancel()
 			return
-	var start := field_point(_start_screen)
-	var current := field_point(screen)
-	var movement := snap(current - start, shift)
+	var start := snapping.field_point(_start_screen)
+	var current := snapping.field_point(screen)
+	var movement := snapping.position(current - start, shift)
 	var angle := 0.0
 	if _drag == Drag.ROTATE:
 		angle = (start - _group_center).angle_to(current - _group_center)
-		if plugin.angle_snap != shift:
-			angle = snappedf(angle, deg_to_rad(plugin.angle_step))
+		angle = snapping.angle(angle, shift)
 	var deltas: Dictionary
 	for item: Node2D in _group_start:
 		var transform: Transform2D = _group_start[item]
@@ -518,7 +493,7 @@ func _move_group(screen: Vector2, shift: bool) -> void:
 func _move(screen: Vector2, shift: bool) -> void:
 	if _drag == Drag.ROTATE:
 		var origin := _group_center if not _group_start.is_empty() else _start_field.origin
-		if screen.distance_to(Guides.projection(plugin.field) * origin) < pick_radius():
+		if screen.distance_to(Guides.projection(plugin.field) * origin) < snapping.pick_radius():
 			return
 	_last_screen = screen
 	if not _changed and _start_screen.distance_to(screen) < 4.0 * EditorInterface.get_editor_scale():
@@ -541,12 +516,12 @@ func _move(screen: Vector2, shift: bool) -> void:
 			var full := initial.outline as Outline
 			var desired := _start_field * (local + full.points[selection.vertex] - _start_local)
 			var half: Variant = initial[Mirrors.HALF]
-			if plugin.endpoint_snap and not shift and not walls.shared_vertex(wall) and (
+			if snapping.endpoints_enabled(shift) and not walls.shared_vertex(wall) and (
 				wall is Boundary or (not wall.closed and (selection.vertex == 0 or (not half and selection.vertex == full.points.size() - 1)))
 			):
-				candidate = near_endpoint(Guides.projection(plugin.field) * desired, item, func(point: Dictionary):
+				candidate = snapping.near_endpoint(Guides.projection(plugin.field) * desired, item, func(point: Dictionary):
 					return plugin.editing.valid_edit(wall, walls.vertex_edit(wall, initial, point.position)))
-			data = walls.vertex_edit(wall, initial, candidate.position if candidate else snap(desired, shift))
+			data = walls.vertex_edit(wall, initial, candidate.position if candidate else snapping.position(desired, shift))
 		Drag.ARC:
 			var full := initial.outline as Outline
 			var next := (selection.edge + 1) % full.points.size()
@@ -560,22 +535,21 @@ func _move(screen: Vector2, shift: bool) -> void:
 			data = walls.arc_edit(item, initial, bulge)
 		Drag.MOVE:
 			var transform := _start_field
-			var desired := field_point(screen) + _anchor_offset
-			transform.origin = snap(desired, shift)
-			if item is Flipper and plugin.endpoint_snap and not shift:
+			var desired := snapping.field_point(screen) + _anchor_offset
+			transform.origin = snapping.position(desired, shift)
+			if item is Flipper and snapping.endpoints_enabled(shift):
 				var anchor := Guides.projection(plugin.field) * desired
-				candidate = near_endpoint(anchor, item, func(point: Dictionary):
+				candidate = snapping.near_endpoint(anchor, item, func(point: Dictionary):
 					return not point.tangent.is_zero_approx())
 				if candidate:
 					transform.origin = candidate.position
 					transform = _turned(transform, candidate.tangent.angle() - transform.x.angle())
 			data = {&"transform": _local(item, transform)}
 		Drag.ROTATE:
-			var pointer := field_point(screen) - _start_field.origin
+			var pointer := snapping.field_point(screen) - _start_field.origin
 			var initial_angle := _start_field.x.angle()
 			var angle := initial_angle + angle_difference(_start_angle, pointer.angle())
-			if plugin.angle_snap != shift:
-				angle = snappedf(angle, deg_to_rad(plugin.angle_step))
+			angle = snapping.angle(angle, shift)
 			data = {&"transform": _local(item, _turned(_start_field, angle - initial_angle))}
 		Drag.DIMENSION:
 			var delta := local - _start_local
@@ -612,7 +586,7 @@ func _object_at(screen: Vector2) -> Node2D:
 func _hits(item: Node2D, screen: Vector2) -> bool:
 	var view := Guides.projection(item)
 	if not view.is_finite() or is_zero_approx(view.determinant()):
-		return screen.distance_to(view.origin) < pick_radius()
+		return screen.distance_to(view.origin) < snapping.pick_radius()
 	if item is Boundary:
 		for generated in item.flippers.values():
 			if _hits(generated, screen):
@@ -622,7 +596,7 @@ func _hits(item: Node2D, screen: Vector2) -> bool:
 		for index in range(1, line.size()):
 			if screen.distance_to(Geometry2D.get_closest_point_to_segment(
 				screen, line[index - 1], line[index]
-			)) < pick_radius():
+			)) < snapping.pick_radius():
 				return true
 		return false
 	var local := view.affine_inverse() * screen
@@ -654,7 +628,7 @@ func handles_for(item: Node2D) -> Array[Dictionary]:
 
 func _handle_at(item: Node2D, screen: Vector2) -> Dictionary:
 	var handles := handles_for(item)
-	var best := pick_radius()
+	var best := snapping.pick_radius()
 	var result: Dictionary
 	for handle in handles:
 		var distance := screen.distance_to(handle.point)
@@ -666,22 +640,6 @@ func _handle_at(item: Node2D, screen: Vector2) -> Dictionary:
 
 func _local(node: Node2D, transform: Transform2D) -> Transform2D:
 	return Mirrors.parent_transform(node).affine_inverse() * plugin.field.global_transform * transform
-
-
-func relative(node: Node2D) -> Transform2D:
-	return Mirrors.relative(plugin.field, node, node.transform)
-
-
-func field_point(screen: Vector2) -> Vector2:
-	return Guides.projection(plugin.field).affine_inverse() * screen
-
-
-func snap(point: Vector2, shift: bool) -> Vector2:
-	return point.snapped(Vector2.ONE * plugin.interval) if plugin.position_snap != shift else point
-
-
-func pick_radius() -> float:
-	return 9.0 * EditorInterface.get_editor_scale()
 
 
 static func _turned(transform: Transform2D, radians: float) -> Transform2D:
