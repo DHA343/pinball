@@ -4,8 +4,10 @@ extends RefCounted
 const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
 const Wall = preload("res://pinball/playfield/walls/wall.gd")
 const WallEdit = preload("res://addons/playfield_editor/wall_edit.gd")
+const MirrorSync = preload("res://addons/playfield_editor/mirror_sync.gd")
 
 var plugin: EditorPlugin
+var mirror_sync: MirrorSync
 var selected: Node2D
 var items: Array[Node2D] = []
 var vertex: int = -1
@@ -25,14 +27,15 @@ func clear_element() -> void:
 	edge = -1
 
 
-func validate(walls: WallEdit) -> void:
-	if not is_instance_valid(selected) or selected is not Wall or not plugin.can_edit_canvas(selected) or plugin.sync.source_for(selected):
+func validate(wall_edit: WallEdit) -> void:
+	if not is_instance_valid(selected) or selected is not Wall \
+			or not plugin.can_edit_canvas(selected) or mirror_sync.source_for(selected):
 		clear_element()
 		return
 	var wall := selected as Wall
-	if vertex >= walls.vertex_count(wall):
+	if vertex >= wall_edit.vertex_count(wall):
 		vertex = -1
-	if edge >= 0 and not walls.can_edit_edge(wall, edge):
+	if edge >= 0 and not wall_edit.can_edit_edge(wall, edge):
 		edge = -1
 
 
@@ -41,9 +44,9 @@ func editable(include_boundary := false) -> Array[Node2D]:
 	for item in items:
 		if not is_instance_valid(item) or (not include_boundary and item is Boundary):
 			continue
-		if plugin.sync.transform_problem(item):
+		if mirror_sync.transform_problem(item):
 			return []
-		if plugin.can_edit_canvas(item) and not plugin.sync.source_for(item):
+		if plugin.can_edit_canvas(item) and not mirror_sync.source_for(item):
 			candidates.append(item)
 	var roots: Array[Node2D] = []
 	for item in candidates:

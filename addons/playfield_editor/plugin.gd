@@ -21,10 +21,10 @@ const Settings = preload("res://addons/playfield_editor/settings.gd")
 const Snapping = preload("res://addons/playfield_editor/snapping.gd")
 
 const CATALOG := {
-	Placement.Place.BOUNDARY: {"category": "Boundary", "label": "Boundary", "name": "Boundary", "type": Boundary},
-	Placement.Place.WALL: {"category": "Wall", "label": "Wall", "name": "Wall", "type": Wall},
-	Placement.Place.FLIPPER: {"category": "Flipper", "label": "Standard", "name": "Flipper", "type": Flipper},
-	Placement.Place.BUMPER: {"category": "Bumper", "label": "Circle", "name": "Bumper", "type": BUMPER},
+	Placement.Mode.BOUNDARY: {"category": "Boundary", "label": "Boundary", "name": "Boundary", "type": Boundary},
+	Placement.Mode.WALL: {"category": "Wall", "label": "Wall", "name": "Wall", "type": Wall},
+	Placement.Mode.FLIPPER: {"category": "Flipper", "label": "Standard", "name": "Flipper", "type": Flipper},
+	Placement.Mode.BUMPER: {"category": "Bumper", "label": "Circle", "name": "Bumper", "type": BUMPER},
 }
 
 var preferences: Settings = Settings.new()
@@ -32,9 +32,9 @@ var snapping: Snapping = Snapping.new()
 var field: Playfield
 var selection: Selection = Selection.new()
 var editing: Editing = Editing.new()
-var sync: MirrorSync = MirrorSync.new()
+var mirror_sync: MirrorSync = MirrorSync.new()
 var menus: Menus = Menus.new()
-var walls: WallEdit = WallEdit.new()
+var wall_edit: WallEdit = WallEdit.new()
 var placement: Placement = Placement.new()
 var canvas_active: bool = false
 var canvas_overlay: Control
@@ -42,25 +42,11 @@ var canvas_overlay: Control
 var _canvas: Canvas = Canvas.new()
 var _grid: Grid = Grid.new()
 var _inspector: Inspector = Inspector.new()
-var _native_canvas_input := false
+var _native_canvas_input: bool = false
 
 
 func _enter_tree() -> void:
-	editing.plugin = self
-	sync.plugin = self
-	menus.plugin = self
-	walls.plugin = self
-	placement.plugin = self
-	selection.plugin = self
-	_canvas.selection = selection
-	_canvas.plugin = self
-	_canvas.walls = walls
-	_canvas.placement_tool = placement
-	_inspector.plugin = self
-	snapping.plugin = self
-	snapping.preferences = preferences
-	_canvas.snapping = snapping
-	placement.snapping = snapping
+	_connect_tools()
 	var settings := EditorInterface.get_editor_settings()
 	preferences.register(settings)
 	preferences.changed.connect(_on_preferences_changed)
@@ -84,7 +70,7 @@ func _exit_tree() -> void:
 	editing.watch_history(null)
 	EditorInterface.get_editor_settings().settings_changed.disconnect(_on_settings_changed)
 	_canvas.cancel()
-	sync.clear()
+	mirror_sync.clear()
 	get_tree().node_added.disconnect(_on_node_changed)
 	get_tree().node_removed.disconnect(_on_node_changed)
 	get_undo_redo().version_changed.disconnect(_on_history_changed)
@@ -161,7 +147,7 @@ func _forward_canvas_force_draw_over_viewport(overlay: Control) -> void:
 		_grid.draw(overlay, view, preferences)
 	if preferences.show_axes:
 		Guides.axes(overlay, view)
-	var placing := placement.mode not in [Placement.Place.NONE, Placement.Place.EXTEND]
+	var placing := placement.mode not in [Placement.Mode.NONE, Placement.Mode.EXTEND]
 	if preferences.show_sweep and not placing:
 		for item in selection.items:
 			if is_instance_valid(item) and item is Flipper and item.is_visible_in_tree():
@@ -169,7 +155,7 @@ func _forward_canvas_force_draw_over_viewport(overlay: Control) -> void:
 			elif is_instance_valid(item) and item is Boundary and item.is_visible_in_tree():
 				for generated in item.flippers.values():
 					Guides.sweep(overlay, generated)
-	for item in sync.objects:
+	for item in mirror_sync.objects:
 		if not is_instance_valid(item) or not item.is_visible_in_tree():
 			continue
 		if placing or not selection.items.has(item):
@@ -183,8 +169,8 @@ func _forward_canvas_force_draw_over_viewport(overlay: Control) -> void:
 func _apply_changes() -> void:
 	if is_instance_valid(field):
 		_canvas.cancel()
-		sync.reindex()
-		sync.flush_changes()
+		mirror_sync.reindex()
+		mirror_sync.flush_changes()
 
 
 func cancel_operation() -> void:
@@ -212,7 +198,7 @@ func can_place(destination: Node) -> bool:
 	if not is_instance_valid(destination):
 		return false
 	var issue := (
-		sync.transform_problem(destination) if destination is Node2D
+		mirror_sync.transform_problem(destination) if destination is Node2D
 		else Transforms.problem(destination as CanvasItem)
 	)
 	if not issue:
@@ -224,7 +210,7 @@ func can_place(destination: Node) -> bool:
 
 
 func can_edit_canvas(item: Node2D) -> bool:
-	if not can_select_canvas(item) or sync.transform_problem(item):
+	if not can_select_canvas(item) or mirror_sync.transform_problem(item):
 		return false
 	if item is Boundary:
 		return item == field.get_boundary() and item.contour and item.contour.readable and item.mirror_readable()
@@ -247,9 +233,39 @@ func can_select_canvas(item: Node2D) -> bool:
 func refresh() -> void:
 	if not is_inside_tree():
 		return
-	selection.validate(walls)
+	selection.validate(wall_edit)
 	_inspector.refresh()
 	update_overlays()
+
+
+func _connect_tools() -> void:
+	editing.plugin = self
+	mirror_sync.plugin = self
+	mirror_sync.editing = editing
+	menus.plugin = self
+	wall_edit.plugin = self
+	wall_edit.mirror_sync = mirror_sync
+	wall_edit.editing = editing
+	placement.plugin = self
+	placement.mirror_sync = mirror_sync
+	placement.editing = editing
+	placement.wall_edit = wall_edit
+	placement.selection = selection
+	selection.plugin = self
+	selection.mirror_sync = mirror_sync
+	_canvas.selection = selection
+	_canvas.plugin = self
+	_canvas.mirror_sync = mirror_sync
+	_canvas.editing = editing
+	_canvas.wall_edit = wall_edit
+	_canvas.placement_tool = placement
+	_inspector.plugin = self
+	_inspector.mirror_sync = mirror_sync
+	snapping.plugin = self
+	snapping.mirror_sync = mirror_sync
+	snapping.preferences = preferences
+	_canvas.snapping = snapping
+	placement.snapping = snapping
 
 
 func _on_scene_changed(root: Node) -> void:
@@ -264,12 +280,12 @@ func _on_scene_changed(root: Node) -> void:
 	selection.set_nodes([])
 	menus.close()
 	canvas_overlay = null
-	sync.clear()
+	mirror_sync.clear()
 	field = next
 	menus.set_visible(is_instance_valid(field) and canvas_active)
 	editing.watch_history(field)
 	if field:
-		sync.reindex()
+		mirror_sync.reindex()
 		_on_selection_changed()
 	refresh()
 
@@ -277,7 +293,7 @@ func _on_scene_changed(root: Node) -> void:
 func _on_main_screen_changed(screen: String) -> void:
 	canvas_active = screen == "2D"
 	menus.set_visible(is_instance_valid(field) and canvas_active)
-	for item in sync.objects:
+	for item in mirror_sync.objects:
 		if is_instance_valid(item):
 			(item as PlayfieldObject).editor_outline = canvas_active
 	if not canvas_active:
@@ -293,7 +309,7 @@ func _on_selection_changed() -> void:
 	var nodes := EditorInterface.get_selection().get_selected_nodes()
 	var selected: Array[Node2D] = []
 	for node in nodes:
-		if sync.contains(node):
+		if mirror_sync.contains(node):
 			selected.append(node)
 	if selected.size() != nodes.size():
 		selected.clear()
@@ -305,9 +321,9 @@ func _on_selection_changed() -> void:
 
 func _on_node_changed(node: Node) -> void:
 	if node is PlayfieldObject:
-		if sync.contains(node) and (editing.is_previewing(node) or placement.replacing == node):
+		if mirror_sync.contains(node) and (editing.is_previewing(node) or placement.replacing == node):
 			_canvas.cancel()
-		sync.queue_reindex()
+		mirror_sync.queue_reindex()
 
 
 func _on_history_changed() -> void:
@@ -315,7 +331,7 @@ func _on_history_changed() -> void:
 	if root != field:
 		_on_scene_changed(root)
 	elif field:
-		sync.check_pair_changes()
+		mirror_sync.check_pair_changes()
 		refresh()
 
 
@@ -324,14 +340,14 @@ func new_item(mode: int) -> Node2D:
 	return factory.instantiate() if factory is PackedScene else factory.new()
 
 
-func mode_for(item: Node2D) -> Placement.Place:
+func mode_for(item: Node2D) -> Placement.Mode:
 	if item is Boundary:
-		return Placement.Place.BOUNDARY
+		return Placement.Mode.BOUNDARY
 	if item is Wall:
-		return Placement.Place.WALL
+		return Placement.Mode.WALL
 	if item is Flipper:
-		return Placement.Place.FLIPPER
-	return Placement.Place.BUMPER
+		return Placement.Mode.FLIPPER
+	return Placement.Mode.BUMPER
 
 
 func _on_settings_changed() -> void:
@@ -353,7 +369,7 @@ func _draw_selection(overlay: Control) -> void:
 	var item := selection.selected
 	if not is_instance_valid(item) or not item.is_visible_in_tree():
 		return
-	if not can_edit_canvas(item) or sync.source_for(item):
+	if not can_edit_canvas(item) or mirror_sync.source_for(item):
 		return
 	if item is Wall:
 		Guides.wall(overlay, item, selection.edge)
@@ -385,22 +401,22 @@ func _draw_selection(overlay: Control) -> void:
 
 
 func _draw_placement(overlay: Control) -> void:
-	var candidate := _canvas.candidate if placement.mode == Placement.Place.NONE else placement.candidate
+	var candidate := _canvas.candidate if placement.mode == Placement.Mode.NONE else placement.candidate
 	if not candidate.is_empty():
 		overlay.draw_arc(candidate.screen, 10, 0, TAU, 24, Guides.ACTIVE, 2, true)
-	if placement.mode == Placement.Place.NONE or not placement.has_cursor:
+	if placement.mode == Placement.Mode.NONE or not placement.has_cursor:
 		return
 	var view := Guides.projection(field)
 	var current := view * placement.cursor
-	if placement.mode in [Placement.Place.FLIPPER, Placement.Place.BUMPER]:
-		Guides.shape(overlay, placement.preview_item, view * placement.placement_transform(), Guides.TARGET)
+	if placement.mode in [Placement.Mode.FLIPPER, Placement.Mode.BUMPER]:
+		Guides.shape(overlay, placement.preview_item, view * placement.transform(), Guides.TARGET)
 	Guides.anchor(overlay, current, Guides.ACTIVE)
-	if placement.mode in [Placement.Place.WALL, Placement.Place.BOUNDARY]:
+	if placement.mode in [Placement.Mode.WALL, Placement.Mode.BOUNDARY]:
 		var line: PackedVector2Array = view * placement.draft
 		line.append(current)
 		if line.size() >= 2:
 			overlay.draw_polyline(line, Guides.ACTIVE, 2, true)
-	elif placement.mode == Placement.Place.EXTEND and is_instance_valid(selection.selected):
+	elif placement.mode == Placement.Mode.EXTEND and is_instance_valid(selection.selected):
 		var wall := selection.selected as Wall
 		var start := Guides.projection(wall) * wall.outline.points[selection.vertex]
 		overlay.draw_line(start, current, Guides.ACTIVE, 2, true)

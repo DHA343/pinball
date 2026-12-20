@@ -93,14 +93,14 @@ func edit_segment(title: String, wall: Wall, state: Dictionary) -> void:
 func valid_edit(item: Node2D, delta: Dictionary) -> bool:
 	var state := snapshot(item)
 	state.merge(delta, true)
-	return not plugin.sync.materialize(item, state).is_empty()
+	return not plugin.mirror_sync.materialize(item, state).is_empty()
 
 
 func reset_boundary_transform(item: Boundary) -> void:
 	var before := {&"transform": item.transform, &"top_level": item.top_level}
 	var after := {&"transform": Transform2D.IDENTITY, &"top_level": false}
 	_commit_states("Reset Boundary Transform", {item: before}, {item: after})
-	plugin.sync.queue_reindex()
+	plugin.mirror_sync.queue_reindex()
 
 
 func has_preview() -> bool:
@@ -113,7 +113,7 @@ func begin_preview(items: Array[Node2D]) -> bool:
 	_preview_invalid = null
 	for item in items:
 		_preview_start[item] = snapshot(item)
-		var target: Node2D = plugin.sync.target_for(item)
+		var target: Node2D = plugin.mirror_sync.target_for(item)
 		if target:
 			_preview_start[target] = snapshot(target)
 	return true
@@ -132,12 +132,12 @@ func preview_many(deltas: Dictionary) -> bool:
 	for item: Node2D in deltas:
 		var state := _preview_start[item].duplicate() as Dictionary
 		state.merge(deltas[item], true)
-		state = plugin.sync.materialize(item, state)
+		state = plugin.mirror_sync.materialize(item, state)
 		if state.is_empty():
 			_preview_invalid = item
 			return false
 		states[item] = state
-		var target: Node2D = plugin.sync.target_for(item)
+		var target: Node2D = plugin.mirror_sync.target_for(item)
 		if target:
 			states[target] = Mirrors.object_state(plugin.field, target, item, state)
 	_preview_invalid = null
@@ -154,13 +154,13 @@ func finish_preview(commit: bool) -> void:
 	if _preview_start.is_empty():
 		return
 	for item in _preview_start:
-		if not is_instance_valid(item) or plugin.sync.transform_problem(item):
+		if not is_instance_valid(item) or plugin.mirror_sync.transform_problem(item):
 			commit = false
 	var before := _preview_start
 	var invalid := _preview_invalid
 	if is_instance_valid(invalid) and invalid is Boundary:
 		commit = false
-		plugin.sync.notify_invalid(invalid)
+		plugin.mirror_sync.notify_invalid(invalid)
 	_preview_start = {}
 	_preview_last = {}
 	_preview_invalid = null
@@ -170,10 +170,10 @@ func finish_preview(commit: bool) -> void:
 		for item: Node2D in before:
 			if is_instance_valid(item):
 				after[item] = snapshot(item)
-				plugin.sync.accept(item)
+				plugin.mirror_sync.accept(item)
 		_commit_states("Edit Playfield", before, after, false)
 		if is_instance_valid(invalid):
-			plugin.sync.notify_invalid(invalid)
+			plugin.mirror_sync.notify_invalid(invalid)
 	else:
 		_applying = true
 		for item: Node2D in before:
@@ -184,19 +184,20 @@ func finish_preview(commit: bool) -> void:
 
 
 func commit_edit(title: String, item: Node2D, delta: Dictionary) -> bool:
-	if has_preview() or item.owner != plugin.field or plugin.sync.source_for(item) or plugin.sync.transform_problem(item):
+	if has_preview() or item.owner != plugin.field or plugin.mirror_sync.source_for(item) \
+			or plugin.mirror_sync.transform_problem(item):
 		return false
 	var before := snapshot(item)
 	var state := before.duplicate()
 	state.merge(delta, true)
-	state = plugin.sync.materialize(item, state)
+	state = plugin.mirror_sync.materialize(item, state)
 	if state.is_empty():
-		plugin.sync.notify_invalid(item)
+		plugin.mirror_sync.notify_invalid(item)
 		plugin.refresh()
 		return false
 	var old := {item: before}
 	var next := {item: state}
-	var target: Node2D = plugin.sync.target_for(item)
+	var target: Node2D = plugin.mirror_sync.target_for(item)
 	if target:
 		old[target] = snapshot(target)
 		next[target] = Mirrors.object_state(plugin.field, target, item, state)
@@ -218,14 +219,14 @@ func duplicate_selection() -> void:
 			copy.remove_meta(Mirrors.ID)
 		if copy is Wall:
 			copy.outline = item.outline.copy()
-			var half: Dictionary = plugin.sync.half_for(item).duplicate()
+			var half: Dictionary = plugin.mirror_sync.half_for(item).duplicate()
 			if half:
 				half.outline = half.outline.copy()
 				copy.set_meta(Mirrors.HALF, half)
 		record_add(history, item.get_parent(), copy)
 		copies.append(copy)
 	history.commit_action()
-	plugin.sync.reindex()
+	plugin.mirror_sync.reindex()
 	for index in copies.size():
 		plugin.select_object(copies[index], index > 0)
 
@@ -250,7 +251,7 @@ func delete_selection() -> void:
 		if node is not Node2D:
 			continue
 		removed.append(node)
-		var target: Node2D = plugin.sync.target_for(node)
+		var target: Node2D = plugin.mirror_sync.target_for(node)
 		if not target or items.any(func(root: Node2D): return root == target or root.is_ancestor_of(target)):
 			continue
 		if not plugin.can_edit_canvas(target):
@@ -258,7 +259,7 @@ func delete_selection() -> void:
 		items = items.filter(func(root: Node2D): return not target.is_ancestor_of(root))
 		items.append(target)
 		pending.append(target)
-	plugin.sync.remove_relations(after, removed)
+	plugin.mirror_sync.remove_relations(after, removed)
 	# Undo 時に元の兄弟順で再挿入する。
 	items.sort_custom(func(a: Node, b: Node): return b.is_greater_than(a))
 	var history := plugin.get_undo_redo()
@@ -275,7 +276,7 @@ func delete_selection() -> void:
 		history.add_undo_reference(item)
 	plugin.select_object(null)
 	history.commit_action()
-	plugin.sync.reindex()
+	plugin.mirror_sync.reindex()
 
 
 func watch_history(root: Node) -> void:
@@ -303,7 +304,7 @@ func add_object(item: Node2D, label: String, transform: Transform2D) -> void:
 	history.create_action("Add Object", UndoRedo.MERGE_DISABLE, plugin.field)
 	record_add(history, plugin.field, item)
 	history.commit_action()
-	plugin.sync.reindex()
+	plugin.mirror_sync.reindex()
 	plugin.select_object(item)
 
 
@@ -313,7 +314,7 @@ func _on_scene_version_changed() -> void:
 	_history_version = version
 	if not _preview_start.is_empty():
 		_cancel_preview_for_history()
-	plugin.sync.history_changed(undoing)
+	plugin.mirror_sync.history_changed(undoing)
 
 
 func _commit_states(

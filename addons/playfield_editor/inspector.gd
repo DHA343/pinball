@@ -1,6 +1,7 @@
 @tool
 extends EditorInspectorPlugin
 
+const MirrorSync = preload("res://addons/playfield_editor/mirror_sync.gd")
 const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
 const Mirrors = preload("res://addons/playfield_editor/mirrors.gd")
 const InspectorPanel = preload("res://addons/playfield_editor/inspector_panel.gd")
@@ -10,13 +11,14 @@ const TRANSFORM_PROPERTIES := [
 ]
 
 var plugin: EditorPlugin
+var mirror_sync: MirrorSync
 var _panel: InspectorPanel
-var _creating_editor := false
+var _creating_editor: bool = false
 
 
 func _can_handle(object: Object) -> bool:
 	return object is Node2D and is_instance_valid(plugin) and (
-		plugin.sync.contains(object)
+		mirror_sync.contains(object)
 	)
 
 
@@ -46,12 +48,12 @@ func _parse_property(
 		return false
 	if object is Boundary and (property == "closed" or property in TRANSFORM_PROPERTIES):
 		return true
-	var issue: CanvasItem = plugin.sync.transform_problem(object)
+	var issue: CanvasItem = mirror_sync.transform_problem(object)
 	if property in ["scale", "skew"]:
 		return issue != object
-	if issue or plugin.sync.source_for(object):
+	if issue or mirror_sync.source_for(object):
 		return true
-	if not plugin.sync.half_for(object).is_empty() and (
+	if not mirror_sync.half_for(object).is_empty() and (
 		property == "closed" or property in TRANSFORM_PROPERTIES
 	):
 		return true

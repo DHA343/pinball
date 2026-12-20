@@ -5,8 +5,10 @@ const Wall = preload("res://pinball/playfield/walls/wall.gd")
 const Mirrors = preload("res://addons/playfield_editor/mirrors.gd")
 const Guides = preload("res://addons/playfield_editor/guides.gd")
 const Settings = preload("res://addons/playfield_editor/settings.gd")
+const MirrorSync = preload("res://addons/playfield_editor/mirror_sync.gd")
 
 var plugin: EditorPlugin
+var mirror_sync: MirrorSync
 var preferences: Settings
 
 
@@ -43,12 +45,12 @@ func pick_radius() -> float:
 func near_endpoint(screen: Vector2, source: Node2D, accepts := Callable()) -> Dictionary:
 	var best := 14.0 * EditorInterface.get_editor_scale()
 	var match_point: Dictionary
-	var target: Node2D = plugin.sync.target_for(source) if source else null
-	for node: Node2D in plugin.sync.objects:
+	var target: Node2D = mirror_sync.target_for(source) if source else null
+	for node: Node2D in mirror_sync.objects:
 		if node == source or node == target or node is not Wall or not node.is_visible_in_tree():
 			continue
 		var wall := node as Wall
-		if wall.closed or wall.outline.points.size() < 2 or plugin.sync.transform_problem(wall):
+		if wall.closed or wall.outline.points.size() < 2 or mirror_sync.transform_problem(wall):
 			continue
 		var view := Guides.projection(wall)
 		for index: int in [0, wall.outline.points.size() - 1]:

@@ -20,6 +20,9 @@ enum Context {
 	DELETE,
 }
 
+const Editing = preload("res://addons/playfield_editor/editing.gd")
+const MirrorSync = preload("res://addons/playfield_editor/mirror_sync.gd")
+const WallEdit = preload("res://addons/playfield_editor/wall_edit.gd")
 const Selection = preload("res://addons/playfield_editor/selection.gd")
 const Canvas = preload("res://addons/playfield_editor/canvas.gd")
 const Boundary = preload("res://pinball/playfield/boundary/boundary.gd")
@@ -38,6 +41,10 @@ var _menu_origin: Vector2
 var _context: PopupMenu
 var _context_insert: Vector2
 var _canvas: Canvas
+var _editing: Editing
+var _mirror_sync: MirrorSync
+var _wall_edit: WallEdit
+var _placement: Placement
 var _selection: Selection
 
 
@@ -64,7 +71,7 @@ func refresh() -> void:
 
 
 func open_catalog(position := Vector2.INF) -> bool:
-	_add_menu.set_item_disabled(_add_menu.get_item_index(Placement.Place.BOUNDARY), plugin.field.has_boundary())
+	_add_menu.set_item_disabled(_add_menu.get_item_index(Placement.Mode.BOUNDARY), plugin.field.has_boundary())
 	if position.is_finite():
 		_add_menu.position = Vector2i(plugin.canvas_overlay.get_screen_transform() * position)
 	else:
@@ -79,7 +86,7 @@ func open_context(position: Vector2, insert_at := Vector2.INF) -> bool:
 	_context.clear()
 	if item and not plugin.can_edit_canvas(item):
 		return true
-	if item and plugin.sync.source_for(item):
+	if item and _mirror_sync.source_for(item):
 		_context.add_item("Select Source", Context.PEER)
 		_context.add_item("Unlink Mirror", Context.UNLINK)
 	else:
@@ -87,8 +94,8 @@ func open_context(position: Vector2, insert_at := Vector2.INF) -> bool:
 			_wall_commands(item, insert_at)
 			if _context.item_count:
 				_context.add_separator()
-			if plugin.sync.has_relation(item):
-				if plugin.sync.target_for(item):
+			if _mirror_sync.has_relation(item):
+				if _mirror_sync.target_for(item):
 					_context.add_item("Select Target", Context.PEER)
 				_context.add_item("Unlink Mirror", Context.UNLINK)
 			else:
@@ -116,6 +123,10 @@ func open_context(position: Vector2, insert_at := Vector2.INF) -> bool:
 
 func build(canvas: Canvas) -> void:
 	_canvas = canvas
+	_editing = plugin.editing
+	_mirror_sync = plugin.mirror_sync
+	_wall_edit = plugin.wall_edit
+	_placement = plugin.placement
 	_selection = plugin.selection
 	_toolbar = Toolbar.new()
 	_toolbar.preferences = plugin.preferences
@@ -171,7 +182,7 @@ func is_open() -> bool:
 
 
 func _on_placement_selected(mode: int) -> void:
-	plugin.placement.start_placement(mode, _menu_origin)
+	_placement.start(mode as Placement.Mode, _menu_origin)
 
 
 func _on_context_command(command: int) -> void:
@@ -180,37 +191,37 @@ func _on_context_command(command: int) -> void:
 		plugin.canvas_overlay.grab_focus()
 		return
 	if command == Context.COPY:
-		plugin.editing.duplicate_selection()
+		_editing.duplicate_selection()
 		return
 	if command == Context.DELETE:
-		plugin.editing.delete_selection()
+		_editing.delete_selection()
 		return
 	var item := _selection.selected
 	if not plugin.can_edit_canvas(item):
 		return
 	match command:
 		Context.WALL, Context.PASSAGE, Context.GAP, Context.FLIPPER:
-			plugin.walls.set_section(command - Context.WALL)
+			_wall_edit.set_section(command - Context.WALL)
 		Context.REMOVE:
-			plugin.walls.remove_vertex()
+			_wall_edit.remove_vertex()
 		Context.UNROUND:
-			plugin.walls.set_radius(item, 0.0)
+			_wall_edit.set_radius(item, 0.0)
 		Context.STRAIGHT:
-			plugin.walls.set_sagitta(item, 0.0)
+			_wall_edit.set_sagitta(item, 0.0)
 		Context.EXTEND:
-			plugin.placement.begin_extension()
+			_placement.begin_extension()
 		Context.INSERT:
-			plugin.walls.insert_vertex(_context_insert)
+			_wall_edit.insert_vertex(_context_insert)
 		Context.PAIR:
-			plugin.sync.create_pair(item)
+			_mirror_sync.create_pair(item)
 		Context.INTERNAL:
-			plugin.sync.create_internal(item as Wall)
+			_mirror_sync.create_internal(item as Wall)
 		Context.UNLINK:
-			plugin.sync.unlink(item)
+			_mirror_sync.unlink(item)
 		Context.PEER:
-			var peer: Node2D = plugin.sync.source_for(item)
+			var peer: Node2D = _mirror_sync.source_for(item)
 			if not peer:
-				peer = plugin.sync.target_for(item)
+				peer = _mirror_sync.target_for(item)
 			if peer:
 				plugin.select_object(peer)
 	plugin.refresh()
@@ -222,13 +233,13 @@ func _wall_commands(item: Node2D, insert_at: Vector2) -> void:
 	if _selection.vertex >= 0:
 		if item.outline.radii[_selection.vertex] > 0:
 			_context.add_item("Remove Rounding", Context.UNROUND)
-		if plugin.placement.can_extend():
+		if _placement.can_extend():
 			_context.add_item("Extend", Context.EXTEND)
-		if plugin.walls.can_remove_vertex():
+		if _wall_edit.can_remove_vertex():
 			_context.add_item("Delete Vertex", Context.REMOVE)
 	elif _selection.edge >= 0:
 		if item is Boundary:
-			var reason: String = plugin.walls.flipper_restriction(item, _selection.edge)
+			var reason: String = _wall_edit.flipper_restriction(item, _selection.edge)
 			for kind in Outline.Kind.values():
 				_context.add_radio_check_item(Guides.KINDS[kind], Context.WALL + kind)
 				_context.set_item_checked(_context.item_count - 1, item.outline.kind(_selection.edge) == kind)

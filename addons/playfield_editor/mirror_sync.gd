@@ -10,6 +10,7 @@ const Transforms = preload("res://addons/playfield_editor/transforms.gd")
 const Editing = preload("res://addons/playfield_editor/editing.gd")
 
 var plugin: EditorPlugin
+var editing: Editing
 var objects: Array[Node2D] = []
 var field: Playfield:
 	get: return plugin.field
@@ -172,7 +173,7 @@ func reindex() -> void:
 	_index_pairs()
 	_transforms.register(objects)
 	for item in objects:
-		if not plugin.editing.is_previewing(item):
+		if not editing.is_previewing(item):
 			_check_transform(item)
 	# 構成変更時は参照を解決し直す。同じ入力のままなら反転形状を再計算しない。
 	for item in objects:
@@ -189,7 +190,7 @@ func flush_changes() -> void:
 	if not is_instance_valid(field):
 		return
 	for item in changed:
-		if is_instance_valid(item) and _members.has(item) and not plugin.editing.is_previewing(item):
+		if is_instance_valid(item) and _members.has(item) and not editing.is_previewing(item):
 			_check_transform(item)
 	for item in changed:
 		if is_instance_valid(item) and _members.has(item):
@@ -244,7 +245,7 @@ func create_pair(source: Node2D) -> void:
 	var previous: Variant = field.get_meta(Mirrors.PAIRS) if field.has_meta(Mirrors.PAIRS) else null
 	var pairs: Dictionary = previous.duplicate() if previous else {}
 	history.create_action("Object Mirror", UndoRedo.MERGE_DISABLE, field)
-	plugin.editing.record_add(history, source.get_parent(), target)
+	editing.record_add(history, source.get_parent(), target)
 	var origin := _record_id(history, source)
 	var copy := _record_id(history, target)
 	pairs[origin] = copy
@@ -265,14 +266,14 @@ func create_internal(wall: Wall) -> void:
 			"壁内部のミラーには、対称軸の片側にある壁を選ぶ。共有頂点は接続側の端に置く。"
 		)
 		return
-	plugin.editing.commit_edit("Internal Mirror", wall, {Mirrors.HALF: half})
+	editing.commit_edit("Internal Mirror", wall, {Mirrors.HALF: half})
 
 
 func unlink(item: Node2D) -> void:
 	if transform_problem(item):
 		return
 	if item.has_meta(Mirrors.HALF):
-		plugin.editing.commit_edit("Unlink Internal Mirror", item, {Mirrors.HALF: null})
+		editing.commit_edit("Unlink Internal Mirror", item, {Mirrors.HALF: null})
 		EditorInterface.edit_node(item)
 		return
 	if not has_relation(item):
@@ -331,8 +332,8 @@ func _run_queued_index() -> void:
 
 
 func _on_object_edited(item: Node2D) -> void:
-	if not _busy and not plugin.editing.is_applying() and is_instance_valid(field):
-		if not plugin.editing.is_previewing(item):
+	if not _busy and not editing.is_applying() and is_instance_valid(field):
+		if not editing.is_previewing(item):
 			_transforms.accept(item)
 		if _pending.is_empty():
 			flush_changes.call_deferred()
@@ -380,7 +381,7 @@ func _synchronize(item: Node2D, force := false) -> void:
 	if item is Boundary:
 		item.refresh_validity()
 		return
-	if _busy or has_invalid_pair(item) or plugin.editing.is_previewing(item) or transform_problem(item):
+	if _busy or has_invalid_pair(item) or editing.is_previewing(item) or transform_problem(item):
 		return
 	var source := source_for(item)
 	if source:
