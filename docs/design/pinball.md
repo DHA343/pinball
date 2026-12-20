@@ -2,7 +2,7 @@
 
 ## 盤面との関係
 
-[盤面](playfield.md) が提供する形状と回転情報を使い、球の移動と予測線を計算する。設定項目は [Playfield Editor の打球方式](../../addons/playfield_workbench/README.md#打球方式) を参照。
+[盤面](playfield.md) が提供する形状と回転情報を使い、球の移動と予測線を計算する。設定項目は [Playfield Editor の打球方式](../../addons/playfield_editor/README.md#打球方式) を参照。
 
 ## 打球と衝突
 

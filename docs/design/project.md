@@ -19,6 +19,7 @@
 | 資料 | 内容 |
 | --- | --- |
 | [盤面](playfield.md) | プレイエリア、外周の区間、回転中の接触判定 |
+| [Playfield Editor](playfield_editor.md) | エディター連携、スクリプト構成、確認済み操作と未解決事項 |
 | [ピンボール](pinball.md) | 打球、球の移動と再出現、予測線、軌跡 |
 | [敵](enemies.md) | 生成、経路探索、群れの移動、被弾と退場 |
 | [衝突と命中](combat.md) | 接触の記録、命中の受理、衝撃波 |
@@ -28,7 +29,7 @@
 
 ## 開発用の操作
 
-[Playfield Editor](../../addons/playfield_workbench/README.md) で盤面を編集し、[盤面のデバッグ操作](../../debug/README.md) で実行中の衝突形状や敵の配置を確認できる。テストの実行方法は [CLI テスト](../../tests/README.md) を参照。
+[Playfield Editor](../../addons/playfield_editor/README.md) で盤面を編集し、[盤面のデバッグ操作](../../debug/README.md) で実行中の衝突形状や敵の配置を確認できる。テストの実行方法は [CLI テスト](../../tests/README.md) を参照。
 
 ## データ管理
 
