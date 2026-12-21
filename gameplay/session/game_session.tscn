@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://bf68tj2oh7sco" path="res://gameplay/session/game_session.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://gameplay/playfield/playfield.tscn" id="2_field"]
-[ext_resource type="PackedScene" path="res://gameplay/ball/ball.tscn" id="3_ball"]
+[ext_resource type="PackedScene" path="res://gameplay/balls/ball.tscn" id="3_ball"]
 [ext_resource type="Script" uid="uid://bsop2brtcjspr" path="res://audio/world_sound_output.gd" id="5_audio"]
 [ext_resource type="PackedScene" uid="uid://1cph7125gclc" path="res://rendering/post_processing/post_processing.tscn" id="6_post"]
 [ext_resource type="PackedScene" path="res://gameplay/enemies/enemy.tscn" id="9_enemy"]

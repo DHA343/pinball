@@ -1,6 +1,6 @@
 extends Line2D
 
-const History = preload("res://gameplay/ball/ball_trail_history.gd")
+const History = preload("res://gameplay/balls/ball_trail_history.gd")
 
 @export_range(0.01, 0.40, 0.01, "suffix:s") var lifetime: float = 0.15
 @export_range(0.25, 2.0, 0.05, "suffix:×") var width_scale: float = 1.0

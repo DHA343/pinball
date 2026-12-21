@@ -1,13 +1,13 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" uid="uid://ccxy8hkpg3ugv" path="res://gameplay/ball/ball.gd" id="3_ball"]
+[ext_resource type="Script" uid="uid://ccxy8hkpg3ugv" path="res://gameplay/balls/ball.gd" id="3_ball"]
 [ext_resource type="PackedScene" path="res://rendering/drop_shadow/drop_shadow.tscn" id="7_shadow"]
-[ext_resource type="Resource" path="res://gameplay/ball/ball_hit_cue.tres" id="8_sound"]
-[ext_resource type="Script" uid="uid://c2u5qrf72mtbb" path="res://gameplay/ball/ball_trail.gd" id="20_trail"]
-[ext_resource type="Script" uid="uid://by24etl70605d" path="res://gameplay/ball/ball_visual.gd" id="21_visual"]
-[ext_resource type="Material" uid="uid://cy3c208ylouii" path="res://gameplay/ball/ball_silver_band.tres" id="22_band"]
-[ext_resource type="Script" uid="uid://cfcdvhlljdv8f" path="res://gameplay/ball/ball_outline.gd" id="23_outline"]
-[ext_resource type="Shader" uid="uid://dj0yhpolusyxb" path="res://gameplay/ball/ball_trail.gdshader" id="24_trail_shader"]
+[ext_resource type="Resource" path="res://gameplay/balls/ball_hit_cue.tres" id="8_sound"]
+[ext_resource type="Script" uid="uid://c2u5qrf72mtbb" path="res://gameplay/balls/ball_trail.gd" id="20_trail"]
+[ext_resource type="Script" uid="uid://by24etl70605d" path="res://gameplay/balls/ball_visual.gd" id="21_visual"]
+[ext_resource type="Material" uid="uid://cy3c208ylouii" path="res://gameplay/balls/ball_silver_band.tres" id="22_band"]
+[ext_resource type="Script" uid="uid://cfcdvhlljdv8f" path="res://gameplay/balls/ball_outline.gd" id="23_outline"]
+[ext_resource type="Shader" uid="uid://dj0yhpolusyxb" path="res://gameplay/balls/ball_trail.gdshader" id="24_trail_shader"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_qs5eo"]
 radius = 24.0

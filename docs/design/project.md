@@ -21,7 +21,7 @@
 | フォルダ | 役割 |
 | --- | --- |
 | `app/` | （将来）起動、画面遷移、設定、セーブ管理 |
-| `gameplay/` | 1プレイの仕組みとルール（`session/`, `ball/`, `shot_guide/`, `playfield/`, `enemies/`, `attacks/`, `combat/`。将来 `stages/`, `upgrades/`, `enemies/types/` を追加） |
+| `gameplay/` | 1プレイの仕組みとルール（`session/`, `balls/`, `shot_guide/`, `playfield/`, `enemies/`, `attacks/`, `combat/`。将来 `stages/`, `upgrades/`, `enemies/types/` を追加） |
 | `ui/` | （将来）画面、HUD、共通部品、テーマ（`screens/`, `hud/`, `components/`, `themes/`） |
 | `audio/` | 音声再生システムとバス設定 |
 | `rendering/` | 描画と視点制御（`camera/`, `post_processing/`, `drop_shadow/`, `render_layers.gd`） |
@@ -35,7 +35,7 @@
 
 ### 命名とリソース配置の基準
 
-- **フォルダの単数・複数**: 同種のバリエーションや一覧を収めるカテゴリ（複数追加を前提とするもの）は複数形（`bumpers/`, `flippers/`, `walls/`, `projectiles/`, `shockwaves/`, `effects/` 等）、単一の仕組みや部品のまとまりは単数形（`ball/`, `playfield/`, `shot_guide/`, `damage_number/`, `drop_shadow/` 等）とする。
+- **フォルダの単数・複数**: 同種のバリエーションや一覧を収めるカテゴリ（複数追加を前提とするもの）は複数形（`balls/`, `bumpers/`, `flippers/`, `walls/`, `projectiles/`, `shockwaves/`, `effects/` 等）、単一の仕組みや部品のまとまりは単数形（`playfield/`, `shot_guide/`, `damage_number/`, `drop_shadow/` 等）とする。
 - **ファイル名**: ファイル単体で役割が判別できるよう、必要に応じて親領域の接頭辞や役割の接尾辞を付ける。
 - **設定リソースと生素材**: `SoundCue` などの機能固有リソース（`.tres`）は利用元の機能フォルダに配置する。`assets/` 配下の生素材ファイルは `snake_case` を基本とする（仮素材を除く）。
 

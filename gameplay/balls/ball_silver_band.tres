@@ -1,6 +1,6 @@
 [gd_resource type="ShaderMaterial" format=3 uid="uid://cy3c208ylouii"]
 
-[ext_resource type="Shader" uid="uid://dixe716ppjg6i" path="res://gameplay/ball/ball_sphere.gdshader" id="1_sphere"]
+[ext_resource type="Shader" uid="uid://dixe716ppjg6i" path="res://gameplay/balls/ball_sphere.gdshader" id="1_sphere"]
 
 [resource]
 resource_local_to_scene = true

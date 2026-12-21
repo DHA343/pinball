@@ -8,8 +8,8 @@ signal traveled(start: Vector2, end: Vector2, start_time: float, end_time: float
 signal repositioned
 
 const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
-const BallVisual = preload("res://gameplay/ball/ball_visual.gd")
-const BallOutline = preload("res://gameplay/ball/ball_outline.gd")
+const BallVisual = preload("res://gameplay/balls/ball_visual.gd")
+const BallOutline = preload("res://gameplay/balls/ball_outline.gd")
 const MAX_CONTACTS: int = BallMotion.MAX_CONTACTS
 const CONTACT_MARGIN: float = BallMotion.CONTACT_MARGIN
 const SWEEP_SEPARATION: float = BallMotion.SEPARATION_MARGIN
