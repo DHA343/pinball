@@ -58,8 +58,9 @@ func set_knockback_active(active: bool) -> void:
 		return
 	if show_knockback_color:
 		_base_body_color = _surface.get_shader_parameter(&"body_color")
-	_surface.set_shader_parameter(&"body_color",
-		knockback_color if show_knockback_color else _base_body_color)
+	_surface.set_shader_parameter(
+		&"body_color", knockback_color if show_knockback_color else _base_body_color
+	)
 	_knockback_color_active = show_knockback_color
 
 

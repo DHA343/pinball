@@ -9,7 +9,9 @@ func refresh(field: Playfield, area: PackedVector2Array, passage: Dictionary) ->
 	var geometry: Array = [area, passage]
 	var items := field.get_flippers()
 	for item in items:
-		geometry.append_array([item.global_transform, item.polygon, item.pivot(), item.travel, item.direction])
+		geometry.append_array(
+			[item.global_transform, item.polygon, item.pivot(), item.travel, item.direction]
+		)
 	if geometry == _geometry:
 		return
 	_geometry = geometry

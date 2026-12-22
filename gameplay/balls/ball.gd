@@ -22,7 +22,7 @@ const SWEEP_SEPARATION: float = BallMotion.SEPARATION_MARGIN
 		_refresh_shape()
 @export var color: Color = Color(0.94, 0.95, 0.96):
 	set(value):
-		color = value 
+		color = value
 		queue_redraw()
 @export_range(0.0, 4200.0, 30.0, "suffix:px/s²") var gravity: float = 2100.0
 @export_range(300.0, 3600.0, 30.0, "suffix:px/s") var max_speed: float = 1950.0
@@ -72,7 +72,10 @@ var _drained_visuals: Array[CanvasItem]
 
 
 static func reflected_velocity(
-	incoming: Vector2, normal: Vector2, restitution: float, surface_velocity: Vector2,
+	incoming: Vector2,
+	normal: Vector2,
+	restitution: float,
+	surface_velocity: Vector2,
 ) -> Vector2:
 	return BallMotion.reflected_velocity(incoming, normal, restitution, surface_velocity)
 
@@ -135,7 +138,9 @@ func get_interpolation_delay() -> float:
 
 
 func advance(
-	delta: float, swings: Array[Flipper.Swing] = [], enemies: Array[Enemy] = [],
+	delta: float,
+	swings: Array[Flipper.Swing] = [],
+	enemies: Array[Enemy] = [],
 ) -> void:
 	if not active:
 		return
@@ -154,7 +159,10 @@ func can_apply_flip_knockback(hit_time: float = 0.0) -> bool:
 
 
 func _on_segment_traveled(
-	start: Vector2, end: Vector2, start_time: float, end_time: float,
+	start: Vector2,
+	end: Vector2,
+	start_time: float,
+	end_time: float,
 	hurtboxes: Array[Hurtbox],
 ) -> void:
 	var impact_speed := velocity.length()
@@ -162,12 +170,18 @@ func _on_segment_traveled(
 		if not is_instance_valid(contact.hurtbox):
 			continue
 		var hit_time := lerpf(start_time, end_time, contact.fraction)
-		var reaction := HitData.Reaction.KNOCKBACK if can_apply_flip_knockback(hit_time) \
+		var reaction := (
+			HitData.Reaction.KNOCKBACK
+			if can_apply_flip_knockback(hit_time)
 			else HitData.Reaction.STAGGER
-		var direction := -contact.normal if contact.normal != Vector2.ZERO else velocity.normalized()
+		)
+		var direction := (
+			-contact.normal if contact.normal != Vector2.ZERO else velocity.normalized()
+		)
 		var impulse := direction * (knockback + impact_speed * knockback_per_speed)
-		var hit := HitData.new(self, damage + impact_speed * damage_per_speed,
-			contact.point, reaction, impulse)
+		var hit := HitData.new(
+			self, damage + impact_speed * damage_per_speed, contact.point, reaction, impulse
+		)
 		if contact.hurtbox.receive_hit(hit) and hit_sound != null:
 			Sound.request(SoundRequest.new(hit_sound, contact.point, self))
 	if not (end - start).is_zero_approx():
@@ -175,7 +189,9 @@ func _on_segment_traveled(
 
 
 func _on_trajectory_changed(is_flip: bool, time_in_step: float) -> void:
-	_knockback_expires_at = _physics_time + time_in_step + flip_knockback_duration if is_flip else -INF
+	_knockback_expires_at = (
+		_physics_time + time_in_step + flip_knockback_duration if is_flip else -INF
+	)
 
 
 func _record_contact(point: Vector2, normal: Vector2) -> void:

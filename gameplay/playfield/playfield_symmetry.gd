@@ -28,8 +28,11 @@ static func new_half(shape: Outline, closed: bool, local: Transform2D) -> Dictio
 		shape = _reverse_open_half(shape)
 		last_on_axis = true
 	var data := {
-		"outline": shape.copy(), "first": closed and first_on_axis, "last": last_on_axis,
-		"begin": 0.0, "end": 0.0,
+		"outline": shape.copy(),
+		"first": closed and first_on_axis,
+		"last": last_on_axis,
+		"begin": 0.0,
+		"end": 0.0,
 	}
 	if not shape.sections.is_empty():
 		data.begin_section = shape.sections[-1].duplicate()
@@ -98,7 +101,9 @@ static func valid_half(
 	var has_arc := not is_zero_approx(data.begin) or not is_zero_approx(data.end)
 	for index in count - 1:
 		var a := on_axis(half.points[index], local) if index < first else half.points[index]
-		var b := on_axis(half.points[index + 1], local) if index + 1 >= last else half.points[index + 1]
+		var b := (
+			on_axis(half.points[index + 1], local) if index + 1 >= last else half.points[index + 1]
+		)
 		var bulge := half.bulges[index]
 		if a.distance_squared_to(b) < 0.000001 or absf(bulge) > 1.0:
 			return false
@@ -109,9 +114,11 @@ static func valid_half(
 	# 斜めのせん断で鏡映が円を保てない場合、円弧の対称性を維持できない。
 	if has_arc:
 		var flip := local.affine_inverse() * Transform2D.FLIP_X * local
-		return is_equal_approx(flip.x.length_squared(), 1.0) and is_equal_approx(
-			flip.y.length_squared(), 1.0
-		) and is_zero_approx(flip.x.dot(flip.y))
+		return (
+			is_equal_approx(flip.x.length_squared(), 1.0)
+			and is_equal_approx(flip.y.length_squared(), 1.0)
+			and is_zero_approx(flip.x.dot(flip.y))
+		)
 	return true
 
 

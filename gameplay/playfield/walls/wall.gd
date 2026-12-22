@@ -100,8 +100,12 @@ func _rebuild() -> void:
 		return
 	# 各配列の変更通知は別々に届く。揃うまでは古い描画と衝突形状を外す。
 	var count := outline.points.size() if outline else 0
-	var complete := count >= 2 and outline.radii.size() == count and outline.bulges.size() == count \
+	var complete := (
+		count >= 2
+		and outline.radii.size() == count
+		and outline.bulges.size() == count
 		and (outline.sections.is_empty() or outline.sections.size() == count)
+	)
 	line = outline.tessellate(closed) if complete else PackedVector2Array()
 	var segments := PackedVector2Array()
 	for index in range(1, line.size()):

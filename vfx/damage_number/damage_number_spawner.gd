@@ -73,6 +73,8 @@ func _warn_replacements(now: int) -> void:
 	_next_warning_msec = now + WARNING_COOLDOWN_MSEC
 	set_process(false)
 	push_warning(
-		"Damage number pool overflow (capacity %d): %d replacement(s) since the last warning, %d total."
-		% [CAPACITY, unreported, _replacements]
+		(
+			"Damage number pool overflow (capacity %d): %d replacement(s) since the last warning, %d total."
+			% [CAPACITY, unreported, _replacements]
+		)
 	)

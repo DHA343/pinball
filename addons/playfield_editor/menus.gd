@@ -71,11 +71,15 @@ func refresh() -> void:
 
 
 func open_catalog(position := Vector2.INF) -> bool:
-	_add_menu.set_item_disabled(_add_menu.get_item_index(Placement.Mode.BOUNDARY), plugin.field.has_boundary())
+	_add_menu.set_item_disabled(
+		_add_menu.get_item_index(Placement.Mode.BOUNDARY), plugin.field.has_boundary()
+	)
 	if position.is_finite():
 		_add_menu.position = Vector2i(plugin.canvas_overlay.get_screen_transform() * position)
 	else:
-		_add_menu.position = Vector2i(_add_button.get_screen_position() + Vector2.DOWN * _add_button.size.y)
+		_add_menu.position = Vector2i(
+			_add_button.get_screen_position() + Vector2.DOWN * _add_button.size.y
+		)
 	_menu_origin = position
 	_add_menu.popup()
 	return true
@@ -101,9 +105,18 @@ func open_context(position: Vector2, insert_at := Vector2.INF) -> bool:
 			else:
 				if item is not Boundary:
 					_context.add_item("Object Mirror", Context.PAIR)
-				if item is Wall and not Mirrors.new_half(
-					item.outline, item.closed, Mirrors.relative(plugin.field, item, item.transform)
-				).is_empty():
+				if (
+					item is Wall
+					and not (
+						Mirrors
+						. new_half(
+							item.outline,
+							item.closed,
+							Mirrors.relative(plugin.field, item, item.transform)
+						)
+						. is_empty()
+					)
+				):
 					_context.add_item("Internal Mirror", Context.INTERNAL)
 		if not _selection.editable(true).is_empty():
 			if _context.item_count:
@@ -159,7 +172,11 @@ func build(canvas: Canvas) -> void:
 
 
 func attach_toolbar(overlay: Control) -> void:
-	if not is_instance_valid(overlay) or plugin.canvas_overlay != overlay or not plugin.is_inside_tree():
+	if (
+		not is_instance_valid(overlay)
+		or plugin.canvas_overlay != overlay
+		or not plugin.is_inside_tree()
+	):
 		return
 	for control: Control in [_toolbar, _add_button]:
 		if not control.get_parent():
@@ -172,8 +189,12 @@ func attach_toolbar(overlay: Control) -> void:
 
 
 func contains(point: Vector2) -> bool:
-	return _toolbar.is_visible_in_tree() and (
-		_toolbar.get_global_rect().has_point(point) or _add_button.get_global_rect().has_point(point)
+	return (
+		_toolbar.is_visible_in_tree()
+		and (
+			_toolbar.get_global_rect().has_point(point)
+			or _add_button.get_global_rect().has_point(point)
+		)
 	)
 
 
@@ -242,7 +263,9 @@ func _wall_commands(item: Node2D, insert_at: Vector2) -> void:
 			var reason: String = _wall_edit.flipper_restriction(item, _selection.edge)
 			for kind in Outline.Kind.values():
 				_context.add_radio_check_item(Guides.KINDS[kind], Context.WALL + kind)
-				_context.set_item_checked(_context.item_count - 1, item.outline.kind(_selection.edge) == kind)
+				_context.set_item_checked(
+					_context.item_count - 1, item.outline.kind(_selection.edge) == kind
+				)
 			if not reason.is_empty():
 				_context.set_item_disabled(_context.item_count - 1, true)
 				_context.set_item_tooltip(_context.item_count - 1, reason)

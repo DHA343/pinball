@@ -15,8 +15,11 @@ var impulse: Vector2
 
 
 func _init(
-	source: Node, amount: float, contact_point: Vector2,
-	effect: Reaction = Reaction.DAMAGE, knockback: Vector2 = Vector2.ZERO,
+	source: Node,
+	amount: float,
+	contact_point: Vector2,
+	effect: Reaction = Reaction.DAMAGE,
+	knockback: Vector2 = Vector2.ZERO,
 ) -> void:
 	attacker = source
 	damage = amount

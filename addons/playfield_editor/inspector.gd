@@ -7,7 +7,13 @@ const Mirrors = preload("res://addons/playfield_editor/mirrors.gd")
 const InspectorPanel = preload("res://addons/playfield_editor/inspector_panel.gd")
 
 const TRANSFORM_PROPERTIES := [
-	"position", "rotation", "rotation_degrees", "scale", "skew", "transform", "top_level",
+	"position",
+	"rotation",
+	"rotation_degrees",
+	"scale",
+	"skew",
+	"transform",
+	"top_level",
 ]
 
 var plugin: EditorPlugin
@@ -17,9 +23,7 @@ var _creating_editor: bool = false
 
 
 func _can_handle(object: Object) -> bool:
-	return object is Node2D and is_instance_valid(plugin) and (
-		mirror_sync.contains(object)
-	)
+	return object is Node2D and is_instance_valid(plugin) and (mirror_sync.contains(object))
 
 
 func _parse_begin(object: Object) -> void:
@@ -41,8 +45,13 @@ func _parse_end(object: Object) -> void:
 
 
 func _parse_property(
-	object: Object, type: Variant.Type, property: String, hint: PropertyHint,
-	hint_string: String, usage: int, wide: bool
+	object: Object,
+	type: Variant.Type,
+	property: String,
+	hint: PropertyHint,
+	hint_string: String,
+	usage: int,
+	wide: bool
 ) -> bool:
 	if _creating_editor:
 		return false
@@ -53,8 +62,9 @@ func _parse_property(
 		return issue != object
 	if issue or mirror_sync.source_for(object):
 		return true
-	if not mirror_sync.half_for(object).is_empty() and (
-		property == "closed" or property in TRANSFORM_PROPERTIES
+	if (
+		not mirror_sync.half_for(object).is_empty()
+		and (property == "closed" or property in TRANSFORM_PROPERTIES)
 	):
 		return true
 	var label := ""

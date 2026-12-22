@@ -4,9 +4,14 @@ extends RefCounted
 const Settings = preload("res://addons/playfield_editor/settings.gd")
 const TINT := Color("#82b0cc")
 
+
 func draw(overlay: Control, view: Transform2D, preferences: Settings) -> void:
 	var interval := float(preferences.interval)
-	if preferences.major_alpha == 0.0 or not view.is_finite() or absf(view.determinant()) < 0.000001:
+	if (
+		preferences.major_alpha == 0.0
+		or not view.is_finite()
+		or absf(view.determinant()) < 0.000001
+	):
 		return
 	var scale := EditorInterface.get_editor_scale()
 	var zoom := absf(view.determinant()) / maxf(view.x.length(), view.y.length())

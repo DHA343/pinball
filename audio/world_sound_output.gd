@@ -83,11 +83,7 @@ func request(sound_request: SoundRequest) -> bool:
 		if cue.playback_mode == SoundCue.PlaybackMode.AGGREGATE_WINDOW:
 			window = maxf(cue.aggregation_window, 0.01)
 		pending = PendingAggregation.new(
-			cue,
-			sound_request.world_position,
-			current_frame,
-			current_time_usec,
-			window
+			cue, sound_request.world_position, current_frame, current_time_usec, window
 		)
 		_pending_aggregations[aggregation_key] = pending
 	else:
@@ -133,9 +129,7 @@ func _flush_expired_aggregations() -> void:
 
 
 func _should_flush_pending(
-	pending: PendingAggregation,
-	current_frame: int,
-	current_time_usec: int
+	pending: PendingAggregation, current_frame: int, current_time_usec: int
 ) -> bool:
 	if pending.aggregation_window <= 0.0:
 		# 集約時間がゼロでも、同じ処理フレーム内のリクエストはまとめる。
@@ -256,7 +250,6 @@ class PendingAggregation:
 	var first_request_usec: int
 	var aggregation_window: float
 
-
 	func _init(
 		p_cue: SoundCue,
 		p_world_position: Vector2,
@@ -270,11 +263,9 @@ class PendingAggregation:
 		first_request_usec = p_first_request_usec
 		aggregation_window = p_aggregation_window
 
-
 	func add_request(p_world_position: Vector2) -> void:
 		world_position_sum += p_world_position
 		request_count += 1
-
 
 	func get_average_position() -> Vector2:
 		return world_position_sum / float(request_count)

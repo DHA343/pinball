@@ -9,11 +9,25 @@ const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
 const Outline = preload("res://gameplay/playfield/playfield_outline.gd")
 const Mirrors = preload("res://addons/playfield_editor/mirrors.gd")
 
-const WALL_PROPERTIES: Array[StringName] = [&"closed", &"outline", &"restitution", &"line_color", &"line_width"]
+const WALL_PROPERTIES: Array[StringName] = [
+	&"closed", &"outline", &"restitution", &"line_color", &"line_width"
+]
 const FLIPPER_PROPERTIES: Array[StringName] = [
-	&"length", &"root_diameter", &"tip_diameter", &"travel", &"restitution", &"raise_speed", &"return_speed",
-	&"direction", &"input_side", &"body_above_edge",
-	&"shot_mode", &"root_speed", &"tip_speed", &"root_offset", &"tip_offset",
+	&"length",
+	&"root_diameter",
+	&"tip_diameter",
+	&"travel",
+	&"restitution",
+	&"raise_speed",
+	&"return_speed",
+	&"direction",
+	&"input_side",
+	&"body_above_edge",
+	&"shot_mode",
+	&"root_speed",
+	&"tip_speed",
+	&"root_offset",
+	&"tip_offset",
 ]
 const BUMPER_PROPERTIES: Array[StringName] = [&"radius", &"min_rebound_speed"]
 
@@ -24,7 +38,6 @@ var _preview_last: Dictionary
 var _preview_invalid: Node2D
 var _scene_history: UndoRedo
 var _history_version: int
-
 
 
 static func snapshot(node: Node2D) -> Dictionary:
@@ -48,7 +61,10 @@ static func value(node: Node2D, key: StringName) -> Variant:
 
 static func apply(node: Node2D, state: Dictionary) -> void:
 	if node is Boundary and state.has(Mirrors.HALF) and state.has("outline"):
-		if not equal(value(node, Mirrors.HALF), state[Mirrors.HALF]) or not equal(node.outline, state.outline):
+		if (
+			not equal(value(node, Mirrors.HALF), state[Mirrors.HALF])
+			or not equal(node.outline, state.outline)
+		):
 			node.apply_shape(state.outline, state[Mirrors.HALF])
 	for key: StringName in state:
 		var target: Variant = state[key]
@@ -68,10 +84,19 @@ static func equal(a: Variant, b: Variant) -> bool:
 	if a is Transform2D and b is Transform2D:
 		return a.is_equal_approx(b)
 	if a is Dictionary and b is Dictionary and a.has("outline") and b.has("outline"):
-		if not a.has_all(["first", "last", "begin", "end"]) or not b.has_all(["first", "last", "begin", "end"]):
+		if (
+			not a.has_all(["first", "last", "begin", "end"])
+			or not b.has_all(["first", "last", "begin", "end"])
+		):
 			return false
-		return a.first == b.first and a.last == b.last and a.begin == b.begin and a.end == b.end \
-			and a.get("begin_section") == b.get("begin_section") and equal(a.outline, b.outline)
+		return (
+			a.first == b.first
+			and a.last == b.last
+			and a.begin == b.begin
+			and a.end == b.end
+			and a.get("begin_section") == b.get("begin_section")
+			and equal(a.outline, b.outline)
+		)
 	return a == b
 
 
@@ -184,8 +209,12 @@ func finish_preview(commit: bool) -> void:
 
 
 func commit_edit(title: String, item: Node2D, delta: Dictionary) -> bool:
-	if has_preview() or item.owner != plugin.field or plugin.mirror_sync.source_for(item) \
-			or plugin.mirror_sync.transform_problem(item):
+	if (
+		has_preview()
+		or item.owner != plugin.field
+		or plugin.mirror_sync.source_for(item)
+		or plugin.mirror_sync.transform_problem(item)
+	):
 		return false
 	var before := snapshot(item)
 	var state := before.duplicate()
@@ -246,7 +275,10 @@ func delete_selection() -> void:
 			continue
 		removed.append(node)
 		var target: Node2D = plugin.mirror_sync.target_for(node)
-		if not target or items.any(func(root: Node2D): return root == target or root.is_ancestor_of(target)):
+		if (
+			not target
+			or items.any(func(root: Node2D): return root == target or root.is_ancestor_of(target))
+		):
 			continue
 		if not plugin.can_edit_canvas(target):
 			return
@@ -311,9 +343,7 @@ func _on_scene_version_changed() -> void:
 	plugin.mirror_sync.history_changed(undoing)
 
 
-func _commit_states(
-	title: String, before: Dictionary, after: Dictionary, execute := true
-) -> void:
+func _commit_states(title: String, before: Dictionary, after: Dictionary, execute := true) -> void:
 	var changed := false
 	for item: Node2D in after:
 		for key: StringName in after[item]:
@@ -377,8 +407,14 @@ func _cancel_preview_for_history() -> void:
 func _record(
 	history: EditorUndoRedoManager, item: Node2D, before: Dictionary, after: Dictionary
 ) -> void:
-	if item is Boundary and after.has(Mirrors.HALF) and (not equal(before.outline, after.outline) \
-			or not equal(before[Mirrors.HALF], after[Mirrors.HALF])):
+	if (
+		item is Boundary
+		and after.has(Mirrors.HALF)
+		and (
+			not equal(before.outline, after.outline)
+			or not equal(before[Mirrors.HALF], after[Mirrors.HALF])
+		)
+	):
 		history.add_do_method(item, &"apply_shape", after.outline, after[Mirrors.HALF])
 		history.add_undo_method(item, &"apply_shape", before.outline, before[Mirrors.HALF])
 	for key: StringName in after:

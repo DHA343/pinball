@@ -1,16 +1,16 @@
 @tool
 extends RefCounted
 
-const Boundary = preload("res://gameplay/playfield/boundary/playfield_boundary.gd")
-const Wall = preload("res://gameplay/playfield/walls/wall.gd")
-const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
-const Bumper = preload("res://gameplay/playfield/bumpers/bumper.gd")
-
 enum Handle {
 	CIRCLE,
 	DIAMOND,
 	SQUARE,
 }
+
+const Boundary = preload("res://gameplay/playfield/boundary/playfield_boundary.gd")
+const Wall = preload("res://gameplay/playfield/walls/wall.gd")
+const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
+const Bumper = preload("res://gameplay/playfield/bumpers/bumper.gd")
 
 const POINT := Color("#f5f6f7")
 const ACTIVE := Color("#ffda62")
@@ -115,7 +115,9 @@ static func _ticks(overlay: Control, view: Transform2D, bounds: Rect2, dim: int)
 	var font := overlay.get_theme_default_font()
 	var size := roundi(11 * scale)
 	var digits := str(ceili(maxf(absf(low), absf(high)))).length()
-	var label_width := font.get_string_size("-" + "0".repeat(digits + 2), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var label_width := (
+		font.get_string_size("-" + "0".repeat(digits + 2), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	)
 	var spacing := maxf(72 * scale, label_width)
 	var step := 1.0
 	while step * unit.length() < spacing:
@@ -133,7 +135,9 @@ static func _ticks(overlay: Control, view: Transform2D, bounds: Rect2, dim: int)
 		var tick := normal * 4 * scale
 		overlay.draw_line(point - tick, point + tick, AXIS, scale, true)
 		var offset := Vector2(7, 15) if dim == 0 else Vector2(7, 4)
-		overlay.draw_string(font, point + offset * scale, str(roundi(index * step)), 0, -1, size, AXIS)
+		overlay.draw_string(
+			font, point + offset * scale, str(roundi(index * step)), 0, -1, size, AXIS
+		)
 
 
 static func area(overlay: Control, boundary: Boundary, view: Transform2D) -> void:
@@ -158,8 +162,10 @@ static func _boundary(overlay: Control, node: Boundary, view: Transform2D, selec
 		var color: Color = SECTION_COLORS[kind]
 		if selected:
 			color = color.lightened(0.25)
-			if half and edge >= half.outline.points.size() - int(half.last) and (
-				half.first or edge != node.outline.points.size() - 1
+			if (
+				half
+				and edge >= half.outline.points.size() - int(half.last)
+				and (half.first or edge != node.outline.points.size() - 1)
 			):
 				color.a = 0.5
 		if kind == 0 or kind == Boundary.Outline.Kind.FLIPPER:
@@ -173,8 +179,14 @@ static func _boundary(overlay: Control, node: Boundary, view: Transform2D, selec
 
 
 static func _dashes(
-	overlay: Control, start: Vector2, end: Vector2, color: Color,
-	width: float, dash: float, period: float, phase: float
+	overlay: Control,
+	start: Vector2,
+	end: Vector2,
+	color: Color,
+	width: float,
+	dash: float,
+	period: float,
+	phase: float
 ) -> float:
 	var length := start.distance_to(end)
 	var direction := start.direction_to(end)
@@ -183,15 +195,16 @@ static func _dashes(
 		if offset + dash > 0.0:
 			overlay.draw_line(
 				start + direction * maxf(0, offset),
-				start + direction * minf(length, offset + dash), color, width, true
+				start + direction * minf(length, offset + dash),
+				color,
+				width,
+				true
 			)
 		offset += period
 	return fposmod(phase + length, period)
 
 
-static func shape(
-	overlay: Control, item: Node2D, view: Transform2D, color: Color
-) -> void:
+static func shape(overlay: Control, item: Node2D, view: Transform2D, color: Color) -> void:
 	if item is Boundary:
 		_boundary(overlay, item, view, color == TARGET)
 		return
@@ -240,7 +253,9 @@ static func handle(
 		_outline(overlay, polygon, color, 1.5 * scale)
 
 
-static func _rotated(polygon: PackedVector2Array, pivot: Vector2, angle: float) -> PackedVector2Array:
+static func _rotated(
+	polygon: PackedVector2Array, pivot: Vector2, angle: float
+) -> PackedVector2Array:
 	var result := PackedVector2Array()
 	for point in polygon:
 		result.append(pivot + (point - pivot).rotated(angle))

@@ -64,7 +64,9 @@ var _escape_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 func spawn(origin: Vector2, initial_velocity: Vector2, seed_value: float) -> void:
 	super.spawn(origin, initial_velocity, seed_value)
 	phase = Phase.START if straight_enabled and straight_duration > 0.0 else Phase.PLAY
-	_direction = initial_velocity.normalized() if not initial_velocity.is_zero_approx() else Vector2.UP
+	_direction = (
+		initial_velocity.normalized() if not initial_velocity.is_zero_approx() else Vector2.UP
+	)
 	_entry = initial_velocity
 	_elapsed = 0.0
 	_escape_turn_rate = 0.0
@@ -177,7 +179,8 @@ func _escape(delta: float) -> void:
 	if heading.dot(_inward) > 0.0:
 		var turn := heading.angle_to(_tangent)
 		var taper := (
-			1.0 if escape_taper_angle <= 0.0
+			1.0
+			if escape_taper_angle <= 0.0
 			else smoothstep(0.0, deg_to_rad(escape_taper_angle), absf(turn))
 		)
 		var step := _escape_turn_rate * delta * ramp * taper

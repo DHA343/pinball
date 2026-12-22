@@ -13,7 +13,10 @@ var plugin: EditorPlugin
 var editing: Editing
 var objects: Array[Node2D] = []
 var field: Playfield:
-	get: return plugin.field if is_instance_valid(plugin) and is_instance_valid(plugin.field) else null
+	get:
+		return (
+			plugin.field if is_instance_valid(plugin) and is_instance_valid(plugin.field) else null
+		)
 
 var _index: Dictionary[String, Node2D]
 var _targets: Dictionary[String, Node2D]
@@ -62,8 +65,12 @@ func history_changed(undoing: bool) -> void:
 
 
 func has_relation(item: Node2D) -> bool:
-	return not half_for(item).is_empty() or has_invalid_pair(item) or target_for(item) != null \
+	return (
+		not half_for(item).is_empty()
+		or has_invalid_pair(item)
+		or target_for(item) != null
 		or source_for(item) != null
+	)
 
 
 func half_for(item: Node2D) -> Dictionary:
@@ -114,9 +121,7 @@ func notify_invalid(item: Node2D) -> void:
 	if item is Boundary:
 		EditorInterface.get_editor_toaster().push_toast("外周の形状または内部ミラーが成立しないため変更を取り消した")
 		return
-	EditorInterface.get_editor_toaster().push_toast(
-		"%s：内部ミラーの形状を維持できない" % item.name
-	)
+	EditorInterface.get_editor_toaster().push_toast("%s：内部ミラーの形状を維持できない" % item.name)
 
 
 func contains(node: Node) -> bool:
@@ -154,9 +159,13 @@ func reindex() -> void:
 			_known.erase(identity)
 			continue
 		var owner_node := instance_from_id(owner_id) as Node2D
-		if not owner_node or not owner_node.is_inside_tree() \
-				or owner_node.owner != field or owner_node.get_playfield() != field \
-				or String(owner_node.get_meta(Mirrors.ID, "")) != identity:
+		if (
+			not owner_node
+			or not owner_node.is_inside_tree()
+			or owner_node.owner != field
+			or owner_node.get_playfield() != field
+			or String(owner_node.get_meta(Mirrors.ID, "")) != identity
+		):
 			_known.erase(identity)
 	for existing in objects:
 		if is_instance_valid(existing) and existing is Wall and existing.owner == field:
@@ -283,16 +292,13 @@ func create_pair(source: Node2D) -> void:
 	reindex()
 
 
-
 func create_internal(wall: Wall) -> void:
 	if not plugin.can_edit_canvas(wall) or has_relation(wall):
 		return
 	var local := Mirrors.relative(field, wall, wall.transform)
 	var half := Mirrors.new_half(wall.outline, wall.closed, local)
 	if half.is_empty():
-		EditorInterface.get_editor_toaster().push_toast(
-			"壁内部のミラーには、対称軸の片側にある壁を選ぶ。共有頂点は接続側の端に置く。"
-		)
+		EditorInterface.get_editor_toaster().push_toast("壁内部のミラーには、対称軸の片側にある壁を選ぶ。共有頂点は接続側の端に置く。")
 		return
 	editing.commit_edit("Internal Mirror", wall, {Mirrors.HALF: half})
 
@@ -326,9 +332,14 @@ func _identity(item: Node2D) -> String:
 
 
 func _compatible(source: Node2D, target: Node2D) -> bool:
-	return source is not Boundary and plugin.mode_for(source) == plugin.mode_for(target) \
-		and not source.is_ancestor_of(target) and not target.is_ancestor_of(source) \
-		and half_for(source).is_empty() and half_for(target).is_empty()
+	return (
+		source is not Boundary
+		and plugin.mode_for(source) == plugin.mode_for(target)
+		and not source.is_ancestor_of(target)
+		and not target.is_ancestor_of(source)
+		and half_for(source).is_empty()
+		and half_for(target).is_empty()
+	)
 
 
 func _index_pairs() -> void:
@@ -344,8 +355,14 @@ func _index_pairs() -> void:
 	# 編集元と反転先を兼ねるノードを含む組はすべて同期対象から外す。
 	for id: String in pairs:
 		var target := String(pairs[id])
-		if not _index.has(id) or not _index.has(target) or counts.has(id) \
-				or pairs.has(target) or counts[target] != 1 or not _compatible(_index[id], _index[target]):
+		if (
+			not _index.has(id)
+			or not _index.has(target)
+			or counts.has(id)
+			or pairs.has(target)
+			or counts[target] != 1
+			or not _compatible(_index[id], _index[target])
+		):
 			if _index.has(id):
 				_invalid[id] = true
 			if _index.has(target):
@@ -402,8 +419,10 @@ func _metadata_changed() -> bool:
 		if not is_instance_valid(item):
 			return true
 		var item_id := item.get_instance_id()
-		if String(item.get_meta(Mirrors.ID, "")) != _ids.get(item_id, "") \
-				or (not half_for(item).is_empty()) != _halves.get(item_id, false):
+		if (
+			String(item.get_meta(Mirrors.ID, "")) != _ids.get(item_id, "")
+			or (not half_for(item).is_empty()) != _halves.get(item_id, false)
+		):
 			return true
 	return false
 
@@ -465,7 +484,9 @@ func _synchronize(item: Node2D, force := false) -> void:
 	var input := Editing.snapshot(item)
 	var relative := Mirrors.relative(field, item, item.transform)
 	var signature := [
-		input, relative, target.get_instance_id() if target else 0,
+		input,
+		relative,
+		target.get_instance_id() if target else 0,
 		Mirrors.parent_transform(target) if target else Transform2D.IDENTITY,
 	]
 	var identity := item.get_instance_id()
@@ -495,8 +516,10 @@ func _synchronize(item: Node2D, force := false) -> void:
 			Editing.apply(target, target_state)
 			_transforms.accept(target)
 	_synced[identity] = [
-		Editing.snapshot(item), Mirrors.relative(field, item, item.transform),
-		signature[2], signature[3],
+		Editing.snapshot(item),
+		Mirrors.relative(field, item, item.transform),
+		signature[2],
+		signature[3],
 	]
 	_busy = false
 

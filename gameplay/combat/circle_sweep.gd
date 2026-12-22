@@ -13,7 +13,10 @@ func has_contacts() -> bool:
 
 
 func detect(
-	from: Vector2, to: Vector2, radius: float, hurtboxes: Array[Hurtbox],
+	from: Vector2,
+	to: Vector2,
+	radius: float,
+	hurtboxes: Array[Hurtbox],
 ) -> Array[Contact]:
 	var hits: Array[Contact] = []
 	var contacts: Dictionary[int, bool] = {}
@@ -63,8 +66,12 @@ func detect(
 
 
 func _sweep_rectangle(
-	from: Vector2, to: Vector2, radius: float, hurtbox: Hurtbox,
-	shape: RectangleShape2D, contacts: Dictionary[int, bool]
+	from: Vector2,
+	to: Vector2,
+	radius: float,
+	hurtbox: Hurtbox,
+	shape: RectangleShape2D,
+	contacts: Dictionary[int, bool]
 ) -> Contact:
 	var transform := hurtbox.collision.global_transform
 	var half := shape.size * transform.get_scale().abs() * 0.5

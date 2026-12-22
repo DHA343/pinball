@@ -11,9 +11,9 @@ const WAVE = preload("res://gameplay/attacks/shockwaves/shockwave.tscn")
 
 @export_range(0.0, 1.0, 0.05, "suffix:s") var respawn_delay: float = 0.45
 
+var enemies: Array[Enemy] = []
 var _exit := ExitCheck.new()
 var _escaped: Array[Node] = []
-var enemies: Array[Enemy] = []
 var _spawn_position: Vector2
 var _respawn_remaining: float = 0.0
 
@@ -110,7 +110,7 @@ func _can_spawn_enemy(point: Vector2, radius: float) -> bool:
 	var query := PhysicsShapeQueryParameters2D.new()
 	query.shape = shape
 	query.transform = Transform2D(0.0, point)
-	query.collision_mask = 1 << 0 # playfield
+	query.collision_mask = 1 << 0  # playfield
 	if not ball.get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty():
 		return false
 	if ball.active and point.distance_to(ball.center_position) < shape.radius + ball.radius:

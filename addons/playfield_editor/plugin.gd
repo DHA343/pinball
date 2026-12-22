@@ -21,10 +21,13 @@ const Settings = preload("res://addons/playfield_editor/settings.gd")
 const Snapping = preload("res://addons/playfield_editor/snapping.gd")
 
 const CATALOG := {
-	Placement.Mode.BOUNDARY: {"category": "Boundary", "label": "Boundary", "name": "Boundary", "type": Boundary},
+	Placement.Mode.BOUNDARY:
+	{"category": "Boundary", "label": "Boundary", "name": "Boundary", "type": Boundary},
 	Placement.Mode.WALL: {"category": "Wall", "label": "Wall", "name": "Wall", "type": Wall},
-	Placement.Mode.FLIPPER: {"category": "Flipper", "label": "Standard", "name": "Flipper", "type": Flipper},
-	Placement.Mode.BUMPER: {"category": "Bumper", "label": "Circle", "name": "Bumper", "type": BUMPER},
+	Placement.Mode.FLIPPER:
+	{"category": "Flipper", "label": "Standard", "name": "Flipper", "type": Flipper},
+	Placement.Mode.BUMPER:
+	{"category": "Bumper", "label": "Circle", "name": "Bumper", "type": BUMPER},
 }
 
 var preferences: Settings = Settings.new()
@@ -82,8 +85,10 @@ func _exit_tree() -> void:
 
 
 func _handles(object: Object) -> bool:
-	return is_instance_valid(field) and object is Node and (
-		object == field or (object as Node).owner == field
+	return (
+		is_instance_valid(field)
+		and object is Node
+		and (object == field or (object as Node).owner == field)
 	)
 
 
@@ -95,8 +100,11 @@ func _input(event: InputEvent) -> void:
 	# Godot の2D入力転送は、プラグインが扱うオブジェクトの単一選択時に限られる。
 	if not canvas_active or not is_instance_valid(field) or not is_instance_valid(canvas_overlay):
 		return
-	if event is InputEventMouse and not _canvas.is_dragging() and _native_canvas_input and (
-		EditorInterface.get_selection().get_selected_nodes().size() == 1
+	if (
+		event is InputEventMouse
+		and not _canvas.is_dragging()
+		and _native_canvas_input
+		and (EditorInterface.get_selection().get_selected_nodes().size() == 1)
 	):
 		return
 	if not canvas_overlay.is_visible_in_tree() or menus.is_open():
@@ -114,17 +122,31 @@ func _input(event: InputEvent) -> void:
 			var hovered := viewport.gui_get_hovered_control()
 			if hovered and hovered != canvas_overlay and not hovered.is_ancestor_of(canvas_overlay):
 				return
-		local_event = event.xformed_by(canvas_overlay.get_global_transform_with_canvas().affine_inverse())
-	elif event is not InputEventKey or (not canvas_overlay.has_focus() and not _canvas.is_operating()):
+		local_event = event.xformed_by(
+			canvas_overlay.get_global_transform_with_canvas().affine_inverse()
+		)
+	elif (
+		event is not InputEventKey
+		or (not canvas_overlay.has_focus() and not _canvas.is_operating())
+	):
 		return
 	if _canvas.input(local_event):
 		viewport.set_input_as_handled()
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if (
+			event is InputEventMouseButton
+			and event.pressed
+			and event.button_index == MOUSE_BUTTON_LEFT
+		):
 			canvas_overlay.grab_focus()
 
 
 func _forward_canvas_gui_input(event: InputEvent) -> bool:
-	if not canvas_active or not is_instance_valid(field) or not is_instance_valid(canvas_overlay) or menus.is_open():
+	if (
+		not canvas_active
+		or not is_instance_valid(field)
+		or not is_instance_valid(canvas_overlay)
+		or menus.is_open()
+	):
 		return false
 	if event is InputEventMouse and not _canvas.is_dragging():
 		if menus.contains(canvas_overlay.get_global_transform_with_canvas() * event.position):
@@ -198,14 +220,13 @@ func can_place(destination: Node) -> bool:
 	if not is_instance_valid(destination):
 		return false
 	var issue := (
-		mirror_sync.transform_problem(destination) if destination is Node2D
+		mirror_sync.transform_problem(destination)
+		if destination is Node2D
 		else Transforms.problem(destination as CanvasItem)
 	)
 	if not issue:
 		return true
-	EditorInterface.get_editor_toaster().push_toast(
-		"%s に拡大縮小・せん断があるため配置できない" % issue.get_path()
-	)
+	EditorInterface.get_editor_toaster().push_toast("%s に拡大縮小・せん断があるため配置できない" % issue.get_path())
 	return false
 
 
@@ -213,7 +234,12 @@ func can_edit_canvas(item: Node2D) -> bool:
 	if not can_select_canvas(item) or mirror_sync.transform_problem(item):
 		return false
 	if item is Boundary:
-		return item == field.get_boundary() and item.contour and item.contour.readable and item.mirror_readable()
+		return (
+			item == field.get_boundary()
+			and item.contour
+			and item.contour.readable
+			and item.mirror_readable()
+		)
 	return true
 
 
@@ -321,7 +347,10 @@ func _on_selection_changed() -> void:
 
 func _on_node_changed(node: Node) -> void:
 	if node is PlayfieldObject:
-		if mirror_sync.contains(node) and (editing.is_previewing(node) or placement.replacing == node):
+		if (
+			mirror_sync.contains(node)
+			and (editing.is_previewing(node) or placement.replacing == node)
+		):
 			_canvas.cancel()
 		mirror_sync.queue_reindex()
 
@@ -397,11 +426,15 @@ func _draw_selection(overlay: Control) -> void:
 				solid = item.outline.bulges[handle.index] != 0
 			Canvas.Drag.DIMENSION:
 				style = Guides.Handle.SQUARE
-		Guides.handle(overlay, handle.point, style, solid, chosen, active or handle == _canvas.hover)
+		Guides.handle(
+			overlay, handle.point, style, solid, chosen, active or handle == _canvas.hover
+		)
 
 
 func _draw_placement(overlay: Control) -> void:
-	var candidate := _canvas.candidate if placement.mode == Placement.Mode.NONE else placement.candidate
+	var candidate := (
+		_canvas.candidate if placement.mode == Placement.Mode.NONE else placement.candidate
+	)
 	if not candidate.is_empty():
 		overlay.draw_arc(candidate.screen, 10, 0, TAU, 24, Guides.ACTIVE, 2, true)
 	if placement.mode == Placement.Mode.NONE or not placement.has_cursor:

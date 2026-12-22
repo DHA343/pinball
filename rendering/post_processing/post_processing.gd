@@ -25,7 +25,7 @@ extends Node
 
 		if _is_initialized:
 			rebuild_effects()
- 
+
 var _is_initialized: bool = false
 var _effect_bindings: Array[EffectBinding] = []
 var _generated_layers: Array[CanvasLayer] = []
@@ -51,7 +51,9 @@ func rebuild_effects() -> void:
 
 	var registered_effects: Dictionary[int, bool] = {}
 
-	_build_effect_layer(&"Layer1Effects", RenderLayers.LAYER_1_EFFECTS, layer_1_effects, registered_effects)
+	_build_effect_layer(
+		&"Layer1Effects", RenderLayers.LAYER_1_EFFECTS, layer_1_effects, registered_effects
+	)
 	_build_effect_layer(
 		&"Layer2Effects",
 		RenderLayers.LAYER_2_EFFECTS,
@@ -78,7 +80,10 @@ func _on_effect_changed(binding: EffectBinding) -> void:
 
 		_set_binding_enabled(
 			effect_binding,
-			effect_binding.effect.enabled and effect_binding.effect.is_pass_enabled(effect_binding.pass_index),
+			(
+				effect_binding.effect.enabled
+				and effect_binding.effect.is_pass_enabled(effect_binding.pass_index)
+			),
 		)
 		effect_binding.effect.apply_to_pass(effect_binding.material, effect_binding.pass_index)
 
@@ -122,13 +127,17 @@ func _validate_effect(
 		return false
 
 	if effect.get_pass_count() < 1:
-		push_warning("PostProcessing ignored an effect without passes at %s[%d]." % [layer_name, index])
+		push_warning(
+			"PostProcessing ignored an effect without passes at %s[%d]." % [layer_name, index]
+		)
 		return false
 	for pass_index in effect.get_pass_count():
 		if effect.get_pass_shader(pass_index) == null:
 			push_warning(
-				"PostProcessing ignored an effect without a Shader at %s[%d], pass %d."
-				% [layer_name, index, pass_index]
+				(
+					"PostProcessing ignored an effect without a Shader at %s[%d], pass %d."
+					% [layer_name, index, pass_index]
+				)
 			)
 			return false
 
@@ -184,9 +193,9 @@ func _create_pass_source_context(layer_index: int, rect: ColorRect) -> PassSourc
 			break
 		var layer := binding.rect.get_parent() as CanvasLayer
 		if layer.layer == layer_index:
-			preceding.append(PassSourceContext.Pass.new(
-				binding.material, binding.rect.is_visible_in_tree
-			))
+			preceding.append(
+				PassSourceContext.Pass.new(binding.material, binding.rect.is_visible_in_tree)
+			)
 	return PassSourceContext.new(get_viewport(), layer_index, preceding, rect.is_visible_in_tree)
 
 

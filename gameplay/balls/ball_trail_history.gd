@@ -18,7 +18,11 @@ func advance(delta: float, lifetime: float) -> void:
 
 
 func record(
-	start: Vector2, end: Vector2, start_time: float, end_time: float, spacing: float,
+	start: Vector2,
+	end: Vector2,
+	start_time: float,
+	end_time: float,
+	spacing: float,
 ) -> void:
 	var distance := start.distance_to(end)
 	var offset := spacing - _sample_progress
@@ -57,7 +61,6 @@ func clear() -> void:
 class Sample:
 	var point: Vector2
 	var born_at: float
-
 
 	func _init(world_point: Vector2, time: float) -> void:
 		point = world_point

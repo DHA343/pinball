@@ -60,7 +60,9 @@ func _draw_collisions(node: Node, to_overlay: Transform2D) -> void:
 		for owner_id in node.get_shape_owners():
 			if node.is_shape_owner_disabled(owner_id):
 				continue
-			draw_set_transform_matrix(transform_to_overlay * node.shape_owner_get_transform(owner_id))
+			draw_set_transform_matrix(
+				transform_to_overlay * node.shape_owner_get_transform(owner_id)
+			)
 			for index in node.shape_owner_get_shape_count(owner_id):
 				_draw_shape(node.shape_owner_get_shape(owner_id, index))
 	for child in node.get_children(true):

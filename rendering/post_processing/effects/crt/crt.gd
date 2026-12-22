@@ -26,8 +26,7 @@ const BLOOM_SHADER: Shader = preload("./crt_phosphor_bloom.gdshader")
 const TEXTURE_SHADER: Shader = preload("./crt_texture.gdshader")
 
 @export_group("Chromatic Aberration", "rgb_")
-@export_enum("Fixed:0", "Radial:1")
-var rgb_mode: int = ChromaticMode.FIXED:
+@export_enum("Fixed:0", "Radial:1") var rgb_mode: int = ChromaticMode.FIXED:
 	set(value):
 		if value not in ChromaticMode.values() or rgb_mode == value:
 			return
@@ -57,8 +56,7 @@ var rgb_blue_offset: Vector2 = Vector2(2.0, -0.5):
 		emit_changed()
 
 ## 画面の四隅における赤の画像の変位。正の値で拡大し、負の値で縮小する。
-@export_range(-8.0, 8.0, 0.1, "suffix:px")
-var rgb_red_radial: float = -2.0:
+@export_range(-8.0, 8.0, 0.1, "suffix:px") var rgb_red_radial: float = -2.0:
 	set(value):
 		if is_equal_approx(rgb_red_radial, value):
 			return
@@ -67,8 +65,7 @@ var rgb_red_radial: float = -2.0:
 		emit_changed()
 
 ## 画面の四隅における青の画像の変位。緑は元の位置に保つ。
-@export_range(-8.0, 8.0, 0.1, "suffix:px")
-var rgb_blue_radial: float = 2.0:
+@export_range(-8.0, 8.0, 0.1, "suffix:px") var rgb_blue_radial: float = 2.0:
 	set(value):
 		if is_equal_approx(rgb_blue_radial, value):
 			return
@@ -77,8 +74,7 @@ var rgb_blue_radial: float = 2.0:
 		emit_changed()
 
 ## 元の画像の重みを 1 としたときの、RGB を分離した画像の重み。0 で分離を無効にする。
-@export_range(0.0, 1.0, 0.01)
-var rgb_strength: float = 0.3:
+@export_range(0.0, 1.0, 0.01) var rgb_strength: float = 0.3:
 	set(value):
 		if is_equal_approx(rgb_strength, value):
 			return
@@ -210,7 +206,6 @@ var mask_pattern: int = MaskPattern.STAGGERED_RGB:
 
 		row_height = value
 		emit_changed()
-
 
 @export_group("Texture", "texture_")
 @export var texture_enabled: bool = true:

@@ -21,15 +21,30 @@ const Wall = preload("res://gameplay/playfield/walls/wall.gd")
 const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
 const FLIPPER := Boundary.Outline.Kind.FLIPPER
 const GROUPS := {
-	"Shape": {
-		&"closed": "Closed", &"length": "Length", &"root_diameter": "Root Diameter",
-		&"tip_diameter": "Tip Diameter", &"body_above_edge": "Body Above Edge", &"radius": "Radius",
+	"Shape":
+	{
+		&"closed": "Closed",
+		&"length": "Length",
+		&"root_diameter": "Root Diameter",
+		&"tip_diameter": "Tip Diameter",
+		&"body_above_edge": "Body Above Edge",
+		&"radius": "Radius",
 	},
-	"Motion": {
-		&"raise_speed": "Raise Speed", &"return_speed": "Return Speed", &"travel": "Travel", &"direction": "Direction", &"input_side": "Input Side"},
-	"Shot": {
-		&"shot_mode": "Shot Mode", &"root_speed": "Root Speed", &"tip_speed": "Tip Speed",
-		&"root_offset": "Root Offset", &"tip_offset": "Tip Offset",
+	"Motion":
+	{
+		&"raise_speed": "Raise Speed",
+		&"return_speed": "Return Speed",
+		&"travel": "Travel",
+		&"direction": "Direction",
+		&"input_side": "Input Side"
+	},
+	"Shot":
+	{
+		&"shot_mode": "Shot Mode",
+		&"root_speed": "Root Speed",
+		&"tip_speed": "Tip Speed",
+		&"root_offset": "Root Offset",
+		&"tip_offset": "Tip Offset",
 	},
 	"Physics": {&"restitution": "Restitution", &"min_rebound_speed": "Min Rebound Speed"},
 	"Appearance": {&"line_color": "Line Color", &"line_width": "Line Width"},
@@ -86,12 +101,17 @@ func setup(plugin: EditorPlugin, node: Node2D) -> void:
 	if _mode in [Mode.REPAIR, Mode.BLOCKED]:
 		_status = _value_label()
 		_section("Editing Paused").add_child(_status)
-		_button(self, "Select Transformed Node", func():
-			var issue: CanvasItem = _mirror_sync.transform_problem(item)
-			if issue is Node2D:
-				_plugin.select_object(issue)
-			elif issue:
-				EditorInterface.edit_node(issue)).visible = _mode == Mode.BLOCKED
+		var select_transformed := _button(
+			self,
+			"Select Transformed Node",
+			func():
+				var issue: CanvasItem = _mirror_sync.transform_problem(item)
+				if issue is Node2D:
+					_plugin.select_object(issue)
+				elif issue:
+					EditorInterface.edit_node(issue)
+		)
+		select_transformed.visible = _mode == Mode.BLOCKED
 		if item is Boundary and _mode == Mode.REPAIR:
 			_button(self, "Reset Transform", func(): _editing.reset_boundary_transform(item))
 		refresh()
@@ -100,7 +120,9 @@ func setup(plugin: EditorPlugin, node: Node2D) -> void:
 		_diagnostics = _section("Boundary")
 		_validity = _value_label()
 		_diagnostics.add_child(_validity)
-		_detach = _button(_diagnostics, "Unlink and Keep Boundary", func(): _mirror_sync.unlink(item))
+		_detach = _button(
+			_diagnostics, "Unlink and Keep Boundary", func(): _mirror_sync.unlink(item)
+		)
 		_repair = _button(_diagnostics, "Redraw Boundary", func(): _placement.redraw_boundary(item))
 		_repair.tooltip_text = "始点で閉じると、外周・区間設定・内部ミラーを新しい輪郭に置き換える"
 	if item is Wall and _mode != Mode.TARGET:
@@ -151,8 +173,12 @@ func refresh() -> void:
 		_diagnostics.visible = not item.problem.is_empty()
 		_validity.text = item.problem
 		_repair.visible = not item.problem.is_empty() and item == _plugin.field.get_boundary()
-		_detach.visible = _repair.visible and not item.mirror_readable() \
-			and item.contour and item.contour.error.is_empty()
+		_detach.visible = (
+			_repair.visible
+			and not item.mirror_readable()
+			and item.contour
+			and item.contour.error.is_empty()
+		)
 	var from: Node2D = _mirror_sync.source_for(item)
 	var peer: Node2D = _mirror_sync.target_for(item)
 	_mirror.visible = _mirror_sync.has_relation(item)
@@ -191,52 +217,84 @@ func _build_mirror() -> void:
 	_mirror.add_child(_status)
 	var actions := HBoxContainer.new()
 	_mirror.add_child(actions)
-	_source = _button(actions, "Select Source", func():
-		var source: Node2D = _mirror_sync.source_for(item)
-		if not source:
-			source = _mirror_sync.target_for(item)
-		if source:
-			_plugin.select_object(source))
+	_source = _button(
+		actions,
+		"Select Source",
+		func():
+			var source: Node2D = _mirror_sync.source_for(item)
+			if not source:
+				source = _mirror_sync.target_for(item)
+			if source:
+				_plugin.select_object(source)
+	)
 	_button(actions, "Unlink Mirror", func(): _mirror_sync.unlink(item))
 
 
 func _build_elements(wall: Wall) -> void:
 	_vertex = _section("Vertex")
-	_point_x = _number(_vertex, "X", "px", func(value: float):
-		_wall_edit.set_vertex_component(wall, value, 0)
-		if _selection.selected == wall and _selection.vertex >= 0:
-			_restore(_point_x, _wall_edit.point_in_field(wall).x))
-	_point_y = _number(_vertex, "Y", "px", func(value: float):
-		_wall_edit.set_vertex_component(wall, value, 1)
-		if _selection.selected == wall and _selection.vertex >= 0:
-			_restore(_point_y, _wall_edit.point_in_field(wall).y))
-	_radius = _number(_vertex, "Corner Radius", "px", func(value: float): _wall_edit.set_radius(wall, value))
+	_point_x = _number(
+		_vertex,
+		"X",
+		"px",
+		func(value: float):
+			_wall_edit.set_vertex_component(wall, value, 0)
+			if _selection.selected == wall and _selection.vertex >= 0:
+				_restore(_point_x, _wall_edit.point_in_field(wall).x)
+	)
+	_point_y = _number(
+		_vertex,
+		"Y",
+		"px",
+		func(value: float):
+			_wall_edit.set_vertex_component(wall, value, 1)
+			if _selection.selected == wall and _selection.vertex >= 0:
+				_restore(_point_y, _wall_edit.point_in_field(wall).y)
+	)
+	_radius = _number(
+		_vertex, "Corner Radius", "px", func(value: float): _wall_edit.set_radius(wall, value)
+	)
 	_radius.min_value = 0
 	_radius.allow_lesser = false
 	_applied = _value_label()
 	_vertex.add_child(_applied)
 	_segment = _section("Segment")
-	_sagitta = _make_slider(_segment, "Sagitta", "-1,1,0.1,suffix:px", func(value: float):
-		_wall_edit.set_sagitta(wall, value)
-		if _selection.selected == wall and _selection.edge >= 0:
-			_restore(_sagitta, wall.outline.bulges[_selection.edge] * _wall_edit.sagitta_limit(wall)))
+	_sagitta = _make_slider(
+		_segment,
+		"Sagitta",
+		"-1,1,0.1,suffix:px",
+		func(value: float):
+			_wall_edit.set_sagitta(wall, value)
+			if _selection.selected == wall and _selection.edge >= 0:
+				_restore(
+					_sagitta, wall.outline.bulges[_selection.edge] * _wall_edit.sagitta_limit(wall)
+				)
+	)
 	if wall is Boundary:
 		_kind = OptionButton.new()
 		for label in Guides.KINDS:
 			_kind.add_item(label)
-		_kind.item_selected.connect(func(index: int):
-			if _selection.selected == wall:
-				_wall_edit.set_section(index))
+		_kind.item_selected.connect(
+			func(index: int):
+				if _selection.selected == wall:
+					_wall_edit.set_section(index)
+		)
 		_row(_segment, "Type", _kind)
 		_override = CheckBox.new()
 		_override.text = "Override Restitution"
-		_override.toggled.connect(func(enabled: bool):
-			if _selection.selected == wall:
-				_wall_edit.set_section(0, wall.restitution if enabled else null, true))
+		_override.toggled.connect(
+			func(enabled: bool):
+				if _selection.selected == wall:
+					_wall_edit.set_section(0, wall.restitution if enabled else null, true)
+		)
 		_segment.add_child(_override)
-		_coefficient = _make_slider(_segment, "Restitution", "0,1,0.01", func(value: float):
-			if _selection.selected == wall:
-				_wall_edit.set_section(0, value, true))
+		_coefficient = _make_slider(
+			_segment,
+			"Restitution",
+			"0,1,0.01",
+			func(value: float):
+				if _selection.selected == wall:
+					_wall_edit.set_section(0, value, true)
+		)
 		_reason = _value_label()
 		_segment.add_child(_reason)
 		_build_flipper()
@@ -246,7 +304,8 @@ func _build_flipper() -> void:
 	_flipper = VBoxContainer.new()
 	_segment.add_child(_flipper)
 	var choices := {
-		"root_at_end": ["Root", "Start", "End"], "direction": ["Direction", "Counterclockwise", "Clockwise"],
+		"root_at_end": ["Root", "Start", "End"],
+		"direction": ["Direction", "Counterclockwise", "Clockwise"],
 		"input_side": ["Input Side", "Left", "Right"],
 		"shot_mode": ["Shot Mode", "Physics", "Custom Speed and Angle"],
 	}
@@ -254,13 +313,15 @@ func _build_flipper() -> void:
 		var menu := OptionButton.new()
 		menu.add_item(choices[key][1])
 		menu.add_item(choices[key][2])
-		menu.item_selected.connect(func(index: int):
-			var value: Variant = index
-			if key == "root_at_end":
-				value = bool(index)
-			elif key == "direction":
-				value = index * 2 - 1
-			_change_setting(value, key))
+		menu.item_selected.connect(
+			func(index: int):
+				var value: Variant = index
+				if key == "root_at_end":
+					value = bool(index)
+				elif key == "direction":
+					value = index * 2 - 1
+				_change_setting(value, key)
+		)
 		_settings[key] = _row(_flipper, choices[key][0], menu)
 	# 単独の Flipper と同じ順序・範囲・刻み幅・単位で表示する。
 	var script: Script = Flipper
@@ -280,8 +341,11 @@ func _on_preview_finished() -> void:
 
 func _on_slider_grabbed(slider: EditorSpinSlider, wall: Wall) -> void:
 	var items: Array[Node2D] = [wall]
-	if wall != _selection.selected or not _plugin.can_edit_canvas(wall) \
-			or not _editing.begin_preview(items):
+	if (
+		wall != _selection.selected
+		or not _plugin.can_edit_canvas(wall)
+		or not _editing.begin_preview(items)
+	):
 		_interrupted_slider = slider
 		return
 	_interrupted_slider = null
@@ -327,7 +391,11 @@ func _make_slider(
 
 
 func _change_setting(value: Variant, key: String) -> void:
-	if _selection.selected == item and _selection.edge >= 0 and item.outline.kind(_selection.edge) == FLIPPER:
+	if (
+		_selection.selected == item
+		and _selection.edge >= 0
+		and item.outline.kind(_selection.edge) == FLIPPER
+	):
 		_wall_edit.set_section(FLIPPER, null, false, {key: value})
 
 
@@ -392,7 +460,9 @@ func _transform_group() -> VBoxContainer:
 	var units := ["px", "px", "°"]
 	for index in labels.size():
 		if _mode == Mode.INTERNAL:
-			_transform[index] = _number(section, labels[index], units[index], _change_transform.bind(index))
+			_transform[index] = _number(
+				section, labels[index], units[index], _change_transform.bind(index)
+			)
 		else:
 			_transform[index] = _row(section, labels[index], _value_label())
 	return section
@@ -402,7 +472,9 @@ func _update_transform() -> void:
 	if _transform.is_empty():
 		return
 	var values := [
-		item.position.x, item.position.y, item.rotation_degrees,
+		item.position.x,
+		item.position.y,
+		item.rotation_degrees,
 	]
 	for index: int in _transform:
 		if _mode == Mode.INTERNAL:
@@ -421,11 +493,20 @@ func _change_transform(value: float, index: int) -> void:
 			position[index] = value
 		2:
 			rotation = deg_to_rad(value)
-	_editing.commit_edit("Change Wall Transform", item, {
-		&"transform": Transform2D(rotation, size, skew, position),
-	})
+	(
+		_editing
+		. commit_edit(
+			"Change Wall Transform",
+			item,
+			{
+				&"transform": Transform2D(rotation, size, skew, position),
+			}
+		)
+	)
 	var actual := [
-		item.position.x, item.position.y, item.rotation_degrees,
+		item.position.x,
+		item.position.y,
+		item.rotation_degrees,
 	]
 	_restore(_transform[index], actual[index])
 
@@ -434,9 +515,9 @@ func _section(title: String) -> VBoxContainer:
 	var section := VBoxContainer.new()
 	var heading := Label.new()
 	heading.text = title
-	heading.add_theme_color_override(&"font_color", EditorInterface.get_editor_theme().get_color(
-		&"accent_color", &"Editor"
-	))
+	heading.add_theme_color_override(
+		&"font_color", EditorInterface.get_editor_theme().get_color(&"accent_color", &"Editor")
+	)
 	section.add_child(heading)
 	add_child(section)
 	return section

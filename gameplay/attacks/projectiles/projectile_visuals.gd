@@ -61,8 +61,12 @@ func _draw() -> void:
 
 
 func follow(
-	source: Node2D, get_velocity: Callable, seed_value: float, tint: Color,
-	get_body_direction: Callable = Callable(), should_emit_exhaust: Callable = Callable(),
+	source: Node2D,
+	get_velocity: Callable,
+	seed_value: float,
+	tint: Color,
+	get_body_direction: Callable = Callable(),
+	should_emit_exhaust: Callable = Callable(),
 ) -> void:
 	_source = weakref(source)
 	_get_velocity = get_velocity
@@ -132,7 +136,9 @@ func _emit_exhaust(previous_position: Vector2) -> void:
 	var direction := _body_direction
 	var next_distance := PIXEL_SIZE - _exhaust_remainder
 	while next_distance <= distance:
-		var point := previous_position.lerp(_body_position, next_distance / distance) - direction * 9.0
+		var point := (
+			previous_position.lerp(_body_position, next_distance / distance) - direction * 9.0
+		)
 		_emit_exhaust_particle(point, direction, _tint)
 		next_distance += PIXEL_SIZE
 	_exhaust_remainder = fmod(_exhaust_remainder + distance, PIXEL_SIZE)
@@ -146,12 +152,12 @@ func _draw_body() -> void:
 	var direction := _body_direction
 	for index in range(5, -1, -1):
 		var point := (_body_position - direction * float(index) * PIXEL_SIZE).snapped(
-			Vector2.ONE * PIXEL_SIZE)
+			Vector2.ONE * PIXEL_SIZE
+		)
 		var color := _tint if index > 1 else Color("fff8dc")
 		draw_rect(Rect2(point, Vector2.ONE * PIXEL_SIZE), color)
 	var center := _body_position.snapped(Vector2.ONE * PIXEL_SIZE)
-	draw_rect(Rect2(center - Vector2.ONE * PIXEL_SIZE, Vector2(9, 9)),
-		_tint * Color(1, 1, 1, 0.3))
+	draw_rect(Rect2(center - Vector2.ONE * PIXEL_SIZE, Vector2(9, 9)), _tint * Color(1, 1, 1, 0.3))
 	draw_rect(Rect2(center, Vector2.ONE * PIXEL_SIZE), Color.WHITE)
 
 
@@ -160,21 +166,41 @@ func _emit_exhaust_particle(point: Vector2, velocity: Vector2, tint: Color) -> v
 	drift += Vector2(_random.randf_range(-27, 27), _random.randf_range(-27, 27))
 	_add_particle(point, drift, tint, _random.randf_range(0.3, 0.65), false)
 	if _random.randf() < 0.18:
-		_add_particle(point, drift * 0.3 + Vector2(0, -15), tint, _random.randf_range(0.45, 0.9), true)
+		_add_particle(
+			point, drift * 0.3 + Vector2(0, -15), tint, _random.randf_range(0.45, 0.9), true
+		)
 
 
 func _emit_impact(point: Vector2, tint: Color) -> void:
 	for index in range(36):
 		var direction := Vector2.from_angle(_random.randf_range(0, TAU))
-		_add_particle(point, direction * _random.randf_range(45, 315), tint, _random.randf_range(0.18, 0.65), false)
+		_add_particle(
+			point,
+			direction * _random.randf_range(45, 315),
+			tint,
+			_random.randf_range(0.18, 0.65),
+			false
+		)
 	for index in range(8):
-		_add_particle(point, Vector2(_random.randf_range(-42, 42), _random.randf_range(-66, 0)), tint, 0.8, true)
+		_add_particle(
+			point,
+			Vector2(_random.randf_range(-42, 42), _random.randf_range(-66, 0)),
+			tint,
+			0.8,
+			true
+		)
 
 
-func _add_particle(point: Vector2, velocity: Vector2, tint: Color, duration: float, smoke: bool) -> void:
+func _add_particle(
+	point: Vector2, velocity: Vector2, tint: Color, duration: float, smoke: bool
+) -> void:
 	# 発生位置・乱数の順番は従来通りとし、その後の更新と描画をGPUへ渡す。
 	var particle_size := float(_random.randi_range(1, 3)) * PIXEL_SIZE
 	var custom := Color(duration, 0.0, 1.0 if smoke else 0.0, particle_size)
 	var flags := GPUParticles2D.EMIT_FLAG_POSITION | GPUParticles2D.EMIT_FLAG_ROTATION_SCALE
-	flags |= GPUParticles2D.EMIT_FLAG_VELOCITY | GPUParticles2D.EMIT_FLAG_COLOR | GPUParticles2D.EMIT_FLAG_CUSTOM
+	flags |= (
+		GPUParticles2D.EMIT_FLAG_VELOCITY
+		| GPUParticles2D.EMIT_FLAG_COLOR
+		| GPUParticles2D.EMIT_FLAG_CUSTOM
+	)
 	_particles.emit_particle(Transform2D(0.0, point), velocity, tint, custom, flags)

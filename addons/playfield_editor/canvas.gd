@@ -63,7 +63,12 @@ func group_pivot() -> Vector2:
 func rotation_center() -> Vector2:
 	if selection.items.size() > 1:
 		return group_pivot()
-	if selection.selected is Boundary or selection.selected is Bumper or not plugin.can_edit_canvas(selection.selected) or mirror_sync.source_for(selection.selected):
+	if (
+		selection.selected is Boundary
+		or selection.selected is Bumper
+		or not plugin.can_edit_canvas(selection.selected)
+		or mirror_sync.source_for(selection.selected)
+	):
 		return Vector2.INF
 	return snapping.relative(selection.selected).origin
 
@@ -155,8 +160,9 @@ func input(event: InputEvent) -> bool:
 		return _key(event)
 	if event is InputEventMouseMotion:
 		var mouse := event as InputEventMouseMotion
-		if is_operating() and (
-			mouse.button_mask & MOUSE_BUTTON_MASK_MIDDLE or Input.is_key_pressed(KEY_SPACE)
+		if (
+			is_operating()
+			and (mouse.button_mask & MOUSE_BUTTON_MASK_MIDDLE or Input.is_key_pressed(KEY_SPACE))
 		):
 			return false
 		if rotation_pending:
@@ -176,7 +182,10 @@ func input(event: InputEvent) -> bool:
 			return true
 		if placement_tool.mode == Placement.Mode.NONE:
 			var next: Dictionary
-			if plugin.can_edit_canvas(selection.selected) and not mirror_sync.source_for(selection.selected):
+			if (
+				plugin.can_edit_canvas(selection.selected)
+				and not mirror_sync.source_for(selection.selected)
+			):
 				next = _handle_at(selection.selected, mouse.position)
 			if next != hover:
 				hover = next
@@ -233,7 +242,10 @@ func _press(event: InputEventMouseButton) -> bool:
 				if plugin.can_edit_canvas(member) and _hits(member, screen):
 					if member is Boundary:
 						return true
-					if mirror_sync.source_for(member) and not selection.items.has(mirror_sync.source_for(member)):
+					if (
+						mirror_sync.source_for(member)
+						and not selection.items.has(mirror_sync.source_for(member))
+					):
 						return true
 					if not selection.editable().is_empty():
 						_begin_group(Drag.MOVE, screen, pivot)
@@ -344,7 +356,10 @@ func _key(event: InputEventKey) -> bool:
 		if not selection.items.is_empty():
 			plugin.select_object(null)
 			return true
-	if key == KEY_BACKSPACE and placement_tool.mode in [Placement.Mode.WALL, Placement.Mode.BOUNDARY]:
+	if (
+		key == KEY_BACKSPACE
+		and placement_tool.mode in [Placement.Mode.WALL, Placement.Mode.BOUNDARY]
+	):
 		placement_tool.undo_point(event.shift_pressed)
 		return true
 	if key in [KEY_ENTER, KEY_KP_ENTER] and placement_tool.mode == Placement.Mode.BOUNDARY:
@@ -355,8 +370,10 @@ func _key(event: InputEventKey) -> bool:
 		return true
 	if is_operating():
 		return key in [KEY_DELETE, KEY_D, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]
-	if not selection.items.is_empty() and (event.ctrl_pressed or event.alt_pressed or event.meta_pressed) and (
-		key in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]
+	if (
+		not selection.items.is_empty()
+		and (event.ctrl_pressed or event.alt_pressed or event.meta_pressed)
+		and (key in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN])
 	):
 		return true
 	if selection.items.is_empty() or event.alt_pressed:
@@ -375,8 +392,10 @@ func _key(event: InputEventKey) -> bool:
 				editing.delete_selection()
 		return true
 	var shifts := {
-		KEY_LEFT: Vector2.LEFT, KEY_RIGHT: Vector2.RIGHT,
-		KEY_UP: Vector2.UP, KEY_DOWN: Vector2.DOWN,
+		KEY_LEFT: Vector2.LEFT,
+		KEY_RIGHT: Vector2.RIGHT,
+		KEY_UP: Vector2.UP,
+		KEY_DOWN: Vector2.DOWN,
 	}
 	if not shifts.has(key) or selection.items.is_empty():
 		return false
@@ -406,7 +425,10 @@ func _right_click(screen: Vector2) -> bool:
 		cancel()
 		return true
 	var handle: Dictionary
-	if plugin.can_edit_canvas(selection.selected) and not mirror_sync.source_for(selection.selected):
+	if (
+		plugin.can_edit_canvas(selection.selected)
+		and not mirror_sync.source_for(selection.selected)
+	):
 		handle = _handle_at(selection.selected, screen)
 	var item := selection.selected if handle else _object_at(screen)
 	if not item:
@@ -497,7 +519,10 @@ func _move(screen: Vector2, shift: bool) -> void:
 		if screen.distance_to(Guides.projection(plugin.field) * origin) < snapping.pick_radius():
 			return
 	_last_screen = screen
-	if not _changed and _start_screen.distance_to(screen) < 4.0 * EditorInterface.get_editor_scale():
+	if (
+		not _changed
+		and _start_screen.distance_to(screen) < 4.0 * EditorInterface.get_editor_scale()
+	):
 		return
 	_changed = true
 	candidate.clear()
@@ -517,16 +542,39 @@ func _move(screen: Vector2, shift: bool) -> void:
 			var full := initial.outline as Outline
 			var desired := _start_field * (local + full.points[selection.vertex] - _start_local)
 			var half: Variant = initial[Mirrors.HALF]
-			if snapping.endpoints_enabled(shift) and not wall_edit.shared_vertex(wall) and (
-				wall is Boundary or (not wall.closed and (selection.vertex == 0 or (not half and selection.vertex == full.points.size() - 1)))
+			if (
+				snapping.endpoints_enabled(shift)
+				and not wall_edit.shared_vertex(wall)
+				and (
+					wall is Boundary
+					or (
+						not wall.closed
+						and (
+							selection.vertex == 0
+							or (not half and selection.vertex == full.points.size() - 1)
+						)
+					)
+				)
 			):
-				candidate = snapping.near_endpoint(Guides.projection(plugin.field) * desired, item, func(point: Dictionary):
-					return editing.valid_edit(wall, wall_edit.vertex_edit(wall, initial, point.position)))
-			data = wall_edit.vertex_edit(wall, initial, candidate.position if candidate else snapping.position(desired, shift))
+				candidate = snapping.near_endpoint(
+					Guides.projection(plugin.field) * desired,
+					item,
+					func(point: Dictionary):
+						return editing.valid_edit(
+							wall, wall_edit.vertex_edit(wall, initial, point.position)
+						)
+				)
+			data = wall_edit.vertex_edit(
+				wall,
+				initial,
+				candidate.position if candidate else snapping.position(desired, shift)
+			)
 		Drag.ARC:
 			var full := initial.outline as Outline
 			var next := (selection.edge + 1) % full.points.size()
-			var midpoint := Outline.arc_point(full.points[selection.edge], full.points[next], full.bulges[selection.edge], 0.5)
+			var midpoint := Outline.arc_point(
+				full.points[selection.edge], full.points[next], full.bulges[selection.edge], 0.5
+			)
 			var a := full.points[selection.edge]
 			var b := full.points[next]
 			var bulge := Outline.bulge_at(a, b, midpoint + local - _start_local)
@@ -540,8 +588,9 @@ func _move(screen: Vector2, shift: bool) -> void:
 			transform.origin = snapping.position(desired, shift)
 			if item is Flipper and snapping.endpoints_enabled(shift):
 				var anchor := Guides.projection(plugin.field) * desired
-				candidate = snapping.near_endpoint(anchor, item, func(point: Dictionary):
-					return not point.tangent.is_zero_approx())
+				candidate = snapping.near_endpoint(
+					anchor, item, func(point: Dictionary): return not point.tangent.is_zero_approx()
+				)
 				if candidate:
 					transform.origin = candidate.position
 					transform = _turned(transform, candidate.tangent.angle() - transform.x.angle())
@@ -595,9 +644,12 @@ func _hits(item: Node2D, screen: Vector2) -> bool:
 	if item is Wall:
 		var line: PackedVector2Array = view * item.line
 		for index in range(1, line.size()):
-			if screen.distance_to(Geometry2D.get_closest_point_to_segment(
-				screen, line[index - 1], line[index]
-			)) < snapping.pick_radius():
+			if (
+				screen.distance_to(
+					Geometry2D.get_closest_point_to_segment(screen, line[index - 1], line[index])
+				)
+				< snapping.pick_radius()
+			):
 				return true
 		return false
 	var local := view.affine_inverse() * screen
@@ -612,16 +664,25 @@ func handles_for(item: Node2D) -> Array[Dictionary]:
 	if item is Wall:
 		var shape := item.outline as Outline
 		for index in wall_edit.vertex_count(item):
-			handles.append({"kind": Drag.VERTEX, "index": index, "point": view * shape.points[index]})
+			handles.append(
+				{"kind": Drag.VERTEX, "index": index, "point": view * shape.points[index]}
+			)
 		for index in shape.edge_count(item.closed):
-			if shape.kind(index) == Outline.Kind.FLIPPER or not wall_edit.can_edit_edge(item, index):
+			if (
+				shape.kind(index) == Outline.Kind.FLIPPER
+				or not wall_edit.can_edit_edge(item, index)
+			):
 				continue
 			var a := shape.points[index]
 			var b := shape.points[(index + 1) % shape.points.size()]
 			var midpoint := Outline.arc_point(a, b, shape.bulges[index], 0.5)
 			handles.append({"kind": Drag.ARC, "index": index, "point": view * midpoint})
 	else:
-		var dimensions := Guides.flipper_handles(item) if item is Flipper else {&"radius": Vector2(item.radius, 0)}
+		var dimensions := (
+			Guides.flipper_handles(item)
+			if item is Flipper
+			else {&"radius": Vector2(item.radius, 0)}
+		)
 		for key: StringName in dimensions:
 			handles.append({"kind": Drag.DIMENSION, "key": key, "point": view * dimensions[key]})
 	return handles
@@ -640,7 +701,9 @@ func _handle_at(item: Node2D, screen: Vector2) -> Dictionary:
 
 
 func _local(node: Node2D, transform: Transform2D) -> Transform2D:
-	return Mirrors.parent_transform(node).affine_inverse() * plugin.field.global_transform * transform
+	return (
+		Mirrors.parent_transform(node).affine_inverse() * plugin.field.global_transform * transform
+	)
 
 
 static func _turned(transform: Transform2D, radians: float) -> Transform2D:

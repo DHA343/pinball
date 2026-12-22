@@ -83,8 +83,10 @@ func copy() -> Resource:
 
 
 func matches(other: Resource) -> bool:
-	return points == other.points and radii == other.radii and (
-		bulges == other.bulges and sections == other.sections
+	return (
+		points == other.points
+		and radii == other.radii
+		and (bulges == other.bulges and sections == other.sections)
 	)
 
 
@@ -110,9 +112,7 @@ func reflected() -> Resource:
 	return result
 
 
-func append(
-	point: Vector2, radius := 0.0, bulge := 0.0, section: Dictionary = {}
-) -> void:
+func append(point: Vector2, radius := 0.0, bulge := 0.0, section: Dictionary = {}) -> void:
 	if not sections.is_empty():
 		sections.append(section.duplicate(true))
 	points.append(point)
@@ -315,7 +315,9 @@ static func _append_point(line: PackedVector2Array, point: Vector2) -> void:
 		line.append(point)
 
 
-static func _merge_bulges(a: Vector2, middle: Vector2, b: Vector2, left: float, right: float) -> float:
+static func _merge_bulges(
+	a: Vector2, middle: Vector2, b: Vector2, left: float, right: float
+) -> float:
 	if absf(left) < ARC_EPSILON or absf(right) < ARC_EPSILON or signf(left) != signf(right):
 		return 0.0
 	var angle := atan(left) + atan(right)

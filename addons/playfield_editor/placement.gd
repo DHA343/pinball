@@ -35,11 +35,13 @@ var cursor: Vector2
 var has_cursor: bool = false
 var candidate: Dictionary
 var preview_item: Node2D
-var _last_screen: Vector2
 var selected: Node2D:
-	get: return selection.selected
+	get:
+		return selection.selected
 var vertex: int:
-	get: return selection.vertex
+	get:
+		return selection.vertex
+var _last_screen: Vector2
 var _extend_first: bool = false
 
 
@@ -55,7 +57,10 @@ func reset() -> void:
 
 
 func start(kind: Mode, origin: Vector2) -> void:
-	if not plugin.can_place(plugin.field) or (kind == Mode.BOUNDARY and plugin.field.has_boundary()):
+	if (
+		not plugin.can_place(plugin.field)
+		or (kind == Mode.BOUNDARY and plugin.field.has_boundary())
+	):
 		return
 	_start(kind, plugin.new_item(kind), origin)
 	plugin.canvas_overlay.grab_focus()
@@ -64,7 +69,11 @@ func start(kind: Mode, origin: Vector2) -> void:
 
 
 func redraw_boundary(item: Boundary) -> void:
-	if not plugin.can_place(plugin.field) or plugin.field.get_boundary() != item or not plugin.can_select_canvas(item):
+	if (
+		not plugin.can_place(plugin.field)
+		or plugin.field.get_boundary() != item
+		or not plugin.can_select_canvas(item)
+	):
 		return
 	_start(Mode.BOUNDARY, Boundary.new())
 	replacing = item
@@ -81,12 +90,20 @@ func transform() -> Transform2D:
 
 
 func can_extend() -> bool:
-	if selected is not Wall or not plugin.can_edit_canvas(selected) or mirror_sync.source_for(selected):
+	if (
+		selected is not Wall
+		or not plugin.can_edit_canvas(selected)
+		or mirror_sync.source_for(selected)
+	):
 		return false
 	var wall := selected as Wall
-	return not wall.closed and (vertex == 0 or (
-		mirror_sync.half_for(wall).is_empty() and vertex == wall.outline.points.size() - 1
-	))
+	return (
+		not wall.closed
+		and (
+			vertex == 0
+			or (mirror_sync.half_for(wall).is_empty() and vertex == wall.outline.points.size() - 1)
+		)
+	)
 
 
 func begin_extension() -> bool:
@@ -148,7 +165,9 @@ func finish_wall(closed := false) -> void:
 	draft.clear()
 	candidate.clear()
 	if wall is Boundary and is_instance_valid(replacing):
-		editing.commit_edit("Redraw Boundary", replacing, {&"outline": wall.outline, Mirrors.HALF: null})
+		editing.commit_edit(
+			"Redraw Boundary", replacing, {&"outline": wall.outline, Mirrors.HALF: null}
+		)
 		replacing = null
 		wall.free()
 	elif wall is Boundary:
@@ -177,13 +196,17 @@ func update_cursor(screen: Vector2, shift: bool) -> void:
 	cursor = snapping.position(snapping.field_point(screen), shift)
 	candidate.clear()
 	if snapping.endpoints_enabled(shift) and mode != Mode.BUMPER:
-		candidate = snapping.near_endpoint(screen, selected if mode == Mode.EXTEND else null, func(point: Dictionary):
-			if mode == Mode.FLIPPER:
-				return not point.tangent.is_zero_approx()
-			if mode == Mode.EXTEND:
-				var data := _extension_at(selected, point.position)
-				return not data.is_empty() and editing.valid_edit(selected, data)
-			return true)
+		candidate = snapping.near_endpoint(
+			screen,
+			selected if mode == Mode.EXTEND else null,
+			func(point: Dictionary):
+				if mode == Mode.FLIPPER:
+					return not point.tangent.is_zero_approx()
+				if mode == Mode.EXTEND:
+					var data := _extension_at(selected, point.position)
+					return not data.is_empty() and editing.valid_edit(selected, data)
+				return true
+		)
 		if candidate:
 			cursor = candidate.position
 	if mode in [Mode.WALL, Mode.BOUNDARY] and draft.size() >= 3:
@@ -194,7 +217,10 @@ func update_cursor(screen: Vector2, shift: bool) -> void:
 
 
 func _prepare_boundary(boundary: Boundary, points: PackedVector2Array) -> bool:
-	if plugin.field.has_boundary() and (not is_instance_valid(replacing) or plugin.field.get_boundary() != replacing):
+	if (
+		plugin.field.has_boundary()
+		and (not is_instance_valid(replacing) or plugin.field.get_boundary() != replacing)
+	):
 		EditorInterface.get_editor_toaster().push_toast("外周は盤面ごとに1つだけ作成できる")
 		return false
 	var shape := Outline.new()
@@ -226,9 +252,7 @@ func _place_item(item: Node2D, kind: Mode, pose: Transform2D) -> void:
 	editing.add_object(item, plugin.CATALOG[kind].name, pose)
 
 
-func _start(
-	kind: Mode, item: Node2D = null, screen := Vector2.INF
-) -> void:
+func _start(kind: Mode, item: Node2D = null, screen := Vector2.INF) -> void:
 	plugin.cancel_operation()
 	mode = kind
 	preview_item = item

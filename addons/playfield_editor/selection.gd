@@ -28,8 +28,12 @@ func clear_element() -> void:
 
 
 func validate(wall_edit: WallEdit) -> void:
-	if not is_instance_valid(selected) or selected is not Wall \
-			or not plugin.can_edit_canvas(selected) or mirror_sync.source_for(selected):
+	if (
+		not is_instance_valid(selected)
+		or selected is not Wall
+		or not plugin.can_edit_canvas(selected)
+		or mirror_sync.source_for(selected)
+	):
 		clear_element()
 		return
 	var wall := selected as Wall
@@ -50,7 +54,9 @@ func editable(include_boundary := false) -> Array[Node2D]:
 			candidates.append(item)
 	var roots: Array[Node2D] = []
 	for item in candidates:
-		if not candidates.any(func(other: Node2D): return other != item and other.is_ancestor_of(item)):
+		if not candidates.any(
+			func(other: Node2D): return other != item and other.is_ancestor_of(item)
+		):
 			roots.append(item)
 	return roots
 

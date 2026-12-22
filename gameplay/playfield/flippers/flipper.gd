@@ -18,29 +18,42 @@ enum ShotMode {
 const CONTACT_EPSILON := 0.0001
 const TIME_EPSILON := 1.0e-12
 const DEFAULTS := {
-	"root_at_end": false, "root_diameter": 30.0, "tip_diameter": 16.0,
-	"travel": 45.0, "raise_speed": 720.0, "return_speed": 420.0, "restitution": 0.5,
-	"direction": Direction.COUNTERCLOCKWISE, "input_side": InputSide.LEFT,
+	"root_at_end": false,
+	"root_diameter": 30.0,
+	"tip_diameter": 16.0,
+	"travel": 45.0,
+	"raise_speed": 720.0,
+	"return_speed": 420.0,
+	"restitution": 0.5,
+	"direction": Direction.COUNTERCLOCKWISE,
+	"input_side": InputSide.LEFT,
 }
 const SHOT_DEFAULTS := {
-	"shot_mode": ShotMode.PHYSICS, "root_speed": 1400.0, "tip_speed": 2600.0,
-	"root_offset": -12.0, "tip_offset": 12.0,
+	"shot_mode": ShotMode.PHYSICS,
+	"root_speed": 1400.0,
+	"tip_speed": 2600.0,
+	"root_offset": -12.0,
+	"tip_offset": 12.0,
 }
 const LENGTH_RANGE := Vector2(24, 320)
 const ANGULAR_SPEED_RANGE := Vector2(90, 1440)
 const SHOT_SPEED_RANGE := Vector2(0, INF)
 const SHOT_OFFSET_RANGE := Vector2(-180, 180)
 const LIMITS := {
-	"root_speed": SHOT_SPEED_RANGE, "tip_speed": SHOT_SPEED_RANGE,
-	"root_offset": SHOT_OFFSET_RANGE, "tip_offset": SHOT_OFFSET_RANGE,
-	"root_diameter": Vector2(4, 80), "tip_diameter": Vector2(4, 64), "travel": Vector2(0, 110),
-	"raise_speed": ANGULAR_SPEED_RANGE, "return_speed": ANGULAR_SPEED_RANGE,
+	"root_speed": SHOT_SPEED_RANGE,
+	"tip_speed": SHOT_SPEED_RANGE,
+	"root_offset": SHOT_OFFSET_RANGE,
+	"tip_offset": SHOT_OFFSET_RANGE,
+	"root_diameter": Vector2(4, 80),
+	"tip_diameter": Vector2(4, 64),
+	"travel": Vector2(0, 110),
+	"raise_speed": ANGULAR_SPEED_RANGE,
+	"return_speed": ANGULAR_SPEED_RANGE,
 	"restitution": Vector2(0, 1),
 }
 
 @export_group("Shape")
-@export_range(LENGTH_RANGE.x, LENGTH_RANGE.y, DIMENSION_STEP, "suffix:px")
-var length: float = 96.0:
+@export_range(LENGTH_RANGE.x, LENGTH_RANGE.y, DIMENSION_STEP, "suffix:px") var length: float = 96.0:
 	set(value):
 		if length == value or not _in_range(value, LENGTH_RANGE):
 			return
@@ -72,8 +85,7 @@ var tip_diameter: float = DEFAULTS.tip_diameter:
 		edited.emit()
 
 @export_group("Motion")
-@export_range(LIMITS.travel.x, LIMITS.travel.y, 1, "suffix:°")
-var travel: float = DEFAULTS.travel:
+@export_range(LIMITS.travel.x, LIMITS.travel.y, 1, "suffix:°") var travel: float = DEFAULTS.travel:
 	set(value):
 		if travel == value or not _in_range(value, LIMITS.travel):
 			return
@@ -474,8 +486,14 @@ func _contact(
 	var point: Vector2 = nearest.point
 	var world_point := pose * point
 	return {
-		"flipper": self, "raising": raising, "point": world_point, "normal": nearest.normal,
-		"pose": pose, "time": time, "depth": maxf(-gap, 0.0), "ratio": clampf(point.x / length, 0, 1),
+		"flipper": self,
+		"raising": raising,
+		"point": world_point,
+		"normal": nearest.normal,
+		"pose": pose,
+		"time": time,
+		"depth": maxf(-gap, 0.0),
+		"ratio": clampf(point.x / length, 0, 1),
 		"surface_velocity": (to_global(pivot()) - world_point).orthogonal() * omega,
 	}
 
@@ -488,10 +506,8 @@ class Swing:
 	var stop: float
 	var raising: bool
 
-
 	func angle_at(time: float) -> float:
 		return target if time + TIME_EPSILON >= stop else start + omega * time
-
 
 	func velocity_at(time: float) -> float:
 		return 0.0 if time + TIME_EPSILON >= stop else omega

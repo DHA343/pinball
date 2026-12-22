@@ -19,8 +19,9 @@ func _draw() -> void:
 		return
 	var opacity := 1.0 - _elapsed / duration
 	draw_circle(Vector2.ZERO, _radius, Color(fill_color, fill_color.a * opacity))
-	draw_circle(Vector2.ZERO, _radius, Color(outline_color, outline_color.a * opacity),
-		false, 6.0, true)
+	draw_circle(
+		Vector2.ZERO, _radius, Color(outline_color, outline_color.a * opacity), false, 6.0, true
+	)
 
 
 func advance(delta: float, hurtboxes: Array[Hurtbox]) -> void:
@@ -35,9 +36,22 @@ func advance(delta: float, hurtboxes: Array[Hurtbox]) -> void:
 			continue
 		_attempted[contact.id] = true
 		var direction := -contact.normal if contact.normal != Vector2.ZERO else Vector2.RIGHT
-		contact.hurtbox.receive_hit(HitData.new(
-			self, damage, contact.point, HitData.Reaction.KNOCKBACK, direction * knockback,
-		))
+		(
+			contact
+			. hurtbox
+			. receive_hit(
+				(
+					HitData
+					. new(
+						self,
+						damage,
+						contact.point,
+						HitData.Reaction.KNOCKBACK,
+						direction * knockback,
+					)
+				)
+			)
+		)
 	queue_redraw()
 	if _elapsed >= duration:
 		queue_free()

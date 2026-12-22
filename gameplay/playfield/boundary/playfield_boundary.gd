@@ -8,11 +8,11 @@ const Symmetry = preload("res://gameplay/playfield/playfield_symmetry.gd")
 const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
 
 var flippers: Dictionary[int, Flipper]
+var problem := ""
+var contour: Contour
 var _source: Outline
 var _wall_line: PackedVector2Array
 var _coefficients: PackedFloat64Array
-var problem := ""
-var contour: Contour
 var _field: Playfield
 var _owners: Dictionary[int, float]
 var _area: PackedVector2Array
@@ -120,19 +120,29 @@ func _check_mirror() -> bool:
 		return true
 	if not source or not outline or not half.has_all(["begin", "end", "first", "last"]):
 		return false
-	if not half.first is bool or not half.last is bool or not Contour.data_error(source, 2).is_empty():
+	if (
+		not half.first is bool
+		or not half.last is bool
+		or not Contour.data_error(source, 2).is_empty()
+	):
 		return false
 	if half.has("begin_section") and not half.begin_section is Dictionary:
 		return false
-	if not half.first and (not half.get("begin_section") is Dictionary \
-			or not half.begin_section.get("kind") is int):
+	if (
+		not half.first
+		and (
+			not half.get("begin_section") is Dictionary or not half.begin_section.get("kind") is int
+		)
+	):
 		return false
 	for key in ["begin", "end"]:
 		var bulge: Variant = half[key]
 		if typeof(bulge) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(bulge) or absf(bulge) > 1:
 			return false
-	if (half.first and absf(source.points[0].x) > Symmetry.AXIS_EPSILON) \
-			or (half.last and absf(source.points[-1].x) > Symmetry.AXIS_EPSILON):
+	if (
+		(half.first and absf(source.points[0].x) > Symmetry.AXIS_EPSILON)
+		or (half.last and absf(source.points[-1].x) > Symmetry.AXIS_EPSILON)
+	):
 		return false
 	if not Symmetry.valid_half(half, true, Transform2D.IDENTITY):
 		return false
@@ -142,14 +152,20 @@ func _check_mirror() -> bool:
 
 func _matches(expected: Outline) -> bool:
 	var n := expected.points.size()
-	if outline.points.size() != n or outline.radii.size() != n or outline.bulges.size() != n \
-			or outline.sections.size() != n:
+	if (
+		outline.points.size() != n
+		or outline.radii.size() != n
+		or outline.bulges.size() != n
+		or outline.sections.size() != n
+	):
 		return false
 	for i in n:
-		if expected.points[i].distance_to(outline.points[i]) > Contour.EPSILON \
-				or not is_equal_approx(expected.radii[i], outline.radii[i]) \
-				or not is_equal_approx(expected.bulges[i], outline.bulges[i]) \
-				or not _same_settings(expected.sections[i], outline.sections[i]):
+		if (
+			expected.points[i].distance_to(outline.points[i]) > Contour.EPSILON
+			or not is_equal_approx(expected.radii[i], outline.radii[i])
+			or not is_equal_approx(expected.bulges[i], outline.bulges[i])
+			or not _same_settings(expected.sections[i], outline.sections[i])
+		):
 			return false
 	return true
 
@@ -179,8 +195,10 @@ func _problem() -> String:
 	if top_level or not transform.is_equal_approx(Transform2D.IDENTITY):
 		return "Boundary の Reset Transformする"
 	var basis := _field.global_transform
-	if not basis.is_finite() or not basis.x.is_normalized() or not basis.y.is_equal_approx(
-		Vector2(-basis.x.y, basis.x.x)
+	if (
+		not basis.is_finite()
+		or not basis.x.is_normalized()
+		or not basis.y.is_equal_approx(Vector2(-basis.x.y, basis.x.x))
 	):
 		return "Playfield または親の拡大縮小・せん断を修正する"
 	if not is_finite(restitution) or restitution < 0 or restitution > 1:
@@ -212,7 +230,11 @@ func _refresh() -> void:
 
 func _sync_flippers() -> void:
 	for i in flippers.keys():
-		if not problem.is_empty() or i >= outline.sections.size() or outline.kind(i) != Outline.Kind.FLIPPER:
+		if (
+			not problem.is_empty()
+			or i >= outline.sections.size()
+			or outline.kind(i) != Outline.Kind.FLIPPER
+		):
 			flippers[i].free()
 			flippers.erase(i)
 	if not problem.is_empty():
@@ -228,7 +250,9 @@ func _sync_flippers() -> void:
 		if not item:
 			item = Flipper.new()
 			flippers[i] = item
-		item.configure(b if reverse else a, a if reverse else b, contour.clockwise != reverse, settings)
+		item.configure(
+			b if reverse else a, a if reverse else b, contour.clockwise != reverse, settings
+		)
 		if not item.get_parent():
 			add_child(item, false, Node.INTERNAL_MODE_BACK)
 
@@ -244,7 +268,9 @@ func _clear_collision() -> void:
 func _build_collision() -> void:
 	var values := PackedFloat64Array()
 	for section in outline.sections:
-		values.append(section.get("restitution", restitution) if section.kind == Outline.Kind.WALL else -1.0)
+		values.append(
+			section.get("restitution", restitution) if section.kind == Outline.Kind.WALL else -1.0
+		)
 	if _wall_line == line and _coefficients == values:
 		return
 	_clear_collision()

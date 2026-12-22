@@ -58,8 +58,9 @@ func _process(_delta: float) -> void:
 	_widths.clear_points()
 	for index in centers.size():
 		var offset := distances[index] / total_length
-		_widths.add_point(Vector2(offset, profile[index].x), 0.0, 0.0,
-			Curve.TANGENT_LINEAR, Curve.TANGENT_LINEAR)
+		_widths.add_point(
+			Vector2(offset, profile[index].x), 0.0, 0.0, Curve.TANGENT_LINEAR, Curve.TANGENT_LINEAR
+		)
 		offsets.append(offset)
 		ages.append(Color(1.0, 1.0, 1.0, profile[index].y - root_age))
 	_ages.offsets = offsets
@@ -69,7 +70,10 @@ func _process(_delta: float) -> void:
 
 
 func _on_ball_traveled(
-	start: Vector2, end: Vector2, start_time: float, end_time: float,
+	start: Vector2,
+	end: Vector2,
+	start_time: float,
+	end_time: float,
 ) -> void:
 	_history.record(start, end, start_time, end_time, _ball.radius / 3.0)
 

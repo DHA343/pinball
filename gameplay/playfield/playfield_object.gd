@@ -41,7 +41,8 @@ func _ready() -> void:
 
 
 func _notification(what: int) -> void:
-	if Engine.is_editor_hint() and (
-		what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED or what == NOTIFICATION_TRANSFORM_CHANGED
+	if (
+		Engine.is_editor_hint()
+		and (what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED or what == NOTIFICATION_TRANSFORM_CHANGED)
 	):
 		edited.emit()

@@ -5,8 +5,15 @@ signal changed
 
 const SETTINGS := "playfield_editor"
 const PROJECT_KEYS := [
-	"interval", "angle_step", "position_snap", "angle_snap", "endpoint_snap",
-	"show_grid", "show_sweep", "show_area", "show_axes",
+	"interval",
+	"angle_step",
+	"position_snap",
+	"angle_snap",
+	"endpoint_snap",
+	"show_grid",
+	"show_sweep",
+	"show_area",
+	"show_axes",
 ]
 const STEPS := [1, 2, 4, 8, 16, 32, 64, 128]
 const ANGLES := [0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 45.0, 90.0]
@@ -46,7 +53,8 @@ func register(settings: EditorSettings) -> void:
 		if settings.has_setting(legacy) and not settings.has_setting(key):
 			settings.set_setting(key, settings.get_setting(legacy))
 	var previous := {
-		"グリッド主線の不透明度": MAJOR, "グリッド補助線の不透明度倍率": RATIO,
+		"グリッド主線の不透明度": MAJOR,
+		"グリッド補助線の不透明度倍率": RATIO,
 		"グリッドの最小描画間隔": SPACING,
 	}
 	for label: String in previous:
@@ -75,7 +83,11 @@ func register(settings: EditorSettings) -> void:
 
 
 func read(settings: EditorSettings) -> void:
-	if not settings.has_setting(MAJOR) or not settings.has_setting(RATIO) or not settings.has_setting(SPACING):
+	if (
+		not settings.has_setting(MAJOR)
+		or not settings.has_setting(RATIO)
+		or not settings.has_setting(SPACING)
+	):
 		return
 	major_alpha = clampf(float(settings.get_setting(MAJOR)), 0, 100) / 100.0
 	minor_ratio = clampf(float(settings.get_setting(RATIO)), 0, 100) / 100.0
@@ -99,12 +111,18 @@ func _valid(key: StringName, value: Variant) -> bool:
 	return key in PROJECT_KEYS and value is bool
 
 
-func _option(
-	settings: EditorSettings, key: String, initial: int, choices: String
-) -> void:
+func _option(settings: EditorSettings, key: String, initial: int, choices: String) -> void:
 	if not settings.has_setting(key):
 		settings.set_setting(key, initial)
 	settings.set_initial_value(key, initial, false)
-	settings.add_property_info({
-		"name": key, "type": TYPE_INT, "hint": PROPERTY_HINT_RANGE, "hint_string": choices,
-	})
+	(
+		settings
+		. add_property_info(
+			{
+				"name": key,
+				"type": TYPE_INT,
+				"hint": PROPERTY_HINT_RANGE,
+				"hint_string": choices,
+			}
+		)
+	)

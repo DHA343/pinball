@@ -1,6 +1,5 @@
 @tool
-@abstract
-class_name PostProcessEffect
+@abstract class_name PostProcessEffect
 extends Resource
 
 @export var enabled: bool = true:
@@ -13,9 +12,7 @@ extends Resource
 
 var _shader_parameters: Dictionary[StringName, Variant] = {}
 
-
-@abstract
-func get_shader() -> Shader
+@abstract func get_shader() -> Shader
 
 
 func get_pass_count() -> int:
@@ -49,5 +46,4 @@ func create_pass_source(
 	return null
 
 
-@abstract
-func _update_shader_parameters() -> void
+@abstract func _update_shader_parameters() -> void

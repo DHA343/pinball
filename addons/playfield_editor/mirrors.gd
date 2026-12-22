@@ -22,7 +22,9 @@ static func object_state(
 	var result := state.duplicate()
 	var local := Transform2D.FLIP_X if source is Wall else Transform2D.FLIP_Y
 	var reflected := Transform2D.FLIP_X * relative(field, source, state.transform) * local
-	result.transform = parent_transform(target).affine_inverse() * field.global_transform * reflected
+	result.transform = (
+		parent_transform(target).affine_inverse() * field.global_transform * reflected
+	)
 	result.erase(HALF)
 	if source is Wall:
 		result.outline = (state.outline as Outline).reflected()

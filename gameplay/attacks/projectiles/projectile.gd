@@ -171,8 +171,16 @@ func _on_hit(_enemy: Enemy) -> void:
 
 func _start_visuals() -> void:
 	if is_instance_valid(_visuals):
-		_visuals.follow(
-			self, get_velocity, _visual_seed, tint, get_body_direction, should_emit_exhaust,
+		(
+			_visuals
+			. follow(
+				self,
+				get_velocity,
+				_visual_seed,
+				tint,
+				get_body_direction,
+				should_emit_exhaust,
+			)
 		)
 
 

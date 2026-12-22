@@ -87,8 +87,9 @@ func _ready() -> void:
 
 func _draw() -> void:
 	var ratio := clampf(current_health / max_health, 0.0, 1.0)
-	draw_circle(Vector2.UP * radius, radius * _visual_scale,
-		low_health_color.lerp(full_health_color, ratio))
+	draw_circle(
+		Vector2.UP * radius, radius * _visual_scale, low_health_color.lerp(full_health_color, ratio)
+	)
 
 
 func start(routes: EnemyRoutes) -> void:
@@ -153,8 +154,9 @@ func _receive_hit(hit: HitData) -> bool:
 		return false
 	current_health = maxf(0.0, current_health - maxf(hit.damage, 0.0))
 	var staggers := hit.reaction == HitData.Reaction.STAGGER
-	var applies_knockback := not staggers and (
-		hit.reaction == HitData.Reaction.DAMAGE or hit.impulse != Vector2.ZERO)
+	var applies_knockback := (
+		not staggers and (hit.reaction == HitData.Reaction.DAMAGE or hit.impulse != Vector2.ZERO)
+	)
 	if applies_knockback:
 		var impulse_velocity := hit.impulse * (1.0 - knockback_resistance)
 		_knockback_initial = (knockback_velocity() + impulse_velocity).limit_length(max_knockback)
@@ -208,8 +210,9 @@ func _advance_presentation(delta: float) -> void:
 		var ratio := clampf(_spawn_elapsed / grow_duration, 0.0, 1.0)
 		_visual_scale = lerpf(0.1, spawn_peak, 1.0 - (1.0 - ratio) * (1.0 - ratio))
 	else:
-		_spring_velocity += (-spring_stiffness * (_visual_scale - 1.0)
-			- spring_damping * _spring_velocity) * delta
+		_spring_velocity += (
+			(-spring_stiffness * (_visual_scale - 1.0) - spring_damping * _spring_velocity) * delta
+		)
 		_spring_velocity = clampf(_spring_velocity, -10.0, 10.0)
 		_visual_scale += _spring_velocity * delta
 	queue_redraw()

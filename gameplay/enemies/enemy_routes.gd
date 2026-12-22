@@ -71,9 +71,19 @@ func prepare(radius: float) -> void:
 		return
 	var extension: Vector2 = passage.normal * 192.0
 	geometry.add_traversable_outline(area)
-	geometry.add_traversable_outline(PackedVector2Array([
-		passage.a, passage.b, passage.b + extension, passage.a + extension,
-	]))
+	(
+		geometry
+		. add_traversable_outline(
+			PackedVector2Array(
+				[
+					passage.a,
+					passage.b,
+					passage.b + extension,
+					passage.a + extension,
+				]
+			)
+		)
+	)
 	for node in _field.find_children("*", "StaticBody2D", true, false):
 		if node is Bumper:
 			var points := PackedVector2Array()
@@ -89,7 +99,9 @@ func prepare(radius: float) -> void:
 				if a.is_equal_approx(b):
 					continue
 				var side := a.direction_to(b).orthogonal() * 0.5
-				geometry.add_obstruction_outline(PackedVector2Array([a + side, b + side, b - side, a - side]))
+				geometry.add_obstruction_outline(
+					PackedVector2Array([a + side, b + side, b - side, a - side])
+				)
 	NavigationServer2D.bake_from_source_geometry_data(navigation, geometry)
 	var map := NavigationServer2D.map_create()
 	NavigationServer2D.map_set_cell_size(map, 3.0)

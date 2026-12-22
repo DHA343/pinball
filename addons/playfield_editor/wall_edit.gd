@@ -14,11 +14,14 @@ var plugin: EditorPlugin
 var mirror_sync: MirrorSync
 var editing: Editing
 var selected: Node2D:
-	get: return plugin.selection.selected
+	get:
+		return plugin.selection.selected
 var vertex: int:
-	get: return plugin.selection.vertex
+	get:
+		return plugin.selection.vertex
 var edge: int:
-	get: return plugin.selection.edge
+	get:
+		return plugin.selection.edge
 
 
 func point_in_field(wall: Wall) -> Vector2:
@@ -26,7 +29,12 @@ func point_in_field(wall: Wall) -> Vector2:
 
 
 func set_vertex_component(wall: Wall, value: float, component: int) -> void:
-	if wall != selected or vertex < 0 or mirror_sync.source_for(wall) or mirror_sync.transform_problem(wall):
+	if (
+		wall != selected
+		or vertex < 0
+		or mirror_sync.source_for(wall)
+		or mirror_sync.transform_problem(wall)
+	):
 		return
 	var desired := point_in_field(wall)
 	desired[component] = value
@@ -39,7 +47,11 @@ func shared_vertex(wall: Wall) -> bool:
 
 
 func set_radius(wall: Wall, value: float) -> void:
-	if wall != selected or vertex < 0 or (value != 0 and not wall.outline.can_round(vertex, wall.closed)):
+	if (
+		wall != selected
+		or vertex < 0
+		or (value != 0 and not wall.outline.can_round(vertex, wall.closed))
+	):
 		return
 	var data := editable_state(wall)
 	var outline := source_outline(data)
@@ -69,7 +81,10 @@ func can_remove_vertex() -> bool:
 		return false
 	var wall := selected as Wall
 	if wall is Boundary:
-		if wall.outline.kind(vertex) == Outline.Kind.FLIPPER or wall.outline.kind(vertex - 1) == Outline.Kind.FLIPPER:
+		if (
+			wall.outline.kind(vertex) == Outline.Kind.FLIPPER
+			or wall.outline.kind(vertex - 1) == Outline.Kind.FLIPPER
+		):
 			return false
 		var sections := wall.outline.sections
 		if wall.outline.points.size() <= 3 or sections[vertex - 1] != sections[vertex]:
@@ -98,7 +113,9 @@ func set_section(
 	if not boundary or not plugin.can_edit_canvas(boundary) or not can_edit_edge(boundary, edge):
 		return
 	# ドラッグ中に既定値へ戻したときも、元の省略設定を保つ。
-	var start: Dictionary = editing.preview_start(boundary) if editing.is_previewing(boundary) else {}
+	var start: Dictionary = (
+		editing.preview_start(boundary) if editing.is_previewing(boundary) else {}
+	)
 	var state := editable_state(boundary, start)
 	var source := source_outline(state)
 	var half: Variant = state[Mirrors.HALF]
@@ -191,9 +208,11 @@ func insert_vertex(screen: Vector2) -> bool:
 		next_vertex = chosen + 1
 	else:
 		var next := (chosen + 1) % full.points.size()
-		Mirrors.split_seam(half, hit.seam, Outline.arc_point(
-			full.points[chosen], full.points[next], full.bulges[chosen], 0.5
-		))
+		Mirrors.split_seam(
+			half,
+			hit.seam,
+			Outline.arc_point(full.points[chosen], full.points[next], full.bulges[chosen], 0.5)
+		)
 		next_vertex = 0 if hit.seam == &"begin" else outline.points.size() - 1
 	if editing.commit_edit("Insert Vertex", wall, data):
 		plugin.selection.set_element(next_vertex, -1)
@@ -216,7 +235,11 @@ func insertion_at(wall: Wall, screen: Vector2) -> Dictionary:
 		var next := (index + 1) % full.points.size()
 		var length := full.points[index].distance_to(full.points[next])
 		var t := full.edge_parameter(index, local)
-		if length < 0.001 or t <= (trims[index] + 0.001) / length or t >= 1.0 - (trims[next] + 0.001) / length:
+		if (
+			length < 0.001
+			or t <= (trims[index] + 0.001) / length
+			or t >= 1.0 - (trims[next] + 0.001) / length
+		):
 			continue
 		var point := Outline.arc_point(full.points[index], full.points[next], full.bulges[index], t)
 		var distance := screen.distance_to(view * point)
@@ -238,9 +261,11 @@ func can_edit_edge(wall: Wall, index: int) -> bool:
 	if points[index].is_equal_approx(points[(index + 1) % points.size()]):
 		return false
 	var half: Dictionary = mirror_sync.half_for(wall)
-	return half.is_empty() or index < half.outline.points.size() - 1 or not Mirrors.seam(
-		half, wall.closed, index, points.size()
-	).is_empty()
+	return (
+		half.is_empty()
+		or index < half.outline.points.size() - 1
+		or not Mirrors.seam(half, wall.closed, index, points.size()).is_empty()
+	)
 
 
 func editable_state(wall: Wall, original: Dictionary = {}) -> Dictionary:

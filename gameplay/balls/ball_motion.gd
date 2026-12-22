@@ -37,7 +37,10 @@ func _init(target: CharacterBody2D) -> void:
 
 
 static func reflected_velocity(
-	incoming: Vector2, normal: Vector2, restitution: float, surface_velocity: Vector2,
+	incoming: Vector2,
+	normal: Vector2,
+	restitution: float,
+	surface_velocity: Vector2,
 ) -> Vector2:
 	var speed := -(incoming - surface_velocity).dot(normal)
 	return incoming + normal * maxf(0.0, speed) * (1.0 + restitution)
@@ -52,13 +55,21 @@ static func is_flip_shot(hit: Dictionary, approach_speed: float) -> bool:
 
 
 static func can_collide(target: PhysicsBody2D, item: Flipper) -> bool:
-	return (target.collision_mask & item.collision_layer) != 0 \
-		and item not in target.get_collision_exceptions() and target not in item.get_collision_exceptions()
+	return (
+		(target.collision_mask & item.collision_layer) != 0
+		and item not in target.get_collision_exceptions()
+		and target not in item.get_collision_exceptions()
+	)
 
 
 static func first_contact(
-	swings: Array[Flipper.Swing], center: Vector2, velocity: Vector2,
-	ball_radius: float, elapsed: float, duration: float, ignored: Array[Flipper] = [],
+	swings: Array[Flipper.Swing],
+	center: Vector2,
+	velocity: Vector2,
+	ball_radius: float,
+	elapsed: float,
+	duration: float,
+	ignored: Array[Flipper] = [],
 ) -> Dictionary:
 	var earliest := {}
 	for swing in swings:
@@ -140,7 +151,8 @@ func _advance_step(
 		var motion := body.velocity * remaining
 		# move_and_collide() は残りの移動量にも位置回復の投影を含める場合がある。
 		var collided := body.test_move(
-			body.global_transform, motion, _native_collision, CONTACT_MARGIN, true)
+			body.global_transform, motion, _native_collision, CONTACT_MARGIN, true
+		)
 		var travel := motion - _native_collision.get_remainder()
 		var recovery := _native_collision.get_travel() - travel
 		var elapsed := start + (delta - remaining)
@@ -153,12 +165,16 @@ func _advance_step(
 
 		var collision_time := remaining
 		if collided:
-			collision_time = 0.0 if motion == Vector2.ZERO else remaining * clampf(
-				travel.dot(motion) / motion.length_squared(), 0.0, 1.0)
+			collision_time = (
+				0.0
+				if motion == Vector2.ZERO
+				else remaining * clampf(travel.dot(motion) / motion.length_squared(), 0.0, 1.0)
+			)
 		var hit := {}
 		if swept:
-			hit = first_contact(swings, _center_position, body.velocity,
-				radius, elapsed, collision_time, _ignored)
+			hit = first_contact(
+				swings, _center_position, body.velocity, radius, elapsed, collision_time, _ignored
+			)
 		var flipper_first: bool = not hit.is_empty() and (not collided or hit.time < collision_time)
 		var travel_time: float = hit.time if flipper_first else collision_time
 		elapsed_in_step = elapsed + travel_time
@@ -173,8 +189,12 @@ func _advance_step(
 			if hit.flipper not in _ignored:
 				var offset: Vector2 = hit.normal * (hit.depth + SEPARATION_MARGIN)
 				# 固定壁で分離できない場合、両面の間で位置回復を繰り返さず壁に沿って進む。
-				if body.test_move(body.global_transform, offset, _native_collision, CONTACT_MARGIN, true) \
-						and _native_collision.get_normal().dot(hit.normal) < -0.9:
+				if (
+					body.test_move(
+						body.global_transform, offset, _native_collision, CONTACT_MARGIN, true
+					)
+					and _native_collision.get_normal().dot(hit.normal) < -0.9
+				):
 					_slide_pinned(_native_collision.get_normal(), start + delta)
 					return
 				_center_position += offset
@@ -188,8 +208,13 @@ func _advance_step(
 			resolve_contact(_native_collision)
 			if swept and _index > 0:
 				var near := first_contact(
-					swings, segment_end, body.velocity, radius + CONTACT_MARGIN,
-					elapsed_in_step, 0.0, _ignored
+					swings,
+					segment_end,
+					body.velocity,
+					radius + CONTACT_MARGIN,
+					elapsed_in_step,
+					0.0,
+					_ignored
 				)
 				if not near.is_empty() and _native_collision.get_normal().dot(near.normal) < -0.9:
 					_slide_pinned(_native_collision.get_normal(), start + delta)
@@ -209,7 +234,9 @@ func _slide_pinned(normal: Vector2, step_end: float) -> void:
 	var collision := body.move_and_collide(motion, false, CONTACT_MARGIN)
 	var travel := motion - collision.get_remainder() if collision else motion
 	if segment_traveled.is_valid() and not travel.is_zero_approx():
-		segment_traveled.call(_center_position - travel, _center_position, elapsed_in_step, step_end)
+		segment_traveled.call(
+			_center_position - travel, _center_position, elapsed_in_step, step_end
+		)
 	elapsed_in_step = step_end
 
 

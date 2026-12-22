@@ -62,7 +62,9 @@ func _build_snap_panel() -> void:
 	add_child(_panel)
 	_grid = GridContainer.new()
 	_grid.columns = 2
-	_grid.add_theme_constant_override(&"h_separation", roundi(12 * EditorInterface.get_editor_scale()))
+	_grid.add_theme_constant_override(
+		&"h_separation", roundi(12 * EditorInterface.get_editor_scale())
+	)
 	_panel.add_child(_grid)
 	_check("Position", &"position_snap")
 	_grid.add_child(Control.new())
@@ -111,9 +113,11 @@ func _on_snap_pressed() -> void:
 func refresh() -> void:
 	if not is_node_ready():
 		return
-	_snap.self_modulate.a = 1.0 if (
-		preferences.position_snap or preferences.angle_snap or preferences.endpoint_snap
-	) else 0.6
+	_snap.self_modulate.a = (
+		1.0
+		if (preferences.position_snap or preferences.angle_snap or preferences.endpoint_snap)
+		else 0.6
+	)
 	for key in _checks:
 		_checks[key].set_pressed_no_signal(preferences.get(key))
 	_interval.select(Settings.STEPS.find(preferences.interval))
@@ -122,7 +126,9 @@ func refresh() -> void:
 		if not _display.is_item_separator(index):
 			_display.set_item_checked(index, preferences.get(_display.get_item_metadata(index)))
 	set_anchors_and_offsets_preset(
-		Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, roundi(8 * EditorInterface.get_editor_scale())
+		Control.PRESET_TOP_RIGHT,
+		Control.PRESET_MODE_MINSIZE,
+		roundi(8 * EditorInterface.get_editor_scale())
 	)
 
 

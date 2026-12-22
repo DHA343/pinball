@@ -15,8 +15,10 @@ var _states: Dictionary[int, State]
 
 
 static func rigid(value: Transform2D) -> bool:
-	return value.is_finite() and value.x.is_normalized() and (
-		value.y.is_equal_approx(Vector2(-value.x.y, value.x.x))
+	return (
+		value.is_finite()
+		and value.x.is_normalized()
+		and (value.y.is_equal_approx(Vector2(-value.x.y, value.x.x)))
 	)
 
 

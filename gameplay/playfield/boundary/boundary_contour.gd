@@ -40,8 +40,12 @@ func _init(shape: Outline, previous: RefCounted = null) -> void:
 
 
 func matches_geometry(shape: Outline) -> bool:
-	if not _geometry or _geometry[0] != shape.points or _geometry[1] != shape.radii \
-			or _geometry[2] != shape.bulges:
+	if (
+		not _geometry
+		or _geometry[0] != shape.points
+		or _geometry[1] != shape.radii
+		or _geometry[2] != shape.bulges
+	):
 		return false
 	for i in shape.sections.size():
 		if _geometry[3][i] != shape.sections[i].kind:
@@ -64,7 +68,12 @@ static func data_error(shape: Outline, minimum := 3) -> String:
 		if typeof(section.get("kind")) != TYPE_INT or section.kind not in Outline.Kind.values():
 			return "区間の種類が不正"
 		var value: Variant = section.get("restitution", 0.0)
-		if typeof(value) not in [TYPE_FLOAT, TYPE_INT] or not is_finite(value) or value < 0 or value > 1:
+		if (
+			typeof(value) not in [TYPE_FLOAT, TYPE_INT]
+			or not is_finite(value)
+			or value < 0
+			or value > 1
+		):
 			return "区間の反発係数が不正"
 		if section.kind == Outline.Kind.FLIPPER:
 			if shape.bulges[i] != 0:
@@ -74,7 +83,9 @@ static func data_error(shape: Outline, minimum := 3) -> String:
 			if minimum == 3:
 				var length := shape.points[i].distance_to(shape.points[(i + 1) % size])
 				if length < Flipper.LENGTH_RANGE.x or length > Flipper.LENGTH_RANGE.y:
-					return "Flipper の長さは %d〜%d px" % [Flipper.LENGTH_RANGE.x, Flipper.LENGTH_RANGE.y]
+					return (
+						"Flipper の長さは %d〜%d px" % [Flipper.LENGTH_RANGE.x, Flipper.LENGTH_RANGE.y]
+					)
 	return ""
 
 
@@ -103,8 +114,9 @@ func _polygon_error() -> String:
 	clockwise = area > 0.0
 	# 全体幅に対して線分の投影が短い軸を選ぶ。
 	var axis := 0 if span.x * extent.size.y <= span.y * extent.size.x else 1
-	order.sort_custom(func(i: int, j: int) -> bool:
-		return bounds[i].position[axis] < bounds[j].position[axis])
+	order.sort_custom(
+		func(i: int, j: int) -> bool: return bounds[i].position[axis] < bounds[j].position[axis]
+	)
 	for k in count:
 		var i := order[k]
 		var box := bounds[i].grow(EPSILON)

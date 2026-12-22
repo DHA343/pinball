@@ -53,8 +53,9 @@ func predict(ball: Ball, flippers: Array[Flipper]) -> Vector2:
 		_query.motion = velocity * step
 		var travel := space.cast_motion(_query)
 		var collision_time := step * travel[0]
-		var hit := BallMotion.first_contact(swings, position, velocity, ball.radius, elapsed,
-			collision_time, ignored)
+		var hit := BallMotion.first_contact(
+			swings, position, velocity, ball.radius, elapsed, collision_time, ignored
+		)
 		if not hit.is_empty() and (travel[0] >= 1.0 or hit.time < collision_time):
 			var approach_speed := BallMotion.flipper_approach_speed(velocity, hit)
 			if BallMotion.is_flip_shot(hit, approach_speed):

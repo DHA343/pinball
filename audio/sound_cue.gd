@@ -78,9 +78,5 @@ func _on_audio_bus_changed() -> void:
 	notify_property_list_changed()
 
 
-func _on_audio_bus_renamed(
-	_bus_index: int,
-	_old_name: StringName,
-	_new_name: StringName
-) -> void:
+func _on_audio_bus_renamed(_bus_index: int, _old_name: StringName, _new_name: StringName) -> void:
 	notify_property_list_changed()

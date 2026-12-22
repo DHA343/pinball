@@ -162,7 +162,9 @@ func _sync_viewports() -> void:
 	_core_viewport.snap_2d_transforms_to_pixel = _main_viewport.snap_2d_transforms_to_pixel
 	_core_viewport.snap_2d_vertices_to_pixel = _main_viewport.snap_2d_vertices_to_pixel
 
-	var scene_root: Node = get_tree().edited_scene_root if Engine.is_editor_hint() else get_tree().current_scene
+	var scene_root: Node = (
+		get_tree().edited_scene_root if Engine.is_editor_hint() else get_tree().current_scene
+	)
 	if scene_root == null:
 		return
 	var current_canvases: Dictionary[RID, bool] = {}

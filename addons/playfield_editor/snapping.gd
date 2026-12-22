@@ -35,7 +35,11 @@ func field_point(screen: Vector2) -> Vector2:
 
 
 func position(point: Vector2, shift: bool) -> Vector2:
-	return point.snapped(Vector2.ONE * preferences.interval) if preferences.position_snap != shift else point
+	return (
+		point.snapped(Vector2.ONE * preferences.interval)
+		if preferences.position_snap != shift
+		else point
+	)
 
 
 func pick_radius() -> float:

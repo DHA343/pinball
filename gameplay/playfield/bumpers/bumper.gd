@@ -4,10 +4,14 @@ extends "res://gameplay/playfield/playfield_object.gd"
 const RADIUS_RANGE := Vector2(4, 120)
 
 @export_group("Shape")
-@export_range(RADIUS_RANGE.x, RADIUS_RANGE.y, DIMENSION_STEP, "suffix:px")
-var radius: float = 22.0:
+@export_range(RADIUS_RANGE.x, RADIUS_RANGE.y, DIMENSION_STEP, "suffix:px") var radius: float = 22.0:
 	set(value):
-		if not is_finite(value) or value < RADIUS_RANGE.x or value > RADIUS_RANGE.y or radius == value:
+		if (
+			not is_finite(value)
+			or value < RADIUS_RANGE.x
+			or value > RADIUS_RANGE.y
+			or radius == value
+		):
 			return
 		radius = value
 		if is_instance_valid(_circle):

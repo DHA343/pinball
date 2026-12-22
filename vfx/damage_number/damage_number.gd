@@ -77,11 +77,7 @@ func launch(damage: float, knockback_velocity: Vector2) -> void:
 		_distance = 0.0
 	else:
 		_direction = knockback_velocity.normalized().rotated(_random_angle())
-		var distance := (
-			knockback_length
-			* distance_per_impulse
-			* _variation(distance_variation)
-		)
+		var distance := knockback_length * distance_per_impulse * _variation(distance_variation)
 		_distance = minf(distance, max_distance)
 
 	var varied_bounce_height := bounce_height * _variation(bounce_height_variation)

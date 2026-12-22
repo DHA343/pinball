@@ -35,11 +35,9 @@ class Pass:
 
 	var _enabled_check: Callable
 
-
 	func _init(pass_material: ShaderMaterial, enabled_check: Callable) -> void:
 		material = pass_material
 		_enabled_check = enabled_check
-
 
 	func is_enabled() -> bool:
 		return _enabled_check.is_valid() and _enabled_check.call()
