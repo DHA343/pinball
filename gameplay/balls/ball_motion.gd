@@ -3,9 +3,7 @@ class_name BallMotion
 extends RefCounted
 
 const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
-const Boundary = preload("res://gameplay/playfield/boundary/playfield_boundary.gd")
-const Wall = preload("res://gameplay/playfield/walls/wall.gd")
-const Bumper = preload("res://gameplay/playfield/bumpers/bumper.gd")
+const PlayfieldObject = preload("res://gameplay/playfield/playfield_object.gd")
 
 const MAX_CONTACTS: int = 8
 const CONTACT_MARGIN: float = 0.03
@@ -246,21 +244,11 @@ func resolve_contact(collision: KinematicCollision2D) -> void:
 	var incoming := -body.velocity.dot(normal)
 	if incoming <= 0.0:
 		return
-	if item is Bumper:
-		body.velocity = item.rebound_velocity(body.velocity, normal)
-		if incoming > 30.0:
-			item.trigger_hit(point)
+	var ball := body as Ball
+	if item is PlayfieldObject and ball != null:
+		item.on_ball_contact(ball, normal, point, incoming, collision.get_collider_shape_index())
 	else:
-		var restitution := 0.1
-		if item is Boundary:
-			var boundary_restitution: float = item.restitution_for_shape(
-				collision.get_collider_shape_index()
-			)
-			if boundary_restitution >= 0.0:
-				restitution = boundary_restitution
-		elif item is Wall or item is Flipper:
-			restitution = item.restitution
-		body.velocity = reflected_velocity(body.velocity, normal, restitution, Vector2.ZERO)
+		body.velocity = reflected_velocity(body.velocity, normal, 0.1, Vector2.ZERO)
 	_record(point, normal, incoming, false)
 
 

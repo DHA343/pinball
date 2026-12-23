@@ -151,6 +151,30 @@ func get_collision_shape() -> Shape2D:
 	return _collision.shape
 
 
+func bounce(normal: Vector2, restitution: float, surface_velocity: Vector2 = Vector2.ZERO) -> void:
+	velocity = (
+		BallMotion
+		. reflected_velocity(velocity, normal, restitution, surface_velocity)
+		. limit_length(max_speed)
+	)
+
+
+func rebound(normal: Vector2, min_speed: float) -> void:
+	var incoming := -velocity.dot(normal)
+	if incoming <= 0.0:
+		return
+	var outgoing := maxf(incoming, min_speed)
+	velocity = (velocity + normal * (incoming + outgoing)).limit_length(max_speed)
+
+
+func apply_impulse(impulse: Vector2) -> void:
+	velocity = (velocity + impulse).limit_length(max_speed)
+
+
+func scale_velocity(factor: float) -> void:
+	velocity = (velocity * factor).limit_length(max_speed)
+
+
 func advance(
 	delta: float,
 	swings: Array[Flipper.Swing] = [],

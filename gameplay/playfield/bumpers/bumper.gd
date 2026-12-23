@@ -61,12 +61,16 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, radius, Color("#5eaf83"), true, -1, true)
 
 
-func rebound_velocity(velocity: Vector2, normal: Vector2) -> Vector2:
-	var incoming := -velocity.dot(normal)
-	if incoming <= 0.0:
-		return velocity
-	var outgoing := maxf(incoming, min_rebound_speed)
-	return velocity + normal * (incoming + outgoing)
+func on_ball_contact(
+	ball: Ball,
+	normal: Vector2,
+	point: Vector2,
+	incoming_speed: float,
+	_shape_index: int,
+) -> void:
+	ball.rebound(normal, min_rebound_speed)
+	if incoming_speed > 30.0:
+		trigger_hit(point)
 
 
 func trigger_hit(point: Vector2) -> void:

@@ -303,6 +303,23 @@ func restitution_for_shape(index: int) -> float:
 	return -1.0
 
 
+func on_ball_contact(
+	ball: Ball,
+	normal: Vector2,
+	_point: Vector2,
+	_incoming_speed: float,
+	shape_index: int,
+) -> void:
+	var boundary_restitution := restitution_for_shape(shape_index)
+	(
+		ball
+		. bounce(
+			normal,
+			boundary_restitution if boundary_restitution >= 0.0 else DEFAULT_RESTITUTION,
+		)
+	)
+
+
 func play_area() -> PackedVector2Array:
 	return _area.duplicate() if _problem().is_empty() else PackedVector2Array()
 

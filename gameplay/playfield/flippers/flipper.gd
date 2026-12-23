@@ -257,6 +257,16 @@ func pivot() -> Vector2:
 	return Vector2(0.0, root_diameter * (-0.5 if body_above_edge else 0.5))
 
 
+func on_ball_contact(
+	ball: Ball,
+	normal: Vector2,
+	_point: Vector2,
+	_incoming_speed: float,
+	_shape_index: int,
+) -> void:
+	ball.bounce(normal, restitution)
+
+
 func configure(start: Vector2, end: Vector2, above: bool, settings: Dictionary) -> void:
 	var chord := end - start
 	var rest := Transform2D(chord.angle(), start)

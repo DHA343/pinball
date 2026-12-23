@@ -67,6 +67,16 @@ func _ready() -> void:
 	_rebuild()
 
 
+func on_ball_contact(
+	ball: Ball,
+	normal: Vector2,
+	_point: Vector2,
+	_incoming_speed: float,
+	_shape_index: int,
+) -> void:
+	ball.bounce(normal, restitution)
+
+
 func _restitution_changed() -> void:
 	pass
 
