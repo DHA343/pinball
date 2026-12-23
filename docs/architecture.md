@@ -27,10 +27,10 @@
 
 ## 物理更新と物理補間
 
-- 物理更新は 120 Hz、物理補間は有効。
+- 物理更新は 120 Hz、プロジェクト設定の物理補間は有効。
+- シーンのルート（`GameSession`）で `physics_interpolation_mode` を無効にし、`Ball` や `Enemy` など物理更新で位置を動かすノードだけ個別に有効にする。
 - 1 プレイのシミュレーションは各ノードの `_physics_process()` ではなく、`GameSession.advance()` から順序を制御して更新する。
-- 位置を瞬間的に変更・再配置するノードは `reset_physics_interpolation()` を呼ぶ。
-- カメラや VFX など、フレーム更新で直接位置を動かすノードは `physics_interpolation_mode` を無効にする。
+- 物理補間を有効にしたノードの位置を瞬間的に変更・再配置するときは `reset_physics_interpolation()` を呼ぶ。
 
 ## 描画
 

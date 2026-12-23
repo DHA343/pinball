@@ -18,6 +18,7 @@
 [ext_resource type="Script" uid="uid://b2vmsfy0r20hs" path="res://debug/debug_collision_overlay.gd" id="31_collision_overlay"]
 
 [node name="GameSession" type="Node2D" unique_id=2043606413]
+physics_interpolation_mode = 2
 script = ExtResource("1_main")
 
 [node name="Background" parent="." unique_id=521017197 node_paths=PackedStringArray("boundary") instance=ExtResource("27_background")]
@@ -26,7 +27,6 @@ boundary = NodePath("../Playfield/Boundary")
 
 [node name="Camera2D" type="Camera2D" parent="." unique_id=2147166883]
 process_priority = -10
-physics_interpolation_mode = 2
 anchor_mode = 0
 script = ExtResource("28_camera")
 

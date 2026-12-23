@@ -3,7 +3,6 @@
 [ext_resource type="Script" path="res://vfx/damage_number/damage_number.gd" id="1_damage_number"]
 
 [node name="DamageNumber" type="Node2D"]
-physics_interpolation_mode = 2
 script = ExtResource("1_damage_number")
 
 [node name="Label" type="Label" parent="."]
