@@ -3,23 +3,13 @@ extends RefCounted
 var _bounds: Rect2
 var _passage: Dictionary
 var _layout_revision: int = -1
-var _field_transform: Transform2D = Transform2D.IDENTITY
-var _area: PackedVector2Array = PackedVector2Array()
 var _has_snapshot: bool = false
 
 
 func refresh(field: Playfield, area: PackedVector2Array, passage: Dictionary) -> void:
-	if (
-		_has_snapshot
-		and _layout_revision == field.layout_revision
-		and _field_transform == field.global_transform
-		and _area == area
-		and _passage == passage
-	):
+	if _has_snapshot and _layout_revision == field.layout_revision:
 		return
 	_layout_revision = field.layout_revision
-	_field_transform = field.global_transform
-	_area = area
 	_passage = passage
 	_has_snapshot = true
 	if area.is_empty():

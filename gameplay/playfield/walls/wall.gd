@@ -37,7 +37,7 @@ const Outline = preload("res://gameplay/playfield/playfield_outline.gd")
 		if outline and outline.changed.is_connected(_outline_changed):
 			outline.changed.disconnect(_outline_changed)
 		outline = value
-		if outline:
+		if Engine.is_editor_hint() and outline:
 			outline.changed.connect(_outline_changed)
 		_outline_changed()
 
@@ -61,7 +61,7 @@ func _exit_tree() -> void:
 func _ready() -> void:
 	super._ready()
 
-	if outline and not outline.changed.is_connected(_outline_changed):
+	if Engine.is_editor_hint() and outline and not outline.changed.is_connected(_outline_changed):
 		outline.changed.connect(_outline_changed)
 	_prepare_collision()
 	_rebuild()

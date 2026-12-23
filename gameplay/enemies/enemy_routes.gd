@@ -15,11 +15,12 @@ var _boundary: Boundary
 var _maps: Dictionary[float, RID] = {}
 var _regions: Dictionary[float, RID] = {}
 var _layout_revision: int = -1
-var _field_transform: Transform2D = Transform2D.IDENTITY
 var _has_snapshot: bool = false
 
 
 func _exit_tree() -> void:
+	if is_instance_valid(_boundary) and _boundary.area_changed.is_connected(_update_area):
+		_boundary.area_changed.disconnect(_update_area)
 	_clear_maps()
 
 
@@ -29,24 +30,17 @@ func setup(field: Playfield) -> void:
 
 
 func refresh() -> void:
-	var boundary := _field.get_boundary() as Boundary
-	var layout_changed := (
-		not _has_snapshot
-		or _layout_revision != _field.layout_revision
-		or _field_transform != _field.global_transform
-		or boundary != _boundary
-	)
-	if not layout_changed:
+	if _has_snapshot and _layout_revision == _field.layout_revision:
 		return
+	var boundary := _field.get_boundary() as Boundary
 	if boundary != _boundary:
-		if is_instance_valid(_boundary):
+		if is_instance_valid(_boundary) and _boundary.area_changed.is_connected(_update_area):
 			_boundary.area_changed.disconnect(_update_area)
 		_boundary = boundary
 		if boundary:
 			boundary.area_changed.connect(_update_area)
 	_update_area()
 	_layout_revision = _field.layout_revision
-	_field_transform = _field.global_transform
 	_has_snapshot = true
 	_invalidate()
 

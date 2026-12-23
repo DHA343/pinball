@@ -3,6 +3,7 @@ extends RefCounted
 
 const Outline = preload("res://gameplay/playfield/playfield_outline.gd")
 const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
+const Contour = preload("res://gameplay/playfield/boundary/boundary_contour.gd")
 const HALF := &"_playfield_half"
 const AXIS_EPSILON := 0.001
 
@@ -182,6 +183,84 @@ static func remove_shared(data: Dictionary, index: int) -> void:
 
 static func _join_seam(bulge: float) -> float:
 	return tan(clampf(2.0 * atan(bulge), -PI * 0.25, PI * 0.25))
+
+
+static func half_outline(half: Variant) -> Outline:
+	if half is Dictionary and half.get("outline") is Outline:
+		return half.get("outline") as Outline
+	return null
+
+
+static func valid_boundary_mirror(half: Variant, outline: Outline) -> bool:
+	if not half is Dictionary or not outline:
+		return false
+	var source := half_outline(half)
+	if not source or not half.has_all(["begin", "end", "first", "last"]):
+		return false
+	if (
+		not half.first is bool
+		or not half.last is bool
+		or not Contour.data_error(source, 2).is_empty()
+	):
+		return false
+	if half.has("begin_section") and not half.begin_section is Dictionary:
+		return false
+	if (
+		not half.first
+		and (
+			not half.get("begin_section") is Dictionary or not half.begin_section.get("kind") is int
+		)
+	):
+		return false
+	for key in ["begin", "end"]:
+		var bulge: Variant = half[key]
+		if typeof(bulge) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(bulge):
+			return false
+	if (
+		(half.first and absf(source.points[0].x) > AXIS_EPSILON)
+		or (half.last and absf(source.points[-1].x) > AXIS_EPSILON)
+	):
+		return false
+	if not valid_half(half, true, Transform2D.IDENTITY):
+		return false
+	return _matches_outline(compose(half, true, Transform2D.IDENTITY), outline)
+
+
+static func _matches_outline(expected: Outline, actual: Outline) -> bool:
+	var n := expected.points.size()
+	if (
+		actual.points.size() != n
+		or actual.radii.size() != n
+		or actual.bulges.size() != n
+		or actual.sections.size() != n
+	):
+		return false
+	for i in n:
+		if (
+			expected.points[i].distance_to(actual.points[i]) > Contour.EPSILON
+			or not is_equal_approx(expected.radii[i], actual.radii[i])
+			or not is_equal_approx(expected.bulges[i], actual.bulges[i])
+			or not _same_settings(expected.sections[i], actual.sections[i])
+		):
+			return false
+	return true
+
+
+static func _same_settings(a: Dictionary, b: Dictionary) -> bool:
+	if a.size() != b.size():
+		return false
+	for key in a:
+		if not b.has(key):
+			return false
+		if a[key] is float and b[key] is float:
+			if not is_equal_approx(a[key], b[key]):
+				return false
+		elif a[key] is Dictionary and b[key] is Dictionary and key == "flipper":
+			if not _same_settings(a[key], b[key]):
+				return false
+		elif a[key] != b[key]:
+			return false
+	return true
 
 
 static func _reverse_open_half(shape: Outline) -> Outline:

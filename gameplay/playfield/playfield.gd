@@ -16,7 +16,8 @@ var _walls: Array[StaticBody2D] = []
 
 func register_flipper(item: Flipper) -> void:
 	_flippers.append(item)
-	item.edited.connect(_mark_layout_changed)
+	if Engine.is_editor_hint():
+		item.edited.connect(_mark_layout_changed)
 	_mark_layout_changed()
 
 
@@ -33,7 +34,8 @@ func get_flippers() -> Array[Flipper]:
 
 func register_bumper(item: StaticBody2D) -> void:
 	_bumpers.append(item)
-	item.edited.connect(_mark_layout_changed)
+	if Engine.is_editor_hint():
+		item.edited.connect(_mark_layout_changed)
 	item.hit.connect(_on_bumper_hit.bind(item))
 	_mark_layout_changed()
 
@@ -54,7 +56,8 @@ func get_bumpers() -> Array[StaticBody2D]:
 
 func register_wall(item: StaticBody2D) -> void:
 	_walls.append(item)
-	item.edited.connect(_mark_layout_changed)
+	if Engine.is_editor_hint():
+		item.edited.connect(_mark_layout_changed)
 	_mark_layout_changed()
 
 

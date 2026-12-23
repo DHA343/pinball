@@ -34,13 +34,15 @@ func _enter_tree() -> void:
 	if _field:
 		_field.register_boundary(self)
 		_field.boundaries_changed.connect(_refresh)
-	set_notify_transform(true)
 	# 初回と request_ready() 後は Wall._ready() が構築する。通常の再追加ではここで復元する。
 	if is_node_ready():
 		_rebuild()
 
 
 func _exit_tree() -> void:
+	if _source and _source.changed.is_connected(refresh_validity):
+		_source.changed.disconnect(refresh_validity)
+	_source = null
 	if _field:
 		_field.boundaries_changed.disconnect(_refresh)
 		_field.unregister_boundary(self)
@@ -50,15 +52,25 @@ func _exit_tree() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_TRANSFORM_CHANGED and is_node_ready() and is_inside_tree():
-		refresh_validity()
+	if (
+		Engine.is_editor_hint()
+		and what == NOTIFICATION_TRANSFORM_CHANGED
+		and is_node_ready()
+		and is_inside_tree()
+	):
+		_refresh_validity(false)
 
 
 func refresh_validity() -> void:
+	_refresh_validity(true)
+
+
+func _refresh_validity(emit_edited: bool) -> void:
 	_mirror_valid = _check_mirror()
 	if is_inside_tree() and _problem() != problem:
 		_refresh()
-		edited.emit()
+		if emit_edited:
+			edited.emit()
 
 
 func _restitution_changed() -> void:
@@ -106,85 +118,19 @@ func apply_shape(shape: Outline, half: Variant) -> void:
 
 
 func _check_mirror() -> bool:
-	var half: Variant = get_meta(Symmetry.HALF, {})
-	var source: Outline
-	if half is Dictionary:
-		source = half.get("outline") as Outline if half.get("outline") is Outline else null
+	if not Engine.is_editor_hint():
+		return true
+	var half: Variant = get_meta(Symmetry.HALF, null)
+	var source := Symmetry.half_outline(half)
 	if _source != source:
-		if _source:
+		if _source and _source.changed.is_connected(refresh_validity):
 			_source.changed.disconnect(refresh_validity)
 		_source = source
 		if source:
 			source.changed.connect(refresh_validity)
 	if not has_meta(Symmetry.HALF):
 		return true
-	if not source or not outline or not half.has_all(["begin", "end", "first", "last"]):
-		return false
-	if (
-		not half.first is bool
-		or not half.last is bool
-		or not Contour.data_error(source, 2).is_empty()
-	):
-		return false
-	if half.has("begin_section") and not half.begin_section is Dictionary:
-		return false
-	if (
-		not half.first
-		and (
-			not half.get("begin_section") is Dictionary or not half.begin_section.get("kind") is int
-		)
-	):
-		return false
-	for key in ["begin", "end"]:
-		var bulge: Variant = half[key]
-		if typeof(bulge) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(bulge) or absf(bulge) > 1:
-			return false
-	if (
-		(half.first and absf(source.points[0].x) > Symmetry.AXIS_EPSILON)
-		or (half.last and absf(source.points[-1].x) > Symmetry.AXIS_EPSILON)
-	):
-		return false
-	if not Symmetry.valid_half(half, true, Transform2D.IDENTITY):
-		return false
-	var expected := Symmetry.compose(half, true, Transform2D.IDENTITY)
-	return _matches(expected)
-
-
-func _matches(expected: Outline) -> bool:
-	var n := expected.points.size()
-	if (
-		outline.points.size() != n
-		or outline.radii.size() != n
-		or outline.bulges.size() != n
-		or outline.sections.size() != n
-	):
-		return false
-	for i in n:
-		if (
-			expected.points[i].distance_to(outline.points[i]) > Contour.EPSILON
-			or not is_equal_approx(expected.radii[i], outline.radii[i])
-			or not is_equal_approx(expected.bulges[i], outline.bulges[i])
-			or not _same_settings(expected.sections[i], outline.sections[i])
-		):
-			return false
-	return true
-
-
-func _same_settings(a: Dictionary, b: Dictionary) -> bool:
-	if a.size() != b.size():
-		return false
-	for key in a:
-		if not b.has(key):
-			return false
-		if a[key] is float and b[key] is float:
-			if not is_equal_approx(a[key], b[key]):
-				return false
-		elif a[key] is Dictionary and b[key] is Dictionary and key == "flipper":
-			if not _same_settings(a[key], b[key]):
-				return false
-		elif a[key] != b[key]:
-			return false
-	return true
+	return Symmetry.valid_boundary_mirror(half, outline)
 
 
 func _problem() -> String:
@@ -193,7 +139,7 @@ func _problem() -> String:
 	if _field.get_boundary() != self:
 		return "Boundary が複数ある。1つだけ残す"
 	if top_level or not transform.is_equal_approx(Transform2D.IDENTITY):
-		return "Boundary の Reset Transformする"
+		return "Boundary の Transform をリセットする"
 	var basis := _field.global_transform
 	if (
 		not basis.is_finite()
@@ -235,8 +181,11 @@ func _sync_flippers() -> void:
 			or i >= outline.sections.size()
 			or outline.kind(i) != Outline.Kind.FLIPPER
 		):
-			flippers[i].free()
+			var removed: Flipper = flippers[i]
 			flippers.erase(i)
+			if removed.get_parent() == self:
+				remove_child(removed)
+			removed.queue_free()
 	if not problem.is_empty():
 		return
 	for i in outline.sections.size():
@@ -295,7 +244,7 @@ func _build_collision() -> void:
 
 
 func restitution_for_shape(index: int) -> float:
-	if index < 0 or not _problem().is_empty():
+	if index < 0 or not problem.is_empty():
 		return -1.0
 	for id in _owners:
 		if shape_owner_get_shape_index(id, 0) == index:
@@ -321,31 +270,24 @@ func on_ball_contact(
 
 
 func play_area() -> PackedVector2Array:
-	return _area.duplicate() if _problem().is_empty() else PackedVector2Array()
+	return _area.duplicate() if is_inside_tree() and problem.is_empty() else PackedVector2Array()
 
 
 ## 本番盤面で使う直線の通路。端点と外向き法線はワールド座標で返す。
 func passage() -> Dictionary:
-	if not _problem().is_empty():
+	if not is_inside_tree() or not problem.is_empty() or not contour or not outline:
 		return {}
 	for i in outline.sections.size():
-		if outline.kind(i) != Outline.Kind.PASSAGE or outline.bulges[i] != 0.0:
+		if (
+			outline.kind(i) != Outline.Kind.PASSAGE
+			or absf(outline.bulges[i]) >= Outline.ARC_EPSILON
+		):
 			continue
 		var a := to_global(outline.points[i])
 		var b := to_global(outline.points[(i + 1) % outline.points.size()])
 		var normal := (b - a).orthogonal().normalized()
 		return {"a": a, "b": b, "normal": normal if contour.clockwise else -normal}
 	return {}
-
-
-func contains_point(point: Vector2) -> bool:
-	return _problem().is_empty() and Geometry2D.is_point_in_polygon(point, _area)
-
-
-func section_for_segment(index: int) -> int:
-	if not _problem().is_empty() or index < 0 or index >= contour.sources.size():
-		return -1
-	return contour.sources[index]
 
 
 func _get_configuration_warnings() -> PackedStringArray:
