@@ -21,7 +21,7 @@ func detect(
 	var hits: Array[Contact] = []
 	var contacts: Dictionary[int, bool] = {}
 	for hurtbox: Hurtbox in hurtboxes:
-		if not is_instance_valid(hurtbox) or hurtbox.collision.disabled:
+		if not is_instance_valid(hurtbox) or not hurtbox.is_active():
 			continue
 		var rectangle := hurtbox.collision.shape as RectangleShape2D
 		if rectangle != null:

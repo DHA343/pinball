@@ -10,6 +10,7 @@ signal repositioned
 const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
 const BallVisual = preload("res://gameplay/balls/ball_visual.gd")
 const BallOutline = preload("res://gameplay/balls/ball_outline.gd")
+const BallTrail = preload("res://gameplay/balls/ball_trail.gd")
 const MAX_CONTACTS: int = BallMotion.MAX_CONTACTS
 const CONTACT_MARGIN: float = BallMotion.CONTACT_MARGIN
 const SWEEP_SEPARATION: float = BallMotion.SEPARATION_MARGIN
@@ -69,6 +70,7 @@ var _drained_visuals: Array[CanvasItem]
 @onready var _shadow: DropShadow = get_node_or_null("DropShadow") as DropShadow
 @onready var _sphere: BallVisual = get_node_or_null("Sphere") as BallVisual
 @onready var _aura_outline: BallOutline = get_node_or_null("Outline") as BallOutline
+@onready var _trail: BallTrail = get_node_or_null("Trail") as BallTrail
 
 
 static func reflected_velocity(
@@ -90,6 +92,12 @@ func _ready() -> void:
 	if _sphere != null and not Engine.is_editor_hint():
 		traveled.connect(_sphere.record_travel)
 		repositioned.connect(_sphere.reset_roll)
+	if _trail != null and not Engine.is_editor_hint():
+		_trail.delay_provider = get_interpolation_delay
+		traveled.connect(_trail.record_travel)
+		repositioned.connect(_trail.clear)
+		_trail.head_color_changed.connect(_on_trail_head_color_changed)
+		_trail.sync_head_color()
 
 
 func _draw() -> void:
@@ -140,18 +148,11 @@ func get_interpolation_delay() -> float:
 func advance(
 	delta: float,
 	swings: Array[Flipper.Swing] = [],
-	enemies: Array[Enemy] = [],
+	hurtboxes: Array[Hurtbox] = [],
 ) -> void:
-	if not active:
-		return
-	_sync_motion()
-	_motion.segment_traveled = _on_segment_traveled.bind(Enemy.hurtboxes(enemies))
-	_motion.advance(delta, swings, substeps)
-	_motion.segment_traveled = Callable()
-	_physics_time += delta
-	if _sphere != null:
-		_sphere.finish_step(delta)
-		_sphere.set_knockback_active(can_apply_flip_knockback())
+	if active:
+		_advance_motion(delta, swings, hurtboxes)
+	_advance_visuals(delta)
 
 
 func can_apply_flip_knockback(hit_time: float = 0.0) -> bool:
@@ -194,6 +195,32 @@ func _on_trajectory_changed(is_flip: bool, time_in_step: float) -> void:
 	)
 
 
+func _on_trail_head_color_changed(head_color: Color) -> void:
+	aura_color = head_color
+
+
+func _advance_motion(
+	delta: float,
+	swings: Array[Flipper.Swing],
+	hurtboxes: Array[Hurtbox],
+) -> void:
+	_sync_motion()
+	_motion.segment_traveled = _on_segment_traveled.bind(hurtboxes)
+	_motion.advance(delta, swings, substeps)
+	_motion.segment_traveled = Callable()
+	_physics_time += delta
+
+
+func _advance_visuals(delta: float) -> void:
+	if active and _sphere != null:
+		_sphere.finish_step(delta)
+		_sphere.set_knockback_active(can_apply_flip_knockback())
+	if _trail != null:
+		# top_level の軌跡がボール本体に重ならないよう、一段奥に描く。
+		_trail.z_index = z_index - 1
+		_trail.advance(delta)
+
+
 func _record_contact(point: Vector2, normal: Vector2) -> void:
 	last_contact = point
 	last_normal = normal
@@ -217,6 +244,8 @@ func _refresh_shape() -> void:
 	if _aura_outline != null:
 		_aura_outline.radius = radius
 		_aura_outline.position = local_center
+	if _trail != null:
+		_trail.radius = radius
 
 
 func _sync_motion() -> void:

@@ -6,6 +6,7 @@ signal bumper_hit(center: Vector2)
 const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
 const ExitCheck = preload("res://gameplay/playfield/playfield_exit_check.gd")
 const BumperFlash = preload("res://gameplay/playfield/bumpers/bumper_flash.gd")
+const ShotGuide = preload("res://gameplay/shot_guide/shot_guide.gd")
 const BUMPER_HIT_SOUND = preload("res://gameplay/playfield/bumpers/bumper_hit_cue.tres")
 const WAVE = preload("res://gameplay/attacks/shockwaves/shockwave.tscn")
 
@@ -24,6 +25,7 @@ var _respawn_remaining: float = 0.0
 @onready var crowd: EnemyCrowd = $EnemyCrowd
 @onready var _damage_numbers: DamageNumberSpawner = $DamageNumbers/Spawner
 @onready var _shockwaves: Node2D = $Shockwaves
+@onready var _shot_guide: ShotGuide = $ShotGuide
 
 
 func _ready() -> void:
@@ -49,15 +51,16 @@ func advance(delta: float) -> void:
 	_exit.refresh(field, routes.area, routes.passage)
 	var left_pressed := Input.is_action_pressed(&"pinball_left")
 	var right_pressed := Input.is_action_pressed(&"pinball_right")
+	var flippers := field.get_flippers()
 	var swings: Array[Flipper.Swing] = []
-	for item in field.get_flippers():
+	for item in flippers:
 		var pressed := left_pressed if item.input_side == Flipper.InputSide.LEFT else right_pressed
 		swings.append(item.plan_motion(pressed))
 	for swing in swings:
 		(swing.flipper as Flipper).apply_motion(delta, swing)
 	_advance_enemies(delta)
+	ball.advance(delta, swings, Enemy.hurtboxes(enemies))
 	if ball.active:
-		ball.advance(delta, swings, enemies)
 		if ball in _escaped or _exit.out_of_bounds(ball.center_position):
 			ball.drain()
 			_respawn_remaining = respawn_delay
@@ -78,6 +81,7 @@ func advance(delta: float) -> void:
 		for wave: Shockwave in _shockwaves.get_children():
 			if not wave.is_queued_for_deletion():
 				wave.advance(delta, hurtboxes)
+	_shot_guide.advance(ball, flippers)
 
 
 func place_ball(point: Vector2, initial_velocity: Vector2 = Vector2.ZERO) -> void:
@@ -91,7 +95,7 @@ func reset_ball() -> void:
 
 ## 予測した打球の方向付き速度をワールド座標系で返す。予測できない場合はゼロベクトルを返す。
 func predict_shot() -> Vector2:
-	return $ShotGuide.predict_shot()
+	return _shot_guide.predict_shot(ball, field.get_flippers())
 
 
 func _advance_enemies(delta: float) -> void:

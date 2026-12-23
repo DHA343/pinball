@@ -1,38 +1,33 @@
 extends Line2D
 
+signal head_color_changed(color: Color)
+
 const History = preload("res://gameplay/balls/ball_trail_history.gd")
 
 @export_range(0.01, 0.40, 0.01, "suffix:s") var lifetime: float = 0.15
 @export_range(0.25, 2.0, 0.05, "suffix:×") var width_scale: float = 1.0
 @export_range(0.0, 0.40, 0.01, "suffix:s") var width_hold: float = 0.02
 
+var radius: float = 15.0
+var delay_provider: Callable
 var _history: History = History.new()
 var _widths: Curve = Curve.new()
 var _ages: Gradient = Gradient.new()
-
-@onready var _ball: Ball = get_parent() as Ball
 
 
 func _ready() -> void:
 	width_curve = _widths
 	gradient = _ages
-	_ball.traveled.connect(_on_ball_traveled)
-	_ball.repositioned.connect(_on_ball_repositioned)
 	if texture is GradientTexture1D:
-		texture.changed.connect(_sync_outline_color)
-		_sync_outline_color()
-
-
-func _physics_process(delta: float) -> void:
-	_history.advance(delta, lifetime)
+		texture.changed.connect(sync_head_color)
+		sync_head_color()
 
 
 func _process(_delta: float) -> void:
 	if _history.is_empty() and get_point_count() == 0:
 		return
-	# top_level の軌跡がボール本体に重ならないよう、一段奥に描く。
-	z_index = _ball.z_index - 1
-	var samples := _history.visible_samples(_ball.get_interpolation_delay(), lifetime, width_hold)
+	var delay: float = delay_provider.call() if delay_provider.is_valid() else 0.0
+	var samples := _history.visible_samples(delay, lifetime, width_hold)
 	var centers := PackedVector2Array()
 	var profile := PackedVector2Array()
 	for sample in samples:
@@ -65,25 +60,29 @@ func _process(_delta: float) -> void:
 		ages.append(Color(1.0, 1.0, 1.0, profile[index].y - root_age))
 	_ages.offsets = offsets
 	_ages.colors = ages
-	width = _ball.radius * width_scale * 2.0
+	width = radius * width_scale * 2.0
 	points = centers
 
 
-func _on_ball_traveled(
+func advance(delta: float) -> void:
+	_history.advance(delta, lifetime)
+
+
+func record_travel(
 	start: Vector2,
 	end: Vector2,
 	start_time: float,
 	end_time: float,
 ) -> void:
-	_history.record(start, end, start_time, end_time, _ball.radius / 3.0)
+	_history.record(start, end, start_time, end_time, radius / 3.0)
 
 
-func _on_ball_repositioned() -> void:
+func clear() -> void:
 	_history.clear()
 	clear_points()
 
 
-func _sync_outline_color() -> void:
+func sync_head_color() -> void:
 	var palette := texture as GradientTexture1D
 	if palette != null and palette.gradient != null:
-		_ball.aura_color = palette.gradient.sample(0.0)
+		head_color_changed.emit(palette.gradient.sample(0.0))

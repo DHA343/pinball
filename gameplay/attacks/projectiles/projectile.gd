@@ -141,7 +141,7 @@ func _check_hits(previous_position: Vector2, duration: float, enemies: Array[Ene
 	for contact: CircleSweep.Contact in contacts:
 		if not is_instance_valid(contact.hurtbox):
 			continue
-		var enemy := contact.hurtbox.get_parent() as Enemy
+		var enemy := contact.hurtbox.target as Enemy
 		_age = start_age + duration * contact.fraction
 		if not _can_rehit(enemy):
 			continue

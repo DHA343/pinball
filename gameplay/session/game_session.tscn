@@ -33,9 +33,8 @@ script = ExtResource("28_camera")
 [node name="Playfield" parent="." instance=ExtResource("2_field")]
 position = Vector2(960, 6)
 
-[node name="ShotGuide" type="Node2D" parent="." unique_id=1909654514 node_paths=PackedStringArray("session")]
+[node name="ShotGuide" type="Node2D" parent="." unique_id=1909654514]
 script = ExtResource("14_guide")
-session = NodePath("..")
 
 [node name="Actors" type="Node2D" parent="." unique_id=912429531]
 y_sort_enabled = true
