@@ -1,6 +1,9 @@
 @tool
 extends "res://gameplay/playfield/playfield_object.gd"
 
+signal hit(point: Vector2)
+
+const BumperFlash = preload("res://gameplay/playfield/bumpers/bumper_flash.gd")
 const RADIUS_RANGE := Vector2(4, 120)
 
 @export_group("Shape")
@@ -27,6 +30,20 @@ const RADIUS_RANGE := Vector2(4, 120)
 		edited.emit()
 
 var _circle: CircleShape2D
+var _field: Playfield
+var _flash: BumperFlash
+
+
+func _enter_tree() -> void:
+	_field = get_playfield()
+	if _field:
+		_field.register_bumper(self)
+
+
+func _exit_tree() -> void:
+	if _field:
+		_field.unregister_bumper(self)
+		_field = null
 
 
 func _ready() -> void:
@@ -50,3 +67,12 @@ func rebound_velocity(velocity: Vector2, normal: Vector2) -> Vector2:
 		return velocity
 	var outgoing := maxf(incoming, min_rebound_speed)
 	return velocity + normal * (incoming + outgoing)
+
+
+func trigger_hit(point: Vector2) -> void:
+	if not is_instance_valid(_flash):
+		_flash = BumperFlash.new()
+		_flash.name = "Flash"
+		add_child(_flash)
+	_flash.play(radius)
+	hit.emit(point)

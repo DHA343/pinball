@@ -5,6 +5,7 @@
 [ext_resource type="Script" path="res://gameplay/combat/hurtbox.gd" id="3"]
 
 [ext_resource type="PackedScene" path="res://rendering/drop_shadow/drop_shadow.tscn" id="4_shadow"]
+[ext_resource type="Script" path="res://gameplay/enemies/enemy_visual.gd" id="5_visual"]
 
 [sub_resource type="CircleShape2D" id="Body"]
 radius = 30.0
@@ -35,3 +36,6 @@ shape = SubResource("Body")
 [node name="DropShadow" parent="." instance=ExtResource("4_shadow")]
 position = Vector2(0, 4)
 size = Vector2(45, 18)
+
+[node name="Visual" type="Node2D" parent="."]
+script = ExtResource("5_visual")

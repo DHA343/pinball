@@ -2,7 +2,6 @@
 class_name Ball
 extends CharacterBody2D
 
-signal bumper_hit(bumper: StaticBody2D, point: Vector2)
 signal bounced(point: Vector2, normal: Vector2)
 signal traveled(start: Vector2, end: Vector2, start_time: float, end_time: float)
 signal repositioned
@@ -83,7 +82,6 @@ static func reflected_velocity(
 
 
 func _ready() -> void:
-	_motion.bumper_hit = bumper_hit.emit
 	_motion.contact_recorded = _record_contact
 	_motion.trajectory_changed = _on_trajectory_changed
 	_refresh_shape()
@@ -252,7 +250,7 @@ func _refresh_shape() -> void:
 	if _aura_outline != null:
 		_aura_outline.radius = radius
 		_aura_outline.position = local_center
-	if _trail != null:
+	if _trail != null and not Engine.is_editor_hint():
 		_trail.radius = radius
 
 

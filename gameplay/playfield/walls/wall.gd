@@ -17,8 +17,6 @@ const Outline = preload("res://gameplay/playfield/playfield_outline.gd")
 		if restitution == value:
 			return
 		restitution = value
-		if physics_material_override:
-			physics_material_override.bounce = restitution
 		_restitution_changed()
 		edited.emit()
 @export_group("Appearance")
@@ -45,6 +43,28 @@ const Outline = preload("res://gameplay/playfield/playfield_outline.gd")
 
 var line: PackedVector2Array
 var _collider: CollisionShape2D
+var _wall_field: Playfield
+
+
+func _enter_tree() -> void:
+	_wall_field = get_playfield()
+	if _wall_field:
+		_wall_field.register_wall(self)
+
+
+func _exit_tree() -> void:
+	if _wall_field:
+		_wall_field.unregister_wall(self)
+		_wall_field = null
+
+
+func _ready() -> void:
+	super._ready()
+
+	if outline and not outline.changed.is_connected(_outline_changed):
+		outline.changed.connect(_outline_changed)
+	_prepare_collision()
+	_rebuild()
 
 
 func _restitution_changed() -> void:
@@ -58,18 +78,6 @@ func _always_closed() -> bool:
 func _outline_changed() -> void:
 	_rebuild()
 	edited.emit()
-
-
-func _ready() -> void:
-	super._ready()
-
-	if outline and not outline.changed.is_connected(_outline_changed):
-		outline.changed.connect(_outline_changed)
-	if not Engine.is_editor_hint():
-		physics_material_override = PhysicsMaterial.new()
-		physics_material_override.bounce = restitution
-	_prepare_collision()
-	_rebuild()
 
 
 func _prepare_collision() -> void:

@@ -10,6 +10,7 @@ signal damaged(amount: float, point: Vector2, knockback_velocity: Vector2)
 enum ExitReason { KILLED, ESCAPED, OUT_OF_BOUNDS }
 
 const MAX_CONTACTS: int = 8
+const EnemyVisual = preload("res://gameplay/enemies/enemy_visual.gd")
 
 @export_group("Body")
 @export_range(6.0, 72.0, 1.5, "suffix:px") var radius: float = 30.0:
@@ -33,15 +34,9 @@ const MAX_CONTACTS: int = 8
 @export_range(0.01, 2.0, 0.01, "suffix:s") var knockback_duration: float = 0.24
 
 @export_group("Presentation")
-@export var full_health_color: Color = Color(0.2, 0.7, 1.0)
-@export var low_health_color: Color = Color(1.0, 0.3, 0.3)
 @export var death_cue: SoundCue
 ## 出現時の拡大演出の時間。この間は被弾および追尾の対象にならない。
 @export_range(0.01, 1.0, 0.01, "suffix:s") var grow_duration: float = 0.12
-@export_range(1.0, 2.0, 0.05) var spawn_peak: float = 1.3
-@export_range(0.0, 1.0, 0.05) var hit_scale_pull: float = 0.25
-@export_range(10.0, 500.0, 10.0) var spring_stiffness: float = 200.0
-@export_range(0.0, 40.0, 1.0) var spring_damping: float = 10.0
 
 ## ワールド座標上の円の中心。ルート原点は接地点に置く。
 var center_position: Vector2:
@@ -63,12 +58,11 @@ var _stagger_remaining: float = 0.0
 var _knockback_initial: Vector2 = Vector2.ZERO
 var _knockback_elapsed: float = 0.0
 var _spawn_elapsed: float = 0.0
-var _visual_scale: float = 1.0
-var _spring_velocity: float = 0.0
 
 @onready var hurtbox: Hurtbox = $Hurtbox
 @onready var _collision: CollisionShape2D = $CollisionShape2D
 @onready var _shadow: DropShadow = $DropShadow
+@onready var _visual: EnemyVisual = get_node_or_null("Visual") as EnemyVisual
 
 
 static func hurtboxes(enemies: Array[Enemy]) -> Array[Hurtbox]:
@@ -82,15 +76,10 @@ static func hurtboxes(enemies: Array[Enemy]) -> Array[Hurtbox]:
 func _ready() -> void:
 	hurtbox.receiver = _receive_hit
 	current_health = max_health
-	_visual_scale = 1.0 if Engine.is_editor_hint() else 0.1
+	if _visual != null:
+		_visual.health_ratio = 1.0
+		_visual.reset(Engine.is_editor_hint())
 	_refresh_shape()
-
-
-func _draw() -> void:
-	var ratio := clampf(current_health / max_health, 0.0, 1.0)
-	draw_circle(
-		Vector2.UP * radius, radius * _visual_scale, low_health_color.lerp(full_health_color, ratio)
-	)
 
 
 func start(routes: EnemyRoutes) -> void:
@@ -101,7 +90,9 @@ func start(routes: EnemyRoutes) -> void:
 func prepare(delta: float) -> void:
 	if not active:
 		return
-	_advance_presentation(delta)
+	_spawn_elapsed += delta
+	if _visual != null:
+		_visual.advance(delta, _spawn_elapsed, grow_duration)
 	if _stagger_remaining > 0.0:
 		_stagger_remaining = maxf(0.0, _stagger_remaining - delta)
 		return
@@ -163,9 +154,9 @@ func _receive_hit(hit: HitData) -> bool:
 		_knockback_initial = (knockback_velocity() + impulse_velocity).limit_length(max_knockback)
 		_knockback_elapsed = 0.0
 	_spawn_elapsed = grow_duration
-	_visual_scale = 1.0 + hit_scale_pull
-	_spring_velocity = 0.0
-	queue_redraw()
+	if _visual != null:
+		_visual.health_ratio = current_health / max_health
+		_visual.play_hit()
 	damaged.emit(hit.damage, hit.point, _knockback_initial if applies_knockback else Vector2.ZERO)
 	if current_health <= 0.0:
 		if death_cue != null:
@@ -205,23 +196,7 @@ func _route_velocity(delta: float) -> Vector2:
 	return Vector2.ZERO
 
 
-func _advance_presentation(delta: float) -> void:
-	var was_growing := _spawn_elapsed < grow_duration
-	_spawn_elapsed += delta
-	if was_growing:
-		var ratio := clampf(_spawn_elapsed / grow_duration, 0.0, 1.0)
-		_visual_scale = lerpf(0.1, spawn_peak, 1.0 - (1.0 - ratio) * (1.0 - ratio))
-	else:
-		_spring_velocity += (
-			(-spring_stiffness * (_visual_scale - 1.0) - spring_damping * _spring_velocity) * delta
-		)
-		_spring_velocity = clampf(_spring_velocity, -10.0, 10.0)
-		_visual_scale += _spring_velocity * delta
-	queue_redraw()
-
-
 func _refresh_shape() -> void:
-	queue_redraw()
 	if is_node_ready():
 		var circle := CircleShape2D.new()
 		circle.radius = radius
@@ -231,3 +206,5 @@ func _refresh_shape() -> void:
 		_collision.position = local_center
 		hurtbox.position = local_center
 		_shadow.size = Vector2(1.5, 0.6) * radius
+		if _visual != null:
+			_visual.radius = radius

@@ -10,7 +10,12 @@ var editor_outline := false:
 	set(value):
 		if editor_outline != value:
 			editor_outline = value
+			_editor_outline_changed()
 			queue_redraw()
+
+
+func _editor_outline_changed() -> void:
+	pass
 
 
 # 旧シーンのノードに保存された独自プロパティだけを読み替える。

@@ -15,6 +15,7 @@ enum ShotMode {
 	CUSTOM,
 }
 
+const FlipperVisual = preload("res://gameplay/playfield/flippers/flipper_visual.gd")
 const CONTACT_EPSILON := 0.0001
 const TIME_EPSILON := 1.0e-12
 const DEFAULTS := {
@@ -124,8 +125,6 @@ var restitution: float = DEFAULTS.restitution:
 		if restitution == value or not _in_range(value, LIMITS.restitution):
 			return
 		restitution = value
-		if physics_material_override:
-			physics_material_override.bounce = restitution
 		edited.emit()
 
 @export_group("Shot")
@@ -172,6 +171,7 @@ var angular_velocity: float = 0.0
 var _offset: float = 0.0
 var _field: Playfield
 var _collider: CollisionShape2D
+var _visual: FlipperVisual
 var _reach: float
 var _configuring: bool = false
 var _dirty: bool = false
@@ -236,23 +236,21 @@ func _ready() -> void:
 	super._ready()
 	if is_instance_valid(_collider):
 		return
-	if not Engine.is_editor_hint():
-		physics_material_override = PhysicsMaterial.new()
-		physics_material_override.bounce = restitution
 	_collider = CollisionShape2D.new()
 	_collider.visible = not Engine.is_editor_hint()
 	_collider.debug_color = Color("#71ddf568")
 	_collider.shape = ConvexPolygonShape2D.new()
 	add_child(_collider, false, Node.INTERNAL_MODE_BACK)
+	_visual = FlipperVisual.new()
+	_visual.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	add_child(_visual, false, Node.INTERNAL_MODE_BACK)
+	_editor_outline_changed()
 	_rebuild()
 
 
-func _draw() -> void:
-	if Engine.is_editor_hint() and editor_outline:
-		return
-	if not polygon.is_empty():
-		draw_set_transform_matrix(_collider.transform)
-		draw_colored_polygon(polygon, Color("#edb66f"))
+func _editor_outline_changed() -> void:
+	if is_instance_valid(_visual):
+		_visual.visible = not (Engine.is_editor_hint() and editor_outline)
 
 
 func pivot() -> Vector2:
@@ -284,6 +282,8 @@ func _rebuild() -> void:
 	_dirty = false
 	polygon = contour()
 	(_collider.shape as ConvexPolygonShape2D).points = polygon
+	if is_instance_valid(_visual):
+		_visual.polygon = polygon
 	var axis := pivot()
 	_reach = 0.0
 	for point in polygon:
@@ -319,8 +319,10 @@ func _pose(angle: float) -> Transform2D:
 
 
 func _update_pose() -> void:
-	_collider.transform = _pose(_offset)
-	queue_redraw()
+	var pose := _pose(_offset)
+	_collider.transform = pose
+	if is_instance_valid(_visual):
+		_visual.transform = pose
 
 
 func plan_motion(pressed: bool) -> Swing:

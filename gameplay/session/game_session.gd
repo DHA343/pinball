@@ -5,7 +5,6 @@ signal bumper_hit(center: Vector2)
 
 const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
 const ExitCheck = preload("res://gameplay/playfield/playfield_exit_check.gd")
-const BumperFlash = preload("res://gameplay/playfield/bumpers/bumper_flash.gd")
 const ShotGuide = preload("res://gameplay/shot_guide/shot_guide.gd")
 const BUMPER_HIT_SOUND = preload("res://gameplay/playfield/bumpers/bumper_hit_cue.tres")
 const WAVE = preload("res://gameplay/attacks/shockwaves/shockwave.tscn")
@@ -30,7 +29,7 @@ var _respawn_remaining: float = 0.0
 
 func _ready() -> void:
 	_spawn_position = ball.center_position
-	ball.bumper_hit.connect(_on_bumper_hit)
+	field.bumper_hit.connect(_on_bumper_hit)
 	ball.traveled.connect(_on_ball_traveled)
 	routes.setup(field)
 	spawner.setup(_can_spawn_enemy)
@@ -149,12 +148,6 @@ func _on_enemy_traveled(start: Vector2, end: Vector2, enemy: Enemy) -> void:
 
 
 func _on_bumper_hit(bumper: StaticBody2D, point: Vector2) -> void:
-	var flash := bumper.get_node_or_null("Flash") as BumperFlash
-	if not flash:
-		flash = BumperFlash.new()
-		flash.name = "Flash"
-		bumper.add_child(flash)
-	flash.play()
 	CameraShake.request(0.35)
 	Sound.request(SoundRequest.new(BUMPER_HIT_SOUND, point, bumper))
 	bumper_hit.emit(bumper.global_position)

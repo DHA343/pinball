@@ -21,9 +21,9 @@
 physics_interpolation_mode = 2
 script = ExtResource("1_main")
 
-[node name="Background" parent="." unique_id=521017197 node_paths=PackedStringArray("boundary") instance=ExtResource("27_background")]
+[node name="Background" parent="." unique_id=521017197 node_paths=PackedStringArray("playfield") instance=ExtResource("27_background")]
 follow_viewport_enabled = true
-boundary = NodePath("../Playfield/Boundary")
+playfield = NodePath("../Playfield")
 
 [node name="Camera2D" type="Camera2D" parent="." unique_id=2147166883]
 process_priority = -10

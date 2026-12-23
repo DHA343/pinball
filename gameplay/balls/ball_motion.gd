@@ -17,7 +17,6 @@ var center_offset: Vector2 = Vector2.ZERO
 var radius: float = 15.0
 var gravity: float = 2100.0
 var max_speed: float = 1950.0
-var bumper_hit: Callable
 var contact_recorded: Callable
 var segment_traveled: Callable
 var trajectory_changed: Callable
@@ -249,12 +248,16 @@ func resolve_contact(collision: KinematicCollision2D) -> void:
 		return
 	if item is Bumper:
 		body.velocity = item.rebound_velocity(body.velocity, normal)
-		if incoming > 30.0 and bumper_hit.is_valid():
-			bumper_hit.call(item, point)
+		if incoming > 30.0:
+			item.trigger_hit(point)
 	else:
 		var restitution := 0.1
 		if item is Boundary:
-			restitution = item.restitution_for_shape(collision.get_collider_shape_index())
+			var boundary_restitution: float = item.restitution_for_shape(
+				collision.get_collider_shape_index()
+			)
+			if boundary_restitution >= 0.0:
+				restitution = boundary_restitution
 		elif item is Wall or item is Flipper:
 			restitution = item.restitution
 		body.velocity = reflected_velocity(body.velocity, normal, restitution, Vector2.ZERO)

@@ -14,7 +14,9 @@ var _field: Playfield
 var _boundary: Boundary
 var _maps: Dictionary[float, RID] = {}
 var _regions: Dictionary[float, RID] = {}
-var _fingerprint: Array = []
+var _layout_revision: int = -1
+var _field_transform: Transform2D = Transform2D.IDENTITY
+var _has_snapshot: bool = false
 
 
 func _exit_tree() -> void:
@@ -28,24 +30,25 @@ func setup(field: Playfield) -> void:
 
 func refresh() -> void:
 	var boundary := _field.get_boundary() as Boundary
+	var layout_changed := (
+		not _has_snapshot
+		or _layout_revision != _field.layout_revision
+		or _field_transform != _field.global_transform
+		or boundary != _boundary
+	)
+	if not layout_changed:
+		return
 	if boundary != _boundary:
 		if is_instance_valid(_boundary):
 			_boundary.area_changed.disconnect(_update_area)
 		_boundary = boundary
 		if boundary:
 			boundary.area_changed.connect(_update_area)
-		_update_area()
-	elif _fingerprint.is_empty() or _field.global_transform != _fingerprint[0]:
-		_update_area()
-	var current: Array = [_field.global_transform, area, passage]
-	for node in _field.find_children("*", "StaticBody2D", true, false):
-		if node is Bumper:
-			current.append_array([node.global_transform, node.radius])
-		elif node is Wall and node != boundary:
-			current.append_array([node.global_transform, node.line])
-	if current != _fingerprint:
-		_fingerprint = current
-		_invalidate()
+	_update_area()
+	_layout_revision = _field.layout_revision
+	_field_transform = _field.global_transform
+	_has_snapshot = true
+	_invalidate()
 
 
 func _update_area() -> void:
@@ -84,24 +87,29 @@ func prepare(radius: float) -> void:
 			)
 		)
 	)
-	for node in _field.find_children("*", "StaticBody2D", true, false):
-		if node is Bumper:
-			var points := PackedVector2Array()
-			for index in 48:
-				var offset: Vector2 = Vector2.RIGHT.rotated(TAU * index / 48.0) * node.radius
-				points.append(node.to_global(offset))
-			geometry.add_obstruction_outline(points)
-		elif node is Wall and node != _boundary:
-			var line: PackedVector2Array = node.global_transform * node.line
-			for i in range(1, line.size()):
-				var a := line[i - 1]
-				var b := line[i]
-				if a.is_equal_approx(b):
-					continue
-				var side := a.direction_to(b).orthogonal() * 0.5
-				geometry.add_obstruction_outline(
-					PackedVector2Array([a + side, b + side, b - side, a - side])
-				)
+	for node in _field.get_bumpers():
+		var bumper := node as Bumper
+		if bumper == null:
+			continue
+		var points := PackedVector2Array()
+		for index in 48:
+			var offset: Vector2 = Vector2.RIGHT.rotated(TAU * index / 48.0) * bumper.radius
+			points.append(bumper.to_global(offset))
+		geometry.add_obstruction_outline(points)
+	for node in _field.get_walls():
+		var wall := node as Wall
+		if wall == null or wall == _boundary:
+			continue
+		var line: PackedVector2Array = wall.global_transform * wall.line
+		for i in range(1, line.size()):
+			var a := line[i - 1]
+			var b := line[i]
+			if a.is_equal_approx(b):
+				continue
+			var side := a.direction_to(b).orthogonal() * 0.5
+			geometry.add_obstruction_outline(
+				PackedVector2Array([a + side, b + side, b - side, a - side])
+			)
 	NavigationServer2D.bake_from_source_geometry_data(navigation, geometry)
 	var map := NavigationServer2D.map_create()
 	NavigationServer2D.map_set_cell_size(map, 3.0)

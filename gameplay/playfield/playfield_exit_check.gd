@@ -2,27 +2,33 @@ extends RefCounted
 
 var _bounds: Rect2
 var _passage: Dictionary
-var _geometry: Array = []
+var _layout_revision: int = -1
+var _field_transform: Transform2D = Transform2D.IDENTITY
+var _area: PackedVector2Array = PackedVector2Array()
+var _has_snapshot: bool = false
 
 
 func refresh(field: Playfield, area: PackedVector2Array, passage: Dictionary) -> void:
-	var geometry: Array = [area, passage]
-	var items := field.get_flippers()
-	for item in items:
-		geometry.append_array(
-			[item.global_transform, item.polygon, item.pivot(), item.travel, item.direction]
-		)
-	if geometry == _geometry:
+	if (
+		_has_snapshot
+		and _layout_revision == field.layout_revision
+		and _field_transform == field.global_transform
+		and _area == area
+		and _passage == passage
+	):
 		return
-	_geometry = geometry
+	_layout_revision = field.layout_revision
+	_field_transform = field.global_transform
+	_area = area
 	_passage = passage
+	_has_snapshot = true
 	if area.is_empty():
 		_bounds = Rect2()
 		return
 	_bounds = Rect2(area[0], Vector2.ZERO)
 	for point in area:
 		_bounds = _bounds.expand(point)
-	for item in items:
+	for item in field.get_flippers():
 		_bounds = _bounds.merge(item.motion_bounds())
 	_bounds = _bounds.grow(120.0)
 
