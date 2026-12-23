@@ -80,7 +80,6 @@ static func hurtboxes(enemies: Array[Enemy]) -> Array[Hurtbox]:
 
 
 func _ready() -> void:
-	hurtbox.target = self
 	hurtbox.receiver = _receive_hit
 	current_health = max_health
 	_visual_scale = 1.0 if Engine.is_editor_hint() else 0.1

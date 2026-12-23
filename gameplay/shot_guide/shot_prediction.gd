@@ -12,7 +12,7 @@ func predict(ball: Ball, flippers: Array[Flipper]) -> Vector2:
 		return Vector2.ZERO
 	var swings: Array[Flipper.Swing] = []
 	var horizon := 0.0
-	var ignored := ball._motion.ignored_flippers()
+	var ignored := ball.get_ignored_flippers()
 	var excluded: Array[RID] = [ball.get_rid()]
 	for body in ball.get_collision_exceptions():
 		excluded.append(body.get_rid())
@@ -27,7 +27,7 @@ func predict(ball: Ball, flippers: Array[Flipper]) -> Vector2:
 			excluded.append(item.get_rid())
 	if horizon == 0.0:
 		return Vector2.ZERO
-	_query.shape = (ball.get_node("CollisionShape2D") as CollisionShape2D).shape
+	_query.shape = ball.get_collision_shape()
 	_query.collision_mask = ball.collision_mask
 	if excluded != _excluded:
 		_excluded = excluded

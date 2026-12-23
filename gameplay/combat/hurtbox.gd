@@ -3,7 +3,6 @@ class_name Hurtbox
 extends Area2D
 
 var active: bool = true
-var target: Node
 var receiver: Callable
 
 @onready var collision: CollisionShape2D = $CollisionShape2D

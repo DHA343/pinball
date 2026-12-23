@@ -122,7 +122,7 @@ func _find_target(search_range: float) -> Enemy:
 	var closest: Enemy
 	var minimum := search_range * search_range
 	for enemy: Enemy in _candidates:
-		if not enemy.can_be_tracked() or not _can_rehit(enemy):
+		if not enemy.can_be_tracked() or not _can_rehit(enemy.hurtbox):
 			continue
 		var distance := global_position.distance_squared_to(enemy.center_position)
 		if distance < minimum:
@@ -141,9 +141,8 @@ func _check_hits(previous_position: Vector2, duration: float, enemies: Array[Ene
 	for contact: CircleSweep.Contact in contacts:
 		if not is_instance_valid(contact.hurtbox):
 			continue
-		var enemy := contact.hurtbox.target as Enemy
 		_age = start_age + duration * contact.fraction
-		if not _can_rehit(enemy):
+		if not _can_rehit(contact.hurtbox):
 			continue
 		global_position = contact.center
 		if not contact.hurtbox.receive_hit(HitData.new(self, damage, contact.point)):
@@ -155,17 +154,17 @@ func _check_hits(previous_position: Vector2, duration: float, enemies: Array[Ene
 		if max_hits > 0 and _hit_count >= max_hits:
 			_finish_flight()
 			return
-		if is_instance_valid(enemy):
+		if is_instance_valid(contact.hurtbox):
 			_contact_normal = contact.normal
-			_on_hit(enemy)
+			_on_hit(contact.hurtbox)
 	global_position = end
 
 
-func _can_rehit(_enemy: Enemy) -> bool:
+func _can_rehit(_hurtbox: Hurtbox) -> bool:
 	return true
 
 
-func _on_hit(_enemy: Enemy) -> void:
+func _on_hit(_hurtbox: Hurtbox) -> void:
 	pass
 
 

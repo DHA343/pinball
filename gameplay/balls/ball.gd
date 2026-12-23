@@ -145,6 +145,14 @@ func get_interpolation_delay() -> float:
 	return get_physics_process_delta_time() * (1.0 - Engine.get_physics_interpolation_fraction())
 
 
+func get_ignored_flippers() -> Array[Flipper]:
+	return _motion.ignored_flippers()
+
+
+func get_collision_shape() -> Shape2D:
+	return _collision.shape
+
+
 func advance(
 	delta: float,
 	swings: Array[Flipper.Swing] = [],
