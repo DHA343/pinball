@@ -1,11 +1,11 @@
 class_name EnemyRoutes
 extends Node
+## 本体の半径ごとにナビゲーションマップを用意する。フリッパーは動く物理障害物として扱う。
 
 const Boundary = preload("res://gameplay/playfield/boundary/playfield_boundary.gd")
 const Wall = preload("res://gameplay/playfield/walls/wall.gd")
 const Bumper = preload("res://gameplay/playfield/bumpers/bumper.gd")
 
-## 本体の半径ごとにナビゲーションマップを用意する。フリッパーは動く物理障害物として扱う。
 var revision: int = 0
 var exit_target: Vector2
 var area: PackedVector2Array

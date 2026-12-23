@@ -4,9 +4,13 @@ extends Resource
 ## 再生リクエストやボイスが有効な間は、設定を変更しない。
 
 enum PlaybackMode {
+	## 集約や抑制を行わず即時再生する。
 	IMMEDIATE,
+	## 同一フレーム内の初回のみ即時再生し、後続のリクエストを破棄する。
 	SUPPRESS_FRAME,
+	## 同一フレーム内のリクエストをまとめ、次フレームに平均位置で1回再生する。
 	AGGREGATE_FRAME,
+	## aggregation_window 間のリクエストをまとめ、経過後に平均位置で1回再生する。
 	AGGREGATE_WINDOW,
 }
 
@@ -33,6 +37,7 @@ enum AggregationScope {
 @export_range(0.01, 0.2, 0.01, "suffix:s") var aggregation_window: float = 0.05
 
 @export_group("Voice Limit")
+## 同一キューの同時再生数の上限。0 で無制限。
 @export_range(0, 64, 1) var max_instances: int = 0
 
 

@@ -16,7 +16,7 @@ var _available_players: Array[AudioStreamPlayer2D] = []
 var _pending_aggregations: Dictionary[StringName, PendingAggregation] = {}
 var _suppressed_frames: Dictionary[StringName, int] = {}
 var _cue_active_counts: Dictionary[int, int] = {}
-## 有効なボイスとそれぞれに対応する SoundCue は、この辞書を基準に管理する。
+# 有効なボイスとそれぞれに対応する SoundCue は、この辞書を基準に管理する。
 var _player_cues: Dictionary[AudioStreamPlayer2D, SoundCue] = {}
 var _cue_limit_drop_count: int = 0
 var _global_limit_drop_count: int = 0

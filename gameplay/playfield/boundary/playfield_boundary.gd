@@ -71,7 +71,7 @@ func _prepare_collision() -> void:
 	pass
 
 
-# 編集で検証した輪郭を、そのまま確定・プレビューの衝突生成に使う。
+## 編集で検証した輪郭を、そのまま確定・プレビューの衝突生成に使う。
 func prepare(shape: Outline) -> String:
 	_candidate = shape.copy() if shape else null
 	_prepared = Contour.new(shape, contour)
@@ -307,7 +307,7 @@ func play_area() -> PackedVector2Array:
 	return _area.duplicate() if _problem().is_empty() else PackedVector2Array()
 
 
-# 本番盤面で使う直線の通路。端点と外向き法線はワールド座標で返す。
+## 本番盤面で使う直線の通路。端点と外向き法線はワールド座標で返す。
 func passage() -> Dictionary:
 	if not _problem().is_empty():
 		return {}

@@ -129,6 +129,7 @@ var restitution: float = DEFAULTS.restitution:
 		edited.emit()
 
 @export_group("Shot")
+## Custom Speed and Angle では、物理反発の結果を root_speed〜tip_speed・root_offset〜tip_offset で上書きする。
 @export_enum("Physics", "Custom Speed and Angle") var shot_mode: int = SHOT_DEFAULTS.shot_mode:
 	set(value):
 		if shot_mode == value or value not in ShotMode.values():
@@ -149,6 +150,7 @@ var tip_speed: float = SHOT_DEFAULTS.tip_speed:
 			return
 		tip_speed = value
 		edited.emit()
+## Custom Speed and Angle 時の根元側での物理反発方向からの角度補正。正の値で先端側へ傾ける。
 @export_range(SHOT_OFFSET_RANGE.x, SHOT_OFFSET_RANGE.y, 0.1, "suffix:°")
 var root_offset: float = SHOT_DEFAULTS.root_offset:
 	set(value):
@@ -156,6 +158,7 @@ var root_offset: float = SHOT_DEFAULTS.root_offset:
 			return
 		root_offset = value
 		edited.emit()
+## Custom Speed and Angle 時の先端側での物理反発方向からの角度補正。正の値で先端側へ傾ける。
 @export_range(SHOT_OFFSET_RANGE.x, SHOT_OFFSET_RANGE.y, 0.1, "suffix:°")
 var tip_offset: float = SHOT_DEFAULTS.tip_offset:
 	set(value):
@@ -384,7 +387,7 @@ func contact_at(center: Vector2, radius: float) -> Dictionary:
 	return _contact(nearest, pose, radius, angular_velocity, false, 0.0)
 
 
-# 現在の姿勢から一定入力・等速直線運動を仮定する。時刻は秒、位置と速度はワールド座標。
+## 現在の姿勢から一定入力・等速直線運動を仮定する。時刻は秒、位置と速度はワールド座標。
 func sweep(
 	center: Vector2, velocity: Vector2, radius: float, duration: float, pressed: bool
 ) -> Dictionary:

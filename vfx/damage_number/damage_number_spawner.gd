@@ -7,7 +7,7 @@ const WARNING_COOLDOWN_MSEC: int = 5000
 @export var damage_number_scene: PackedScene
 
 var _available: Array[DamageNumber] = []
-## 表示を開始した順に保持する。
+# 表示を開始した順に保持する。
 var _active: Array[DamageNumber] = []
 var _replacements: int = 0
 var _unreported_replacements: int = 0

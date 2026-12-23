@@ -24,6 +24,7 @@ enum FollowMethod {
 @export_range(0.1, 2.5, 0.01) var straight_end_speed_scale: float = 0.36
 
 @export_group("Homing")
+## 追従方式。VECTOR は速度ベクトルを線形補間し、ANGLE は進行方向を角度補間する。
 @export var follow_method: FollowMethod = FollowMethod.VECTOR
 @export_range(0.5, 30.0, 0.5, "suffix:1/s") var follow_response: float = 7.0
 @export var max_turn_enabled: bool = true

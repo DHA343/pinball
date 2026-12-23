@@ -36,6 +36,7 @@ const MAX_CONTACTS: int = 8
 @export var full_health_color: Color = Color(0.2, 0.7, 1.0)
 @export var low_health_color: Color = Color(1.0, 0.3, 0.3)
 @export var death_cue: SoundCue
+## 出現時の拡大演出の時間。この間は被弾および追尾の対象にならない。
 @export_range(0.01, 1.0, 0.01, "suffix:s") var grow_duration: float = 0.12
 @export_range(1.0, 2.0, 0.05) var spawn_peak: float = 1.3
 @export_range(0.0, 1.0, 0.05) var hit_scale_pull: float = 0.25

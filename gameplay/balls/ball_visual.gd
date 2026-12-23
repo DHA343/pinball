@@ -7,6 +7,7 @@ const MAX_ROLL_SPEED: float = 36.0
 	set(value):
 		radius = value
 		queue_redraw()
+## ノックバック有効時に差し替える本体色。アルファが 0 のときは色を差し替えない。
 @export var knockback_color: Color = Color.TRANSPARENT
 
 var _orientation: Quaternion = Quaternion.IDENTITY
