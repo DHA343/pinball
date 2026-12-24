@@ -1,460 +1,506 @@
 @tool
 extends EditorPlugin
+## Playfield 要素の頂点編集・フリッパー壁接続スナップ・左右対称スナップ・暗幕ガイドを提供するプラグイン。
 
-const PlayfieldObject = preload("res://gameplay/playfield/playfield_object.gd")
-const Boundary = preload("res://gameplay/playfield/boundary/playfield_boundary.gd")
-const Wall = preload("res://gameplay/playfield/walls/wall.gd")
-const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
-const BUMPER = preload("res://gameplay/playfield/bumpers/bumper.tscn")
-const Transforms = preload("res://addons/playfield_editor/transforms.gd")
-const Editing = preload("res://addons/playfield_editor/editing.gd")
-const MirrorSync = preload("res://addons/playfield_editor/mirror_sync.gd")
-const Menus = preload("res://addons/playfield_editor/menus.gd")
-const Placement = preload("res://addons/playfield_editor/placement.gd")
-const WallEdit = preload("res://addons/playfield_editor/wall_edit.gd")
-const Grid = preload("res://addons/playfield_editor/grid.gd")
-const Guides = preload("res://addons/playfield_editor/guides.gd")
-const Selection = preload("res://addons/playfield_editor/selection.gd")
-const Canvas = preload("res://addons/playfield_editor/canvas.gd")
-const Inspector = preload("res://addons/playfield_editor/inspector.gd")
-const Settings = preload("res://addons/playfield_editor/settings.gd")
-const Snapping = preload("res://addons/playfield_editor/snapping.gd")
+const Settings = preload("res://addons/playfield_editor/editor_settings.gd")
+const BoundaryBottomBar = preload("res://addons/playfield_editor/boundary_bottom_bar.gd")
+const VertexEditTool = preload("res://addons/playfield_editor/vertex_edit_tool.gd")
+const FlipperSnapTool = preload("res://addons/playfield_editor/flipper_snap_tool.gd")
+const SymmetrySnapTool = preload("res://addons/playfield_editor/symmetry_snap_tool.gd")
+const GuidesOverlay = preload("res://addons/playfield_editor/guides_overlay.gd")
 
-const CATALOG := {
-	Placement.Mode.BOUNDARY:
-	{"category": "Boundary", "label": "Boundary", "name": "Boundary", "type": Boundary},
-	Placement.Mode.WALL: {"category": "Wall", "label": "Wall", "name": "Wall", "type": Wall},
-	Placement.Mode.FLIPPER:
-	{"category": "Flipper", "label": "Standard", "name": "Flipper", "type": Flipper},
-	Placement.Mode.BUMPER:
-	{"category": "Bumper", "label": "Circle", "name": "Bumper", "type": BUMPER},
-}
+var _settings: Settings = Settings.new()
+var _vertex_tool: VertexEditTool = VertexEditTool.new()
+var _flipper_snap: FlipperSnapTool = FlipperSnapTool.new()
+var _symmetry_snap: SymmetrySnapTool = SymmetrySnapTool.new()
+var _guides_overlay: GuidesOverlay = GuidesOverlay.new()
 
-var preferences: Settings = Settings.new()
-var snapping: Snapping = Snapping.new()
-var field: Playfield
-var selection: Selection = Selection.new()
-var editing: Editing = Editing.new()
-var mirror_sync: MirrorSync = MirrorSync.new()
-var menus: Menus = Menus.new()
-var wall_edit: WallEdit = WallEdit.new()
-var placement: Placement = Placement.new()
-var canvas_active: bool = false
-var canvas_overlay: Control
+var _guides_button: Button
+var _bottom_bar: BoundaryBottomBar
 
-var _canvas: Canvas = Canvas.new()
-var _grid: Grid = Grid.new()
-var _inspector: Inspector = Inspector.new()
-var _native_canvas_input: bool = false
+var _scene_root: Node
+var _playfield: Playfield
+var _selected_target: Node2D
+var _canvas_active: bool = true
+var _guides_toggled_on: bool = false
+
+var _watching_node_drag: bool = false
+var _dragged_node: Node2D
+var _drag_initial_transform: Transform2D = Transform2D.IDENTITY
+var _drag_initial_position: Vector2 = Vector2.ZERO
+var _drag_initial_rotation: float = 0.0
+var _drag_initial_mirrored: bool = false
+var _drag_grab_offset_field: Vector2 = Vector2.ZERO
+var _node_drag_moved: bool = false
+var _active_edge_snap: FlipperSnapTool.Candidate
+var _active_node_symmetry: SymmetrySnapTool.Result
 
 
 func _enter_tree() -> void:
-	_connect_tools()
-	var settings := EditorInterface.get_editor_settings()
-	preferences.register(settings)
-	preferences.changed.connect(_on_preferences_changed)
-	settings.settings_changed.connect(_on_settings_changed)
-	menus.build(_canvas)
-	add_inspector_plugin(_inspector)
+	var editor_settings := EditorInterface.get_editor_settings()
+	_settings.register(editor_settings)
+	editor_settings.settings_changed.connect(_on_editor_settings_changed)
+
+	_vertex_tool.undo_redo = get_undo_redo()
+	_vertex_tool.settings = _settings
+	_vertex_tool.symmetry_tool = _symmetry_snap
+	_vertex_tool.selection_changed.connect(_on_vertex_selection_changed)
+	_vertex_tool.edit_committed.connect(_on_vertex_edit_committed)
+
+	_guides_button = Button.new()
+	_guides_button.text = "Guides"
+	_guides_button.toggle_mode = true
+	_guides_button.tooltip_text = "Always show Playfield Editor dim veil and guides."
+	_guides_button.toggled.connect(_on_guides_toggled)
+	add_control_to_container(EditorPlugin.CONTAINER_CANVAS_EDITOR_MENU, _guides_button)
+
+	_bottom_bar = BoundaryBottomBar.new()
+	_bottom_bar.visible = false
+	_bottom_bar.corner_radius_committed.connect(_vertex_tool.commit_boundary_corner_radius)
+	_bottom_bar.remove_vertex_requested.connect(_vertex_tool.remove_boundary_vertex)
+	_bottom_bar.edge_bulge_committed.connect(_vertex_tool.commit_boundary_edge_bulge)
+	_bottom_bar.edge_open_committed.connect(_vertex_tool.commit_boundary_edge_open)
+	_bottom_bar.edge_surface_committed.connect(_vertex_tool.commit_boundary_edge_surface)
+	add_control_to_container(EditorPlugin.CONTAINER_CANVAS_EDITOR_BOTTOM, _bottom_bar)
+
 	set_force_draw_over_forwarding_enabled()
 	scene_changed.connect(_on_scene_changed)
 	main_screen_changed.connect(_on_main_screen_changed)
-	canvas_active = true
-	menus.set_visible(false)
-	get_tree().node_added.connect(_on_node_changed)
-	get_tree().node_removed.connect(_on_node_changed)
-	get_undo_redo().version_changed.connect(_on_history_changed)
 	EditorInterface.get_selection().selection_changed.connect(_on_selection_changed)
+	get_undo_redo().version_changed.connect(_on_undo_redo_version_changed)
+
 	_on_scene_changed(EditorInterface.get_edited_scene_root())
 
 
 func _exit_tree() -> void:
-	preferences.changed.disconnect(_on_preferences_changed)
-	editing.watch_history(null)
-	EditorInterface.get_editor_settings().settings_changed.disconnect(_on_settings_changed)
-	_canvas.cancel()
-	mirror_sync.clear()
-	get_tree().node_added.disconnect(_on_node_changed)
-	get_tree().node_removed.disconnect(_on_node_changed)
-	get_undo_redo().version_changed.disconnect(_on_history_changed)
-	EditorInterface.get_selection().selection_changed.disconnect(_on_selection_changed)
-	remove_inspector_plugin(_inspector)
-	menus.dispose()
-	_canvas.plugin = null
-	_inspector.plugin = null
+	_clear_node_drag_watch()
+	_vertex_tool.cancel_drag()
+
+	var editor_settings := EditorInterface.get_editor_settings()
+	if (
+		editor_settings != null
+		and editor_settings.settings_changed.is_connected(_on_editor_settings_changed)
+	):
+		editor_settings.settings_changed.disconnect(_on_editor_settings_changed)
+
+	if scene_changed.is_connected(_on_scene_changed):
+		scene_changed.disconnect(_on_scene_changed)
+	if main_screen_changed.is_connected(_on_main_screen_changed):
+		main_screen_changed.disconnect(_on_main_screen_changed)
+
+	var editor_selection := EditorInterface.get_selection()
+	if (
+		editor_selection != null
+		and editor_selection.selection_changed.is_connected(_on_selection_changed)
+	):
+		editor_selection.selection_changed.disconnect(_on_selection_changed)
+
+	var undo_manager := get_undo_redo()
+	if (
+		undo_manager != null
+		and undo_manager.version_changed.is_connected(_on_undo_redo_version_changed)
+	):
+		undo_manager.version_changed.disconnect(_on_undo_redo_version_changed)
+
+	if _guides_button != null:
+		remove_control_from_container(EditorPlugin.CONTAINER_CANVAS_EDITOR_MENU, _guides_button)
+		_guides_button.free()
+		_guides_button = null
+
+	if _bottom_bar != null:
+		remove_control_from_container(EditorPlugin.CONTAINER_CANVAS_EDITOR_BOTTOM, _bottom_bar)
+		_bottom_bar.free()
+		_bottom_bar = null
 
 
 func _handles(object: Object) -> bool:
-	return (
-		is_instance_valid(field)
-		and object is Node
-		and (object == field or (object as Node).owner == field)
-	)
-
-
-func _make_visible(visible: bool) -> void:
-	_native_canvas_input = visible
-
-
-func _input(event: InputEvent) -> void:
-	# Godot の2D入力転送は、プラグインが扱うオブジェクトの単一選択時に限られる。
-	if not canvas_active or not is_instance_valid(field) or not is_instance_valid(canvas_overlay):
-		return
-	if (
-		event is InputEventMouse
-		and not _canvas.is_dragging()
-		and _native_canvas_input
-		and (EditorInterface.get_selection().get_selected_nodes().size() == 1)
-	):
-		return
-	if not canvas_overlay.is_visible_in_tree() or menus.is_open():
-		if _canvas.is_dragging():
-			_canvas.cancel()
-		return
-	var viewport := canvas_overlay.get_viewport()
-	var local_event := event
-	if event is InputEventMouse:
-		if not _canvas.is_dragging():
-			if menus.contains(event.position):
-				return
-			if not canvas_overlay.get_global_rect().has_point(event.position):
-				return
-			var hovered := viewport.gui_get_hovered_control()
-			if hovered and hovered != canvas_overlay and not hovered.is_ancestor_of(canvas_overlay):
-				return
-		local_event = event.xformed_by(
-			canvas_overlay.get_global_transform_with_canvas().affine_inverse()
-		)
-	elif (
-		event is not InputEventKey
-		or (not canvas_overlay.has_focus() and not _canvas.is_operating())
-	):
-		return
-	if _canvas.input(local_event):
-		viewport.set_input_as_handled()
-		if (
-			event is InputEventMouseButton
-			and event.pressed
-			and event.button_index == MOUSE_BUTTON_LEFT
-		):
-			canvas_overlay.grab_focus()
+	return _is_editable_target(object)
 
 
 func _forward_canvas_gui_input(event: InputEvent) -> bool:
-	if (
-		not canvas_active
-		or not is_instance_valid(field)
-		or not is_instance_valid(canvas_overlay)
-		or menus.is_open()
-	):
+	if not _canvas_active or not _has_editable_scene():
 		return false
-	if event is InputEventMouse and not _canvas.is_dragging():
-		if menus.contains(canvas_overlay.get_global_transform_with_canvas() * event.position):
-			return false
-	return _canvas.input(event)
 
+	var viewport_to_screen := EditorInterface.get_editor_viewport_2d().global_canvas_transform
 
-func _forward_canvas_force_draw_over_viewport(overlay: Control) -> void:
-	if not canvas_active or not is_instance_valid(field):
-		return
-	if canvas_overlay != overlay:
-		canvas_overlay = overlay
-		menus.attach_toolbar.call_deferred(overlay)
-	var view := Guides.projection(field)
-	if preferences.show_area:
-		var boundary := field.get_boundary() as Boundary
-		if boundary and boundary.is_visible_in_tree() and boundary.problem.is_empty():
-			Guides.area(overlay, boundary, view)
-	if preferences.show_grid:
-		_grid.draw(overlay, view, preferences)
-	if preferences.show_axes:
-		Guides.axes(overlay, view)
-	var placing := placement.mode not in [Placement.Mode.NONE, Placement.Mode.EXTEND]
-	if preferences.show_sweep and not placing:
-		for item in selection.items:
-			if is_instance_valid(item) and item is Flipper and item.is_visible_in_tree():
-				Guides.sweep(overlay, item)
-			elif is_instance_valid(item) and item is Boundary and item.is_visible_in_tree():
-				for generated in item.flippers.values():
-					Guides.sweep(overlay, generated)
-	for item in mirror_sync.objects:
-		if not is_instance_valid(item) or not item.is_visible_in_tree():
-			continue
-		if placing or not selection.items.has(item):
-			var category: String = CATALOG[mode_for(item)].category
-			Guides.shape(overlay, item, Guides.projection(item), Guides.COLORS[category])
-	if not placing:
-		_draw_selection(overlay)
-	_draw_placement(overlay)
+	# 1. Boundary / Block の頂点・辺編集
+	if _vertex_tool.target_node != null:
+		if _vertex_tool.handle_input(event, _playfield, viewport_to_screen):
+			update_overlays()
+			return true
 
-
-func _apply_changes() -> void:
-	if is_instance_valid(field):
-		_canvas.cancel()
-		mirror_sync.reindex()
-		mirror_sync.flush_changes()
-
-
-func cancel_operation() -> void:
-	_canvas.cancel()
-
-
-func select_object(item: Node2D, toggle := false) -> void:
-	var editor_selection := EditorInterface.get_selection()
-	if toggle:
-		if editor_selection.get_selected_nodes().has(item):
-			editor_selection.remove_node(item)
-		else:
-			editor_selection.add_node(item)
-	else:
-		editor_selection.clear()
-		if item:
-			editor_selection.add_node(item)
-			EditorInterface.edit_node(item)
-		else:
-			EditorInterface.inspect_object(null)
-	_on_selection_changed()
-
-
-func can_place(destination: Node) -> bool:
-	if not is_instance_valid(destination):
-		return false
-	var issue := (
-		mirror_sync.transform_problem(destination)
-		if destination is Node2D
-		else Transforms.problem(destination as CanvasItem)
-	)
-	if not issue:
-		return true
-	EditorInterface.get_editor_toaster().push_toast("%s に拡大縮小・せん断があるため配置できない" % issue.get_path())
+	# 2. Playfield 直下ノードの標準ドラッグ監視（Edge Snap / Symmetry Snap）
+	_observe_native_node_drag(event, viewport_to_screen)
 	return false
 
 
-func can_edit_canvas(item: Node2D) -> bool:
-	if not can_select_canvas(item) or mirror_sync.transform_problem(item):
-		return false
-	if item is Boundary:
-		return (
-			item == field.get_boundary()
-			and item.contour
-			and item.contour.readable
-			and item.mirror_readable()
-		)
-	return true
-
-
-func can_select_canvas(item: Node2D) -> bool:
-	if not is_instance_valid(item) or item.owner != field or not item.is_visible_in_tree():
-		return false
-	var node: Node = item
-	while node:
-		if node.get_meta(&"_edit_lock_", false) or node.has_meta(&"_edit_group_"):
-			return false
-		if node == field:
-			break
-		node = node.get_parent()
-	return true
-
-
-func refresh() -> void:
-	if not is_inside_tree():
+func _forward_canvas_force_draw_over_viewport(overlay: Control) -> void:
+	if not _canvas_active or not _has_editable_scene():
 		return
-	selection.validate(wall_edit)
-	_inspector.refresh()
+	if not _should_draw_guides():
+		return
+
+	var symmetry_markers := PackedVector2Array()
+	var has_sym_snap := false
+	var sym_snap_pos := Vector2.ZERO
+
+	if _vertex_tool.is_dragging():
+		symmetry_markers = _vertex_tool.symmetry_markers_field
+		has_sym_snap = _vertex_tool.active_symmetry_snap
+		sym_snap_pos = _vertex_tool.active_symmetry_target
+	elif _node_drag_moved and _active_node_symmetry != null:
+		symmetry_markers = _active_node_symmetry.markers_field
+		has_sym_snap = _active_edge_snap == null and _active_node_symmetry.has_snap
+		sym_snap_pos = _active_node_symmetry.snapped_field_position
+
+	(
+		_guides_overlay
+		. draw(
+			overlay,
+			_settings.dim_opacity,
+			_playfield,
+			_collect_targets(),
+			_selected_target,
+			_vertex_tool,
+			_active_edge_snap if _node_drag_moved else null,
+			symmetry_markers,
+			has_sym_snap,
+			sym_snap_pos,
+		)
+	)
+
+
+func _on_editor_settings_changed() -> void:
+	_settings.read(EditorInterface.get_editor_settings())
 	update_overlays()
 
 
-func _connect_tools() -> void:
-	editing.plugin = self
-	mirror_sync.plugin = self
-	mirror_sync.editing = editing
-	menus.plugin = self
-	wall_edit.plugin = self
-	wall_edit.mirror_sync = mirror_sync
-	wall_edit.editing = editing
-	placement.plugin = self
-	placement.mirror_sync = mirror_sync
-	placement.editing = editing
-	placement.wall_edit = wall_edit
-	placement.selection = selection
-	selection.plugin = self
-	selection.mirror_sync = mirror_sync
-	_canvas.selection = selection
-	_canvas.plugin = self
-	_canvas.mirror_sync = mirror_sync
-	_canvas.editing = editing
-	_canvas.wall_edit = wall_edit
-	_canvas.placement_tool = placement
-	_inspector.plugin = self
-	_inspector.mirror_sync = mirror_sync
-	snapping.plugin = self
-	snapping.mirror_sync = mirror_sync
-	snapping.preferences = preferences
-	_canvas.snapping = snapping
-	placement.snapping = snapping
+func _on_guides_toggled(toggled_on: bool) -> void:
+	_guides_toggled_on = toggled_on
+	update_overlays()
 
 
 func _on_scene_changed(root: Node) -> void:
-	var next := root as Playfield
-	if next and float(next.get_meta(&"_playfield_axis_x", 0)) != 0:
-		EditorInterface.get_editor_toaster().push_toast("旧ミラー軸が X=0 以外の盤面は移行が必要")
-		next = null
-	if field == next:
-		refresh()
-		return
-	_canvas.cancel()
-	selection.set_nodes([])
-	menus.close()
-	canvas_overlay = null
-	mirror_sync.clear()
-	field = next
-	menus.set_visible(is_instance_valid(field) and canvas_active)
-	editing.watch_history(field)
-	if field:
-		mirror_sync.reindex()
-		_on_selection_changed()
-	refresh()
+	_clear_node_drag_watch()
+	_vertex_tool.cancel_drag()
+	_scene_root = root
+	_playfield = root as Playfield
+	_update_toolbar_visibility()
+	_on_selection_changed()
 
 
-func _on_main_screen_changed(screen: String) -> void:
-	canvas_active = screen == "2D"
-	menus.set_visible(is_instance_valid(field) and canvas_active)
-	for item in mirror_sync.objects:
-		if is_instance_valid(item):
-			(item as PlayfieldObject).editor_outline = canvas_active
-	if not canvas_active:
-		_canvas.cancel()
-		menus.close()
-		canvas_overlay = null
-	refresh()
+func _on_main_screen_changed(screen_name: String) -> void:
+	_canvas_active = screen_name == "2D"
+	if not _canvas_active:
+		_clear_node_drag_watch()
+		_vertex_tool.cancel_drag()
+	_update_toolbar_visibility()
+	_sync_bottom_bar()
+	update_overlays()
 
 
 func _on_selection_changed() -> void:
-	if not is_instance_valid(field):
+	_clear_node_drag_watch()
+	_selected_target = null
+
+	if _has_editable_scene():
+		var selected_nodes := EditorInterface.get_selection().get_selected_nodes()
+		if selected_nodes.size() == 1 and _is_editable_target(selected_nodes[0]):
+			_selected_target = selected_nodes[0] as Node2D
+
+	if _selected_target is Boundary or _selected_target is Block:
+		_vertex_tool.set_target(_selected_target)
+	else:
+		_vertex_tool.set_target(null)
+
+	_sync_bottom_bar()
+	update_overlays()
+
+
+func _on_undo_redo_version_changed() -> void:
+	_vertex_tool.validate_selection()
+	_sync_bottom_bar()
+	update_overlays()
+
+
+func _on_vertex_selection_changed() -> void:
+	_sync_bottom_bar()
+	update_overlays()
+
+
+func _on_vertex_edit_committed() -> void:
+	_sync_bottom_bar()
+	update_overlays()
+
+
+func _has_editable_scene() -> bool:
+	if not is_instance_valid(_scene_root):
+		return false
+	return _playfield != null or _is_supported_element(_scene_root)
+
+
+func _is_supported_element(object: Object) -> bool:
+	return object is Boundary or object is Block or object is Flipper or object is Bumper
+
+
+func _is_editable_target(object: Object) -> bool:
+	if not _is_supported_element(object):
+		return false
+	var node := object as Node2D
+	if not is_instance_valid(node) or not is_instance_valid(_scene_root):
+		return false
+	if _playfield != null:
+		return node.get_parent() == _playfield
+	return node == _scene_root
+
+
+func _collect_targets() -> Array[Node2D]:
+	var list: Array[Node2D] = []
+	if _playfield != null:
+		for child in _playfield.get_children():
+			if _is_supported_element(child):
+				list.append(child as Node2D)
+	elif _is_supported_element(_scene_root):
+		list.append(_scene_root as Node2D)
+	return list
+
+
+func _should_draw_guides() -> bool:
+	if _guides_toggled_on:
+		return true
+	return _selected_target != null
+
+
+func _update_toolbar_visibility() -> void:
+	if _guides_button != null:
+		_guides_button.visible = _canvas_active and _has_editable_scene()
+
+
+func _sync_bottom_bar() -> void:
+	if _bottom_bar == null:
 		return
-	var nodes := EditorInterface.get_selection().get_selected_nodes()
-	var selected: Array[Node2D] = []
-	for node in nodes:
-		if mirror_sync.contains(node):
-			selected.append(node)
-	if selected.size() != nodes.size():
-		selected.clear()
-	if selection.items != selected:
-		_canvas.cancel()
-		selection.set_nodes(selected)
-	refresh()
+	if _canvas_active and _selected_target is Boundary:
+		(
+			_bottom_bar
+			. sync_state(
+				_selected_target as Boundary,
+				_vertex_tool.selected_vertex,
+				_vertex_tool.selected_edge,
+			)
+		)
+	else:
+		_bottom_bar.sync_state(null, -1, -1)
 
 
-func _on_node_changed(node: Node) -> void:
-	if node is PlayfieldObject:
+func _observe_native_node_drag(event: InputEvent, viewport_to_screen: Transform2D) -> void:
+	if _playfield == null or _selected_target == null or _selected_target is Boundary:
+		_clear_node_drag_watch()
+		return
+
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and _watching_node_drag:
+			_clear_node_drag_watch()
+			update_overlays()
+			return
+
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				var field_to_screen := (
+					viewport_to_screen * _playfield.get_global_transform_with_canvas()
+				)
+				var mouse_field := field_to_screen.affine_inverse() * mb.position
+				_watching_node_drag = true
+				_dragged_node = _selected_target
+				_drag_initial_transform = _selected_target.transform
+				_drag_initial_position = _selected_target.position
+				_drag_initial_rotation = _selected_target.rotation
+				_drag_initial_mirrored = (
+					(_selected_target as Flipper).mirrored if _selected_target is Flipper else false
+				)
+				_drag_grab_offset_field = _selected_target.position - mouse_field
+				_node_drag_moved = false
+				_active_edge_snap = null
+				_active_node_symmetry = null
+			elif _watching_node_drag:
+				_finalize_native_node_drag(mb)
+		return
+
+	if event is InputEventKey:
+		var key_ev := event as InputEventKey
+		if key_ev.pressed and key_ev.keycode == KEY_ESCAPE and _watching_node_drag:
+			_clear_node_drag_watch()
+			update_overlays()
+			return
+
+	if event is InputEventMouseMotion and _watching_node_drag and is_instance_valid(_dragged_node):
+		var motion := event as InputEventMouseMotion
+		if (motion.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+			_clear_node_drag_watch()
+			update_overlays()
+			return
+
+		# 回転ギズモ操作では position が変化しないため、並進移動時のみスナップを有効化する。
 		if (
-			mirror_sync.contains(node)
-			and (editing.is_previewing(node) or placement.replacing == node)
+			not _node_drag_moved
+			and not _dragged_node.position.is_equal_approx(_drag_initial_position)
 		):
-			_canvas.cancel()
-		mirror_sync.queue_reindex()
+			_node_drag_moved = true
 
+		if not _node_drag_moved:
+			return
 
-func _on_history_changed() -> void:
-	var root := EditorInterface.get_edited_scene_root()
-	if root != field:
-		_on_scene_changed(root)
-	elif field:
-		mirror_sync.check_pair_changes()
-		refresh()
+		var field_to_screen := viewport_to_screen * _playfield.get_global_transform_with_canvas()
+		var raw_field_pos := (
+			field_to_screen.affine_inverse() * motion.position + _drag_grab_offset_field
+		)
+		var bypass := _settings.is_bypass_pressed(motion)
+		var max_dist := _settings.get_scaled_snap_distance()
 
+		_active_edge_snap = null
+		if not bypass and _dragged_node is Flipper:
+			_active_edge_snap = (
+				_flipper_snap
+				. find_best_candidate(
+					_playfield,
+					_dragged_node as Flipper,
+					raw_field_pos,
+					field_to_screen,
+					max_dist,
+				)
+			)
 
-func new_item(mode: int) -> Node2D:
-	var factory: Variant = CATALOG[mode].type
-	return factory.instantiate() if factory is PackedScene else factory.new()
-
-
-func mode_for(item: Node2D) -> Placement.Mode:
-	if item is Boundary:
-		return Placement.Mode.BOUNDARY
-	if item is Wall:
-		return Placement.Mode.WALL
-	if item is Flipper:
-		return Placement.Mode.FLIPPER
-	return Placement.Mode.BUMPER
-
-
-func _on_settings_changed() -> void:
-	preferences.read(EditorInterface.get_editor_settings())
-	if canvas_active and is_instance_valid(field):
+		_active_node_symmetry = (
+			_symmetry_snap
+			. evaluate_sibling_node(
+				_playfield,
+				_dragged_node,
+				raw_field_pos,
+				field_to_screen,
+				max_dist,
+				bypass,
+			)
+		)
 		update_overlays()
 
 
-func _draw_selection(overlay: Control) -> void:
-	for item in selection.items:
-		if is_instance_valid(item) and item.is_visible_in_tree():
-			Guides.shape(overlay, item, Guides.projection(item), Guides.TARGET)
-	_canvas.draw_rotation(overlay)
-	if selection.items.size() > 1:
-		var pivot := _canvas.group_pivot()
-		if _canvas.is_moving() and pivot.is_finite():
-			Guides.anchor(overlay, Guides.projection(field) * pivot, Guides.ACTIVE)
+func _finalize_native_node_drag(release_event: InputEventMouseButton) -> void:
+	var node := _dragged_node
+	var moved := _node_drag_moved
+	var edge_snap := _active_edge_snap
+	var sym_snap := _active_node_symmetry
+	var init_xform := _drag_initial_transform
+	var init_pos := _drag_initial_position
+	var init_rot := _drag_initial_rotation
+	var init_mirrored := _drag_initial_mirrored
+	var bypass := _settings.is_bypass_pressed(release_event)
+
+	_clear_node_drag_watch()
+	update_overlays()
+
+	if not moved or bypass or not is_instance_valid(node):
 		return
-	var item := selection.selected
-	if not is_instance_valid(item) or not item.is_visible_in_tree():
-		return
-	if not can_edit_canvas(item) or mirror_sync.source_for(item):
-		return
-	if item is Wall:
-		Guides.wall(overlay, item, selection.edge)
-		if item is Boundary and item.flippers.has(selection.edge):
-			var generated: Flipper = item.flippers[selection.edge]
-			Guides.shape(overlay, generated, Guides.projection(generated), Guides.ACTIVE)
-			Guides.pivot_mark(overlay, generated)
-	elif item is Flipper:
-		Guides.pivot_mark(overlay, item)
-	if _canvas.is_moving():
-		Guides.anchor(overlay, Guides.projection(item).origin, Guides.ACTIVE)
-	if _canvas.rotation_pending or _canvas.is_rotating():
-		return
-	for handle in _canvas.handles_for(item):
-		var active := _canvas.is_active(handle)
-		var solid := true
-		var style := Guides.Handle.CIRCLE
-		var chosen := active
-		match int(handle.kind):
-			Canvas.Drag.VERTEX:
-				chosen = handle.index == selection.vertex
-			Canvas.Drag.ARC:
-				chosen = handle.index == selection.edge
-				style = Guides.Handle.DIAMOND
-				solid = item.outline.bulges[handle.index] != 0
-			Canvas.Drag.DIMENSION:
-				style = Guides.Handle.SQUARE
-		Guides.handle(
-			overlay, handle.point, style, solid, chosen, active or handle == _canvas.hover
+
+	if edge_snap != null and node is Flipper:
+		# 標準ドラッグの二重コミットを防ぐため、CanvasItemEditor が見る状態を初期状態へ戻してから1回の Undo を記録する。
+		_restore_node_state_for_canvas_editor(node, init_xform)
+		(
+			_commit_flipper_edge_snap
+			. call_deferred(
+				node as Flipper,
+				init_pos,
+				init_rot,
+				init_mirrored,
+				edge_snap.position,
+				edge_snap.rotation,
+				edge_snap.mirrored,
+			)
+		)
+	elif sym_snap != null and sym_snap.has_snap:
+		_restore_node_state_for_canvas_editor(node, init_xform)
+		(
+			_commit_node_symmetry_snap
+			. call_deferred(
+				node,
+				init_pos,
+				sym_snap.snapped_field_position,
+			)
 		)
 
 
-func _draw_placement(overlay: Control) -> void:
-	var candidate := (
-		_canvas.candidate if placement.mode == Placement.Mode.NONE else placement.candidate
-	)
-	if not candidate.is_empty():
-		overlay.draw_arc(candidate.screen, 10, 0, TAU, 24, Guides.ACTIVE, 2, true)
-	if placement.mode == Placement.Mode.NONE or not placement.has_cursor:
+func _restore_node_state_for_canvas_editor(node: Node2D, initial_transform: Transform2D) -> void:
+	node.transform = initial_transform
+	node.get_position()
+	node.get_rotation()
+	node.get_scale()
+	node.get_skew()
+
+
+func _commit_flipper_edge_snap(
+	flipper: Flipper,
+	old_pos: Vector2,
+	old_rot: float,
+	old_mirrored: bool,
+	new_pos: Vector2,
+	new_rot: float,
+	new_mirrored: bool,
+) -> void:
+	if not is_instance_valid(flipper):
 		return
-	var view := Guides.projection(field)
-	var current := view * placement.cursor
-	if placement.mode in [Placement.Mode.FLIPPER, Placement.Mode.BUMPER]:
-		Guides.shape(overlay, placement.preview_item, view * placement.transform(), Guides.TARGET)
-	Guides.anchor(overlay, current, Guides.ACTIVE)
-	if placement.mode in [Placement.Mode.WALL, Placement.Mode.BOUNDARY]:
-		var line: PackedVector2Array = view * placement.draft
-		line.append(current)
-		if line.size() >= 2:
-			overlay.draw_polyline(line, Guides.ACTIVE, 2, true)
-	elif placement.mode == Placement.Mode.EXTEND and is_instance_valid(selection.selected):
-		var wall := selection.selected as Wall
-		var start := Guides.projection(wall) * wall.outline.points[selection.vertex]
-		overlay.draw_line(start, current, Guides.ACTIVE, 2, true)
+	if (
+		old_pos.is_equal_approx(new_pos)
+		and is_equal_approx(old_rot, new_rot)
+		and old_mirrored == new_mirrored
+	):
+		return
 
-
-func _on_preferences_changed() -> void:
-	menus.refresh()
+	var undo_manager := get_undo_redo()
+	undo_manager.create_action("Snap Flipper Edge")
+	undo_manager.add_do_property(flipper, &"position", new_pos)
+	undo_manager.add_undo_property(flipper, &"position", old_pos)
+	undo_manager.add_do_property(flipper, &"rotation", new_rot)
+	undo_manager.add_undo_property(flipper, &"rotation", old_rot)
+	if old_mirrored != new_mirrored:
+		undo_manager.add_do_property(flipper, &"mirrored", new_mirrored)
+		undo_manager.add_undo_property(flipper, &"mirrored", old_mirrored)
+	undo_manager.add_do_method(flipper, &"build")
+	undo_manager.add_undo_method(flipper, &"build")
+	undo_manager.commit_action()
 	update_overlays()
+
+
+func _commit_node_symmetry_snap(
+	node: Node2D,
+	old_pos: Vector2,
+	new_pos: Vector2,
+) -> void:
+	if not is_instance_valid(node) or old_pos.is_equal_approx(new_pos):
+		return
+
+	var label := _target_type_label(node)
+	var undo_manager := get_undo_redo()
+	undo_manager.create_action("Snap %s Symmetry" % label)
+	undo_manager.add_do_property(node, &"position", new_pos)
+	undo_manager.add_undo_property(node, &"position", old_pos)
+	undo_manager.commit_action()
+	update_overlays()
+
+
+func _target_type_label(node: Node2D) -> String:
+	if node is Flipper:
+		return "Flipper"
+	if node is Bumper:
+		return "Bumper"
+	if node is Block:
+		return "Block"
+	if node is Boundary:
+		return "Boundary"
+	return "Element"
+
+
+func _clear_node_drag_watch() -> void:
+	_watching_node_drag = false
+	_dragged_node = null
+	_node_drag_moved = false
+	_active_edge_snap = null
+	_active_node_symmetry = null

@@ -27,10 +27,10 @@
 
 ## 物理更新と物理補間
 
-- 物理更新は 120 Hz、プロジェクト設定の物理補間は有効。
-- シーンのルート（`GameSession`）で `physics_interpolation_mode` を無効にし、`Ball` や `Enemy` など物理更新で位置を動かすノードだけ個別に有効にする。
+- 物理更新は `delta` ベースのレート非依存とし、初期設定は全体 60 Hz のうえで `Ball` と `Flipper` の移動・衝突ステップのみサブステップ分割（既定 2 分割＝実質 120 Hz 刻み）を行う。
 - 1 プレイのシミュレーションは各ノードの `_physics_process()` ではなく、`GameSession.advance()` から順序を制御して更新する。
-- 物理補間を有効にしたノードの位置を瞬間的に変更・再配置するときは `reset_physics_interpolation()` を呼ぶ。
+- シーンのルート（`GameSession`）で `physics_interpolation_mode` を無効にする。`Ball`（全サブステップの経由点列による折れ線補間）と `Flipper`（開始角・終了角・停止時刻比率による 2 区間角度補間）は標準物理補間に依存せず、`Engine.get_physics_interpolation_fraction()` に基づく公開 API を `Visual` 子ノードが参照して自前補間する。
+- プロジェクト設定の物理補間は有効とし、`Enemy` など他の移動ノードは必要なものだけ個別に標準物理補間を有効にする。標準物理補間を有効にしたノードの位置を瞬間的に変更・再配置するときは `reset_physics_interpolation()` を呼ぶ。
 
 ## 描画
 
