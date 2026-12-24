@@ -60,6 +60,11 @@ func is_dragging() -> bool:
 	return _drag_mode != DragMode.NONE
 
 
+## 現在 Bulge ハンドルをドラッグ中であるかを返す。
+func is_dragging_bulge() -> bool:
+	return _drag_mode == DragMode.BOUNDARY_BULGE
+
+
 ## 頂点・辺の選択インデックスを現在の頂点数に合わせて補正する。
 func validate_selection() -> void:
 	var count := _vertex_count()
@@ -70,6 +75,8 @@ func validate_selection() -> void:
 	if selected_edge >= count:
 		selected_edge = -1
 		changed = true
+	if hovered_bulge_edge != selected_edge:
+		hovered_bulge_edge = -1
 	if changed:
 		selection_changed.emit()
 
@@ -157,7 +164,7 @@ func commit_boundary_corner_radius(vertex_index: int, new_radius: float) -> void
 	if is_equal_approx(vertex.corner_radius, clamped):
 		return
 
-	undo_redo.create_action("Set Boundary Vertex Corner Radius")
+	undo_redo.create_action("Set Boundary Vertex Corner Radius", UndoRedo.MERGE_ENDS, boundary)
 	undo_redo.add_do_property(vertex, &"corner_radius", clamped)
 	undo_redo.add_undo_property(vertex, &"corner_radius", vertex.corner_radius)
 	undo_redo.add_do_method(boundary, &"build")
@@ -184,16 +191,26 @@ func commit_boundary_edge_bulge(edge_index: int, new_bulge: float) -> void:
 	if is_equal_approx(vertex.bulge, clamped):
 		return
 
-	undo_redo.create_action("Set Boundary Edge Bulge")
+	# 角丸リセットを伴うステップを MERGE_ENDS で後続とマージすると Redo 時の角丸リセットが失われるため分離する。
+	var reset_curr_corner := (
+		absf(clamped) >= PlayfieldGeometry.ARC_EPSILON and vertex.corner_radius != 0.0
+	)
+	var reset_next_corner := (
+		absf(clamped) >= PlayfieldGeometry.ARC_EPSILON and next_vertex.corner_radius != 0.0
+	)
+	var merge_mode := (
+		UndoRedo.MERGE_DISABLE if (reset_curr_corner or reset_next_corner) else UndoRedo.MERGE_ENDS
+	)
+
+	undo_redo.create_action("Set Boundary Edge Bulge", merge_mode, boundary)
 	undo_redo.add_do_property(vertex, &"bulge", clamped)
 	undo_redo.add_undo_property(vertex, &"bulge", vertex.bulge)
-	if absf(clamped) >= PlayfieldGeometry.ARC_EPSILON:
-		if vertex.corner_radius != 0.0:
-			undo_redo.add_do_property(vertex, &"corner_radius", 0.0)
-			undo_redo.add_undo_property(vertex, &"corner_radius", vertex.corner_radius)
-		if next_vertex.corner_radius != 0.0:
-			undo_redo.add_do_property(next_vertex, &"corner_radius", 0.0)
-			undo_redo.add_undo_property(next_vertex, &"corner_radius", next_vertex.corner_radius)
+	if reset_curr_corner:
+		undo_redo.add_do_property(vertex, &"corner_radius", 0.0)
+		undo_redo.add_undo_property(vertex, &"corner_radius", vertex.corner_radius)
+	if reset_next_corner:
+		undo_redo.add_do_property(next_vertex, &"corner_radius", 0.0)
+		undo_redo.add_undo_property(next_vertex, &"corner_radius", next_vertex.corner_radius)
 	undo_redo.add_do_method(boundary, &"build")
 	undo_redo.add_undo_method(boundary, &"build")
 	undo_redo.commit_action()
@@ -212,7 +229,10 @@ func commit_boundary_edge_open(edge_index: int, is_open: bool) -> void:
 	if vertex == null or next_vertex == null or vertex.open == is_open:
 		return
 
-	undo_redo.create_action("Set Boundary Edge Open")
+	if is_open and hovered_bulge_edge == edge_index:
+		hovered_bulge_edge = -1
+
+	undo_redo.create_action("Set Boundary Edge Open", UndoRedo.MERGE_DISABLE, boundary)
 	undo_redo.add_do_property(vertex, &"open", is_open)
 	undo_redo.add_undo_property(vertex, &"open", vertex.open)
 	if is_open:
@@ -251,7 +271,7 @@ func commit_boundary_edge_surface(edge_index: int, new_surface: PlayfieldSurface
 	var prev_effective := boundary.get_effective_surface(prev)
 	var after_effective := boundary.get_effective_surface(next)
 
-	undo_redo.create_action("Set Boundary Edge Surface")
+	undo_redo.create_action("Set Boundary Edge Surface", UndoRedo.MERGE_DISABLE, boundary)
 	undo_redo.add_do_property(vertex, &"surface", new_surface)
 	undo_redo.add_undo_property(vertex, &"surface", vertex.surface)
 	if prev_effective != next_effective and vertex.corner_radius != 0.0:
@@ -331,6 +351,7 @@ func _handle_key(event: InputEventKey) -> bool:
 		if selected_vertex != -1 or selected_edge != -1:
 			selected_vertex = -1
 			selected_edge = -1
+			hovered_bulge_edge = -1
 			selection_changed.emit()
 			return true
 		return false
@@ -379,6 +400,7 @@ func _handle_mouse_button(
 		return _handle_block_left_press(
 			target_node as Block,
 			event,
+			playfield,
 			viewport_to_screen,
 		)
 	return false
@@ -463,18 +485,13 @@ func _handle_mouse_motion(
 		DragMode.BLOCK_VERTEX:
 			var block := target_node as Block
 			if block != null and selected_vertex >= 0:
-				var world_to_screen := viewport_to_screen
-				var world_point := world_to_screen.affine_inverse() * event.position
-				var snapped_world := world_point
-				if playfield != null and block.get_parent() == playfield:
-					var field_point := playfield.to_local(world_point)
-					field_point = settings.snap_vertex_to_grid(field_point, bypass)
-					snapped_world = playfield.to_global(field_point)
-				else:
-					snapped_world = settings.snap_vertex_to_grid(world_point, bypass)
-
-				var display_local := block.to_local(snapped_world)
-				var canonical := block_canonical_local_point(block, display_local)
+				var canonical := _snap_block_screen_to_canonical(
+					block,
+					playfield,
+					event.position,
+					viewport_to_screen,
+					bypass,
+				)
 				var updated := block.vertices.duplicate()
 				updated[selected_vertex] = canonical
 				block.vertices = updated
@@ -502,13 +519,14 @@ func _handle_boundary_left_press(
 	if hit_vertex != -1:
 		selected_vertex = hit_vertex
 		selected_edge = -1
+		hovered_bulge_edge = -1
 		_drag_mode = DragMode.BOUNDARY_VERTEX
 		_drag_start_position = boundary.vertices[hit_vertex].position
 		_drag_modified = false
 		selection_changed.emit()
 		return true
 
-	# 2. 壁あり辺の Bulge 中点ハンドルのヒット判定
+	# 2. 選択中の壁あり辺の Bulge 中点ハンドルのヒット判定
 	var hit_bulge := _pick_boundary_bulge_handle(
 		boundary,
 		event.position,
@@ -553,6 +571,8 @@ func _handle_boundary_left_press(
 			return true
 		selected_vertex = -1
 		selected_edge = int(edge_hit.edge)
+		if hovered_bulge_edge != selected_edge:
+			hovered_bulge_edge = -1
 		selection_changed.emit()
 		return true
 
@@ -560,6 +580,7 @@ func _handle_boundary_left_press(
 	if selected_vertex != -1 or selected_edge != -1:
 		selected_vertex = -1
 		selected_edge = -1
+		hovered_bulge_edge = -1
 		selection_changed.emit()
 		return true
 	return false
@@ -568,6 +589,7 @@ func _handle_boundary_left_press(
 func _handle_block_left_press(
 	block: Block,
 	event: InputEventMouseButton,
+	playfield: Playfield,
 	viewport_to_screen: Transform2D,
 ) -> bool:
 	var scale := EditorInterface.get_editor_scale()
@@ -587,14 +609,13 @@ func _handle_block_left_press(
 
 	if count < 3:
 		var bypass := settings.is_bypass_pressed(event)
-		var world_point := (
-			settings
-			. snap_vertex_to_grid(
-				viewport_to_screen.affine_inverse() * event.position,
-				bypass,
-			)
+		var canonical := _snap_block_screen_to_canonical(
+			block,
+			playfield,
+			event.position,
+			viewport_to_screen,
+			bypass,
 		)
-		var canonical := block_canonical_local_point(block, block.to_local(world_point))
 		_append_block_vertex(block, canonical)
 		return true
 
@@ -641,7 +662,7 @@ func _finish_drag() -> void:
 				"Snap Boundary Vertex" if snapped_by_symmetry else "Move Boundary Vertex"
 			)
 			vertex.position = _drag_start_position
-			undo_redo.create_action(action_name)
+			undo_redo.create_action(action_name, UndoRedo.MERGE_DISABLE, boundary)
 			undo_redo.add_do_property(vertex, &"position", final_pos)
 			undo_redo.add_undo_property(vertex, &"position", _drag_start_position)
 			undo_redo.add_do_method(boundary, &"build")
@@ -666,7 +687,7 @@ func _finish_drag() -> void:
 			vertex.corner_radius = _drag_start_radius_a
 			next_vertex.corner_radius = _drag_start_radius_b
 
-			undo_redo.create_action("Set Boundary Edge Bulge")
+			undo_redo.create_action("Set Boundary Edge Bulge", UndoRedo.MERGE_DISABLE, boundary)
 			undo_redo.add_do_property(vertex, &"bulge", final_bulge)
 			undo_redo.add_undo_property(vertex, &"bulge", _drag_start_bulge)
 			if not is_equal_approx(final_ra, _drag_start_radius_a):
@@ -713,6 +734,7 @@ func _append_boundary_vertex(boundary: Boundary, local_pos: Vector2) -> void:
 
 	selected_vertex = after_list.size() - 1
 	selected_edge = -1
+	hovered_bulge_edge = -1
 	selection_changed.emit()
 	edit_committed.emit()
 
@@ -748,6 +770,7 @@ func _insert_boundary_vertex(boundary: Boundary, edge_index: int, t: float) -> v
 
 	selected_vertex = edge_index + 1
 	selected_edge = -1
+	hovered_bulge_edge = -1
 	selection_changed.emit()
 	edit_committed.emit()
 
@@ -871,6 +894,24 @@ func _pick_boundary_vertex(
 	return best_index
 
 
+func _snap_block_screen_to_canonical(
+	block: Block,
+	playfield: Playfield,
+	screen_pos: Vector2,
+	viewport_to_screen: Transform2D,
+	bypass: bool,
+) -> Vector2:
+	var world_point := viewport_to_screen.affine_inverse() * screen_pos
+	var snapped_world := world_point
+	if playfield != null and block.get_parent() == playfield:
+		var field_point := playfield.to_local(world_point)
+		field_point = settings.snap_vertex_to_grid(field_point, bypass)
+		snapped_world = playfield.to_global(field_point)
+	else:
+		snapped_world = settings.snap_vertex_to_grid(world_point, bypass)
+	return block_canonical_local_point(block, block.to_local(snapped_world))
+
+
 func _pick_boundary_bulge_handle(
 	boundary: Boundary,
 	screen_pos: Vector2,
@@ -878,20 +919,15 @@ func _pick_boundary_bulge_handle(
 	max_dist: float,
 ) -> int:
 	var count := boundary.vertices.size()
-	if count < 3:
+	if count < 3 or selected_edge < 0 or selected_edge >= count:
 		return -1
-	var best_index := -1
-	var best_dist := max_dist
-	for i in count:
-		var vertex := boundary.vertices[i]
-		if vertex == null or vertex.open or boundary.vertices[(i + 1) % count] == null:
-			continue
-		var midpoint := boundary_edge_midpoint(boundary, i)
-		var dist := screen_pos.distance_to(node_to_screen * midpoint)
-		if dist <= best_dist:
-			best_dist = dist
-			best_index = i
-	return best_index
+	var vertex := boundary.vertices[selected_edge]
+	if vertex == null or vertex.open or boundary.vertices[(selected_edge + 1) % count] == null:
+		return -1
+	var midpoint := boundary_edge_midpoint(boundary, selected_edge)
+	if screen_pos.distance_to(node_to_screen * midpoint) <= max_dist:
+		return selected_edge
+	return -1
 
 
 func _pick_boundary_edge(

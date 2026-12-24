@@ -26,9 +26,10 @@ var _guides_toggled_on: bool = false
 
 var _watching_node_drag: bool = false
 var _dragged_node: Node2D
-var _drag_initial_transform: Transform2D = Transform2D.IDENTITY
 var _drag_initial_position: Vector2 = Vector2.ZERO
 var _drag_initial_rotation: float = 0.0
+var _drag_initial_scale: Vector2 = Vector2.ONE
+var _drag_initial_skew: float = 0.0
 var _drag_initial_mirrored: bool = false
 var _drag_grab_offset_field: Vector2 = Vector2.ZERO
 var _node_drag_moved: bool = false
@@ -312,9 +313,10 @@ func _observe_native_node_drag(event: InputEvent, viewport_to_screen: Transform2
 				var mouse_field := field_to_screen.affine_inverse() * mb.position
 				_watching_node_drag = true
 				_dragged_node = _selected_target
-				_drag_initial_transform = _selected_target.transform
 				_drag_initial_position = _selected_target.position
 				_drag_initial_rotation = _selected_target.rotation
+				_drag_initial_scale = _selected_target.scale
+				_drag_initial_skew = _selected_target.skew
 				_drag_initial_mirrored = (
 					(_selected_target as Flipper).mirrored if _selected_target is Flipper else false
 				)
@@ -389,9 +391,10 @@ func _finalize_native_node_drag(release_event: InputEventMouseButton) -> void:
 	var moved := _node_drag_moved
 	var edge_snap := _active_edge_snap
 	var sym_snap := _active_node_symmetry
-	var init_xform := _drag_initial_transform
 	var init_pos := _drag_initial_position
 	var init_rot := _drag_initial_rotation
+	var init_scale := _drag_initial_scale
+	var init_skew := _drag_initial_skew
 	var init_mirrored := _drag_initial_mirrored
 	var bypass := _settings.is_bypass_pressed(release_event)
 
@@ -402,8 +405,7 @@ func _finalize_native_node_drag(release_event: InputEventMouseButton) -> void:
 		return
 
 	if edge_snap != null and node is Flipper:
-		# 標準ドラッグの二重コミットを防ぐため、CanvasItemEditor が見る状態を初期状態へ戻してから1回の Undo を記録する。
-		_restore_node_state_for_canvas_editor(node, init_xform)
+		_restore_node_state_for_canvas_editor(node, init_pos, init_rot, init_scale, init_skew)
 		(
 			_commit_flipper_edge_snap
 			. call_deferred(
@@ -417,7 +419,7 @@ func _finalize_native_node_drag(release_event: InputEventMouseButton) -> void:
 			)
 		)
 	elif sym_snap != null and sym_snap.has_snap:
-		_restore_node_state_for_canvas_editor(node, init_xform)
+		_restore_node_state_for_canvas_editor(node, init_pos, init_rot, init_scale, init_skew)
 		(
 			_commit_node_symmetry_snap
 			. call_deferred(
@@ -428,12 +430,19 @@ func _finalize_native_node_drag(release_event: InputEventMouseButton) -> void:
 		)
 
 
-func _restore_node_state_for_canvas_editor(node: Node2D, initial_transform: Transform2D) -> void:
-	node.transform = initial_transform
-	node.get_position()
-	node.get_rotation()
-	node.get_scale()
-	node.get_skew()
+# CanvasItemEditor がドラッグ終了時に比較する [position, rotation, scale, skew] をドラッグ開始時の値へ戻し、
+# 標準の "Move CanvasItem" が重複コミットされるのを防ぐ（transform 代入は再分解で浮動小数点誤差が生じるため個別復元する）。
+func _restore_node_state_for_canvas_editor(
+	node: Node2D,
+	initial_position: Vector2,
+	initial_rotation: float,
+	initial_scale: Vector2,
+	initial_skew: float,
+) -> void:
+	node.position = initial_position
+	node.rotation = initial_rotation
+	node.scale = initial_scale
+	node.skew = initial_skew
 
 
 func _commit_flipper_edge_snap(

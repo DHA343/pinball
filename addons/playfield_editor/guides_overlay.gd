@@ -268,50 +268,44 @@ func _draw_boundary_handles(
 	var view := viewport_to_screen * boundary.get_global_transform_with_canvas()
 	var count := boundary.vertices.size()
 
-	# 選択中またはホバー中の辺ハイライト
-	for edge_idx in [vertex_tool.hovered_edge, vertex_tool.selected_edge]:
-		if edge_idx < 0 or edge_idx >= count:
-			continue
-		var curr := boundary.vertices[edge_idx]
-		var next := boundary.vertices[(edge_idx + 1) % count]
-		if curr == null or next == null:
-			continue
-		var edge_color := (
-			COLOR_SELECTED if edge_idx == vertex_tool.selected_edge else Color(COLOR_SELECTED, 0.55)
+	# ホバー中および選択中の辺ハイライト
+	if (
+		vertex_tool.hovered_edge >= 0
+		and vertex_tool.hovered_edge < count
+		and vertex_tool.hovered_edge != vertex_tool.selected_edge
+	):
+		_draw_boundary_edge_highlight(
+			overlay,
+			boundary,
+			vertex_tool.hovered_edge,
+			view,
+			Color(COLOR_SELECTED, 0.55),
+			scale,
 		)
-		var arc_pts := PackedVector2Array()
-		var steps := 20 if absf(curr.bulge) >= PlayfieldGeometry.ARC_EPSILON else 1
-		for s in range(steps + 1):
-			(
-				arc_pts
-				. append(
-					(
-						view
-						* (
-							PlayfieldGeometry
-							. arc_point(
-								curr.position,
-								next.position,
-								curr.bulge,
-								float(s) / float(steps),
-							)
-						)
-					)
-				)
-			)
-		overlay.draw_polyline(arc_pts, edge_color, 3.2 * scale, true)
+	if vertex_tool.selected_edge >= 0 and vertex_tool.selected_edge < count:
+		_draw_boundary_edge_highlight(
+			overlay,
+			boundary,
+			vertex_tool.selected_edge,
+			view,
+			COLOR_SELECTED,
+			scale,
+		)
 
-	# 壁あり辺の Bulge ダイヤモンドハンドル
-	if count >= 3:
-		for i in count:
-			var curr := boundary.vertices[i]
-			if curr == null or curr.open or boundary.vertices[(i + 1) % count] == null:
-				continue
-			var mid_screen := view * VertexEditTool.boundary_edge_midpoint(boundary, i)
-			var is_curved := absf(curr.bulge) >= PlayfieldGeometry.ARC_EPSILON
-			var chosen := i == vertex_tool.selected_edge
-			var hovered := i == vertex_tool.hovered_bulge_edge
-			_draw_diamond_handle(overlay, mid_screen, is_curved, chosen, hovered, scale)
+	# 選択中の壁あり辺のみ Bulge ダイヤモンドハンドルを描画
+	if count >= 3 and vertex_tool.selected_edge >= 0 and vertex_tool.selected_edge < count:
+		var sel_curr := boundary.vertices[vertex_tool.selected_edge]
+		var sel_next := boundary.vertices[(vertex_tool.selected_edge + 1) % count]
+		if sel_curr != null and not sel_curr.open and sel_next != null:
+			var mid_screen := (
+				view * VertexEditTool.boundary_edge_midpoint(boundary, vertex_tool.selected_edge)
+			)
+			var is_curved := absf(sel_curr.bulge) >= PlayfieldGeometry.ARC_EPSILON
+			var hovered := (
+				vertex_tool.hovered_bulge_edge == vertex_tool.selected_edge
+				or vertex_tool.is_dragging_bulge()
+			)
+			_draw_diamond_handle(overlay, mid_screen, is_curved, hovered, scale)
 
 	# 頂点サークルハンドル
 	for i in count:
@@ -424,6 +418,42 @@ func _draw_edge_snap_preview(
 	)
 
 
+func _draw_boundary_edge_highlight(
+	overlay: Control,
+	boundary: Boundary,
+	edge_index: int,
+	view: Transform2D,
+	edge_color: Color,
+	scale: float,
+) -> void:
+	var count := boundary.vertices.size()
+	var curr := boundary.vertices[edge_index]
+	var next := boundary.vertices[(edge_index + 1) % count]
+	if curr == null or next == null:
+		return
+	var arc_pts := PackedVector2Array()
+	var steps := 20 if absf(curr.bulge) >= PlayfieldGeometry.ARC_EPSILON else 1
+	for s in range(steps + 1):
+		(
+			arc_pts
+			. append(
+				(
+					view
+					* (
+						PlayfieldGeometry
+						. arc_point(
+							curr.position,
+							next.position,
+							curr.bulge,
+							float(s) / float(steps),
+						)
+					)
+				)
+			)
+		)
+	overlay.draw_polyline(arc_pts, edge_color, 3.2 * scale, true)
+
+
 func _draw_circle_handle(
 	overlay: Control,
 	center: Vector2,
@@ -442,13 +472,11 @@ func _draw_diamond_handle(
 	overlay: Control,
 	center: Vector2,
 	filled: bool,
-	selected: bool,
 	hovered: bool,
 	scale: float,
 ) -> void:
-	var color := COLOR_SELECTED if selected else COLOR_HANDLE_FILL
-	if hovered or selected:
-		overlay.draw_arc(center, 8.5 * scale, 0.0, TAU, 24, color, 1.5 * scale, true)
+	if hovered:
+		overlay.draw_arc(center, 8.5 * scale, 0.0, TAU, 24, COLOR_SELECTED, 1.5 * scale, true)
 	var diamond := PackedVector2Array()
 	var extent := 5.8 * scale
 	for i in 4:
@@ -457,6 +485,7 @@ func _draw_diamond_handle(
 	closed.append(closed[0])
 	overlay.draw_polyline(closed, COLOR_HANDLE_BORDER, 3.0 * scale, true)
 	if filled:
-		overlay.draw_colored_polygon(diamond, color)
+		overlay.draw_colored_polygon(diamond, COLOR_SELECTED)
 	else:
-		overlay.draw_polyline(closed, color, 1.6 * scale, true)
+		overlay.draw_colored_polygon(diamond, COLOR_HANDLE_BORDER)
+		overlay.draw_polyline(closed, COLOR_SELECTED, 1.6 * scale, true)
