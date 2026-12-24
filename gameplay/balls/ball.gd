@@ -1,285 +1,174 @@
 @tool
 class_name Ball
 extends CharacterBody2D
+## 盤面内を運動する物理アクター。単機能物理操作 API・折れ線補間・経由点列・接触イベントを公開する。
 
-signal bounced(point: Vector2, normal: Vector2)
-signal traveled(start: Vector2, end: Vector2, start_time: float, end_time: float)
+signal collided(contact: BallContact)
+signal step_completed(frame_delta: float)
 signal repositioned
+signal drained
+signal shape_changed
 
-const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
-const BallVisual = preload("res://gameplay/balls/ball_visual.gd")
-const BallOutline = preload("res://gameplay/balls/ball_outline.gd")
-const BallTrail = preload("res://gameplay/balls/ball_trail.gd")
-const MAX_CONTACTS: int = BallMotion.MAX_CONTACTS
-const CONTACT_MARGIN: float = BallMotion.CONTACT_MARGIN
-const SWEEP_SEPARATION: float = BallMotion.SEPARATION_MARGIN
-
-@export_range(6.0, 36.0, 1.5, "suffix:px") var radius: float = 15.0:
+@export_range(6.0, 48.0, 1.0, "suffix:px") var radius: float = 24.0:
 	set(value):
-		if is_node_ready() and not Engine.is_editor_hint():
-			global_position += global_transform.basis_xform(Vector2.DOWN * (value - radius))
+		if is_equal_approx(radius, value):
+			return
 		radius = value
-		_refresh_shape()
-@export var color: Color = Color(0.94, 0.95, 0.96):
-	set(value):
-		color = value
-		queue_redraw()
-@export_range(0.0, 4200.0, 30.0, "suffix:px/s²") var gravity: float = 2100.0
-@export_range(300.0, 3600.0, 30.0, "suffix:px/s") var max_speed: float = 1950.0
+		_sync_shape()
 
-@export_range(1, 8, 1, "or_greater") var substeps: int = 1:
-	set(value):
-		if value > 0:
-			substeps = value
+@export_range(0.0, 4200.0, 30.0, "suffix:px/s²") var gravity: float = 1500.0
+@export_range(300.0, 4800.0, 30.0, "suffix:px/s") var max_speed: float = 3600.0
 
-@export_group("Enemy Hit")
-@export_range(0, 2, 0.01, "suffix:s") var flip_knockback_duration: float = 0.38
-@export_range(0.0, 100.0, 1.0) var damage: float = 20.0
-## 座標の3倍化で衝突速度も3倍になるため、速度あたりのダメージは1/3にする。
-@export_range(0.0, 0.033333, 0.000333) var damage_per_speed: float = 0.005 / 3.0
-@export_range(0.0, 3000.0, 30.0, "suffix:px/s") var knockback: float = 300.0
-@export_range(0.0, 2.0, 0.05) var knockback_per_speed: float = 0.2
-@export var hit_sound: SoundCue
+var is_active: bool = true
 
-@export_group("Appearance")
-## 輪郭色。軌跡にグラデーションを使う場合、輪郭にもその先頭色を使う。
-@export var aura_color: Color = Color.TRANSPARENT:
-	set(value):
-		aura_color = value
-		if _aura_outline != null:
-			_aura_outline.tint = value
-
-## ワールド座標上の円の中心。ルート原点は接地点に置く。
-var center_position: Vector2:
-	get:
-		return to_global(Vector2.UP * radius)
-	set(value):
-		global_position = value + global_transform.basis_xform(Vector2.DOWN * radius)
-
-var active: bool = true
-var last_contact: Vector2 = Vector2.ZERO
-var last_normal: Vector2 = Vector2.ZERO
-var _sweep := CircleSweep.new()
-var _motion := BallMotion.new(self)
-var _physics_time: float = 0.0
-var _knockback_expires_at: float = -INF
-var _drained_visuals: Array[CanvasItem]
-
-@onready var _collision: CollisionShape2D = $CollisionShape2D
-@onready var _shadow: DropShadow = get_node_or_null("DropShadow") as DropShadow
-@onready var _sphere: BallVisual = get_node_or_null("Sphere") as BallVisual
-@onready var _aura_outline: BallOutline = get_node_or_null("Outline") as BallOutline
-@onready var _trail: BallTrail = get_node_or_null("Trail") as BallTrail
+var _motion: BallMotion
+var _shape_owner_id: int = -1
+var _circle_shape: CircleShape2D
 
 
-static func reflected_velocity(
-	incoming: Vector2,
-	normal: Vector2,
-	restitution: float,
-	surface_velocity: Vector2,
-) -> Vector2:
-	return BallMotion.reflected_velocity(incoming, normal, restitution, surface_velocity)
+func _init() -> void:
+	_motion = BallMotion.new(self)
+	_motion.contact_resolved = _on_motion_contact_resolved
 
 
 func _ready() -> void:
-	_motion.contact_recorded = _record_contact
-	_motion.trajectory_changed = _on_trajectory_changed
-	_refresh_shape()
-	if _aura_outline != null:
-		_aura_outline.tint = aura_color
-	if _sphere != null and not Engine.is_editor_hint():
-		traveled.connect(_sphere.record_travel)
-		repositioned.connect(_sphere.reset_roll)
-	if _trail != null and not Engine.is_editor_hint():
-		_trail.delay_provider = get_interpolation_delay
-		traveled.connect(_trail.record_travel)
-		repositioned.connect(_trail.clear)
-		_trail.head_color_changed.connect(_on_trail_head_color_changed)
-		_trail.sync_head_color()
+	_sync_shape()
+	if not Engine.is_editor_hint():
+		_validate_transform()
+		_sync_motion_parameters()
+		_motion.reset_at(global_position)
 
 
-func _draw() -> void:
-	if active and _sphere == null:
-		draw_circle(Vector2.UP * radius, radius, color)
+func _exit_tree() -> void:
+	_clear_collision()
 
 
-func drain() -> void:
-	active = false
-	if _sphere != null:
-		_sphere.set_knockback_active(false)
-	# ワールド座標系の演出は、ボールがプレイ領域を離れた後も寿命まで再生できる。
-	for child in get_children():
-		var visual := child as CanvasItem
-		if visual != null and not visual.top_level and visual.visible:
-			visual.hide()
-			_drained_visuals.append(visual)
-	queue_redraw()
-
-
-func reset_at(point: Vector2, initial_velocity: Vector2 = Vector2.ZERO) -> void:
-	_motion.reset()
-	center_position = point
+## 指定したワールド中心座標と初速でボールを配置し、経由点列を再配置先の1点のみへリセットする。
+func place_at(world_position: Vector2, initial_velocity: Vector2 = Vector2.ZERO) -> void:
+	_validate_transform()
+	global_position = world_position
 	velocity = initial_velocity.limit_length(max_speed)
-	active = true
+	is_active = true
 	visible = true
-	for visual in _drained_visuals:
-		visual.show()
-	_drained_visuals.clear()
-	queue_redraw()
-	last_normal = Vector2.ZERO
-	_sweep.clear()
-	_physics_time = 0.0
-	_knockback_expires_at = -INF
-	_sync_motion()
+	_sync_motion_parameters()
+	_motion.reset_at(world_position)
 	force_update_transform()
-	reset_physics_interpolation()
 	repositioned.emit()
 
 
-## 最新の物理状態と表示中の状態の時間差（秒）。
-func get_interpolation_delay() -> float:
-	if not is_physics_interpolated_and_enabled():
-		return 0.0
-	return get_physics_process_delta_time() * (1.0 - Engine.get_physics_interpolation_fraction())
+## ボールを非アクティブ状態（回収・ロスト状態）へ遷移させる。
+func drain() -> void:
+	if not is_active:
+		return
+	is_active = false
+	velocity = Vector2.ZERO
+	drained.emit()
 
 
-func get_ignored_flippers() -> Array[Flipper]:
-	return _motion.ignored_flippers()
-
-
-func get_collision_shape() -> Shape2D:
-	return _collision.shape
-
-
-func bounce(normal: Vector2, restitution: float, surface_velocity: Vector2 = Vector2.ZERO) -> void:
+## 法線方向に沿って指定の反発係数で速度を反射する（単機能物理操作 API）。
+func bounce(normal: Vector2, restitution: float) -> void:
+	_motion.mark_contact_responded()
 	velocity = (
 		BallMotion
-		. reflected_velocity(velocity, normal, restitution, surface_velocity)
+		. reflected_velocity(velocity, normal, clampf(restitution, 0.0, 1.0))
 		. limit_length(max_speed)
 	)
 
 
-func rebound(normal: Vector2, min_speed: float) -> void:
-	var incoming := -velocity.dot(normal)
-	if incoming <= 0.0:
+## 法線方向の離脱速度が下限未満のとき、接線速度を保ったまま下限まで引き上げる（単機能物理操作 API）。
+func ensure_min_normal_speed(normal: Vector2, min_speed: float) -> void:
+	_motion.mark_contact_responded()
+	if min_speed <= 0.0:
 		return
-	var outgoing := maxf(incoming, min_speed)
-	velocity = (velocity + normal * (incoming + outgoing)).limit_length(max_speed)
+	var normal_speed := velocity.dot(normal)
+	if normal_speed < min_speed:
+		velocity = (velocity + normal * (min_speed - normal_speed)).limit_length(max_speed)
 
 
-func apply_impulse(impulse: Vector2) -> void:
-	velocity = (velocity + impulse).limit_length(max_speed)
-
-
-func scale_velocity(factor: float) -> void:
-	velocity = (velocity * factor).limit_length(max_speed)
-
-
-func advance(
-	delta: float,
-	swings: Array[Flipper.Swing] = [],
-	hurtboxes: Array[Hurtbox] = [],
-) -> void:
-	if active:
-		_advance_motion(delta, swings, hurtboxes)
-	_advance_visuals(delta)
-
-
-func can_apply_flip_knockback(hit_time: float = 0.0) -> bool:
-	return active and _physics_time + hit_time < _knockback_expires_at
-
-
-func _on_segment_traveled(
-	start: Vector2,
-	end: Vector2,
-	start_time: float,
-	end_time: float,
-	hurtboxes: Array[Hurtbox],
-) -> void:
-	var impact_speed := velocity.length()
-	for contact: CircleSweep.Contact in _sweep.detect(start, end, radius, hurtboxes):
-		if not is_instance_valid(contact.hurtbox):
-			continue
-		var hit_time := lerpf(start_time, end_time, contact.fraction)
-		var reaction := (
-			HitData.Reaction.KNOCKBACK
-			if can_apply_flip_knockback(hit_time)
-			else HitData.Reaction.STAGGER
-		)
-		var direction := (
-			-contact.normal if contact.normal != Vector2.ZERO else velocity.normalized()
-		)
-		var impulse := direction * (knockback + impact_speed * knockback_per_speed)
-		var hit := HitData.new(
-			self, damage + impact_speed * damage_per_speed, contact.point, reaction, impulse
-		)
-		if contact.hurtbox.receive_hit(hit) and hit_sound != null:
-			Sound.request(SoundRequest.new(hit_sound, contact.point, self))
-	if not (end - start).is_zero_approx():
-		traveled.emit(start, end, start_time, end_time)
-
-
-func _on_trajectory_changed(is_flip: bool, time_in_step: float) -> void:
-	_knockback_expires_at = (
-		_physics_time + time_in_step + flip_knockback_duration if is_flip else -INF
-	)
-
-
-func _on_trail_head_color_changed(head_color: Color) -> void:
-	aura_color = head_color
-
-
-func _advance_motion(
-	delta: float,
-	swings: Array[Flipper.Swing],
-	hurtboxes: Array[Hurtbox],
-) -> void:
-	_sync_motion()
-	_motion.segment_traveled = _on_segment_traveled.bind(hurtboxes)
-	_motion.advance(delta, swings, substeps)
-	_motion.segment_traveled = Callable()
-	_physics_time += delta
-
-
-func _advance_visuals(delta: float) -> void:
-	if active and _sphere != null:
-		_sphere.finish_step(delta)
-		_sphere.set_knockback_active(can_apply_flip_knockback())
-	if _trail != null:
-		# top_level の軌跡がボール本体に重ならないよう、一段奥に描く。
-		_trail.z_index = z_index - 1
-		_trail.advance(delta)
-
-
-func _record_contact(point: Vector2, normal: Vector2) -> void:
-	last_contact = point
-	last_normal = normal
-	bounced.emit(point, normal)
-
-
-func _refresh_shape() -> void:
-	queue_redraw()
-	if not is_node_ready():
+## 1物理フレームのサブステップループ開始前に呼び出し、除外設定と始点経由点を初期化する。
+func begin_step(flippers: Array[Flipper] = []) -> void:
+	if not is_active:
 		return
-	var shape := CircleShape2D.new()
-	shape.radius = radius
-	_collision.shape = shape
-	var local_center := Vector2.UP * radius
-	_collision.position = local_center
-	if _shadow != null:
-		_shadow.size = Vector2(1.5, 0.6) * radius
-	if _sphere != null:
-		_sphere.radius = radius
-		_sphere.position = local_center
-	if _aura_outline != null:
-		_aura_outline.radius = radius
-		_aura_outline.position = local_center
-	if _trail != null and not Engine.is_editor_hint():
-		_trail.radius = radius
+	_sync_motion_parameters()
+	_motion.begin_step(flippers)
 
 
-func _sync_motion() -> void:
+## 1サブステップ分の移動と掃引衝突解決を実行する。
+func advance_substep(
+	sub_delta: float,
+	start_ratio: float,
+	end_ratio: float,
+	flippers: Array[Flipper] = [],
+) -> void:
+	if not is_active:
+		return
+	_sync_motion_parameters()
+	_motion.advance_substep(sub_delta, start_ratio, end_ratio, flippers)
+
+
+## 全サブステップ完了後に呼び出し、除外設定の復帰とフレーム移動経路の確定通知を行う。
+func commit_step(frame_delta: float) -> void:
+	if not is_active:
+		return
+	_motion.commit_step()
+	step_completed.emit(frame_delta)
+
+
+## Engine.get_physics_interpolation_fraction() に基づく折れ線補間後のワールド中心座標を返す。
+func get_interpolated_position() -> Vector2:
+	if Engine.is_editor_hint():
+		return global_position
+	return _motion.get_interpolated_position(Engine.get_physics_interpolation_fraction())
+
+
+## 当該物理フレームで記録された経由点列（ワールド座標と時刻比率 0.0〜1.0）を返す。
+func get_waypoints() -> Array[BallWaypoint]:
+	return _motion.get_waypoints()
+
+
+## 指定打球直後の衝突除外対象となっているフリッパー一覧を返す。
+func get_ignored_flippers() -> Array[Flipper]:
+	return _motion.get_ignored_flippers()
+
+
+## 指定したフリッパーと衝突可能であるかを返す。
+func can_collide_with_flipper(flipper: Flipper) -> bool:
+	return _motion.can_ball_collide_with_flipper(flipper)
+
+
+## 非保存で構築された円の Shape2D を返す。
+func get_collision_shape() -> Shape2D:
+	return _circle_shape
+
+
+func _on_motion_contact_resolved(contact: BallContact) -> void:
+	collided.emit(contact)
+
+
+func _validate_transform() -> void:
+	if is_inside_tree() and not PlayfieldElement.has_rigid_transform(global_transform):
+		push_error("Non-uniform scale or skew is not allowed on Ball.")
+
+
+func _sync_motion_parameters() -> void:
 	_motion.radius = radius
-	_motion.center_offset = Vector2.UP * radius
 	_motion.gravity = gravity
 	_motion.max_speed = max_speed
+
+
+func _clear_collision() -> void:
+	if _shape_owner_id != -1:
+		if _shape_owner_id in get_shape_owners():
+			remove_shape_owner(_shape_owner_id)
+		_shape_owner_id = -1
+	_circle_shape = null
+
+
+func _sync_shape() -> void:
+	if is_inside_tree():
+		if _shape_owner_id == -1 or _shape_owner_id not in get_shape_owners():
+			_shape_owner_id = create_shape_owner(self)
+			_circle_shape = CircleShape2D.new()
+			shape_owner_add_shape(_shape_owner_id, _circle_shape)
+		_circle_shape.radius = radius
+	shape_changed.emit()

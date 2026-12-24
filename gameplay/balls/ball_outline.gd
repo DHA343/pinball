@@ -1,18 +1,20 @@
 @tool
 extends Node2D
+## 親 Visual と Ball の設定値を参照して輪郭リングを描画するノード。
 
-@export_range(2.0, 64.0, 0.5, "suffix:px") var radius: float = 8.0:
+var radius: float = 24.0:
 	set(value):
 		radius = value
 		queue_redraw()
-@export var tint: Color = Color("#62edc4"):
+
+var tint: Color = Color("#62edc4"):
 	set(value):
 		tint = value
 		queue_redraw()
 
 
 func _draw() -> void:
-	if tint.a <= 0.0:
+	if tint.a <= 0.0 or radius <= 0.0:
 		return
 	var thickness := radius * 0.16
 	draw_arc(Vector2.ZERO, radius + thickness * 0.6, 0.0, TAU, 40, tint, thickness)

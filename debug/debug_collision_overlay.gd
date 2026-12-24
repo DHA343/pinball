@@ -1,97 +1,142 @@
 extends Node2D
+## 物理ボディの ShapeOwner を走査して衝突形状を描画し、モードに応じた通常描画抑制をデバッグ側で完結させる。
 
 const Commands = preload("res://debug/debug_commands.gd")
 const STROKE: Color = Color(1.0, 0.73, 0.28)
 const FILL: Color = Color(1.0, 0.73, 0.28, 0.25)
 const STROKE_WIDTH: float = 3.0
 
-@export var playfield_visual: Node2D
-@export var boundary_visual: CanvasItem
+@export var playfield_visual: Playfield
 @export var actors: CanvasItem
 @export var background_visual: CanvasLayer
 
 var _display_mode: Commands.CollisionMode = Commands.CollisionMode.NORMAL
-var _actors_visible: bool
-var _boundary_alpha: float
-var _playfield_visible: bool
-var _background_visible: bool
+var _actors_visible: bool = true
+var _playfield_visible: bool = true
+var _background_visible: bool = true
+var _boundary_visual: CanvasItem
+var _boundary_alpha: float = 1.0
 
 
 func _ready() -> void:
 	visible = false
 	set_process(false)
-
-
-func _exit_tree() -> void:
-	set_display_mode(Commands.CollisionMode.NORMAL)
+	set_playfield(playfield_visual)
 
 
 func _process(_delta: float) -> void:
 	queue_redraw()
 
 
+func _exit_tree() -> void:
+	set_display_mode(Commands.CollisionMode.NORMAL)
+
+
 func _draw() -> void:
 	var to_overlay := global_transform.affine_inverse()
-	_draw_collisions(playfield_visual, to_overlay)
-	_draw_collisions(actors, to_overlay)
+	if is_instance_valid(playfield_visual):
+		_draw_collisions(playfield_visual, to_overlay)
+	if is_instance_valid(actors):
+		_draw_collisions(actors, to_overlay)
 
 
+## 現在の衝突デバッグ表示モードを返す。
 func get_display_mode() -> Commands.CollisionMode:
 	return _display_mode
 
 
+## 監視対象の Playfield を差し替え、現在モードの表示抑制を再適用する。
+func set_playfield(target_field: Playfield) -> void:
+	if is_instance_valid(_boundary_visual) and _display_mode != Commands.CollisionMode.NORMAL:
+		_boundary_visual.self_modulate.a = _boundary_alpha
+
+	playfield_visual = target_field
+	_boundary_visual = _resolve_boundary_visual(target_field)
+	_boundary_alpha = _boundary_visual.self_modulate.a if _boundary_visual != null else 1.0
+	if _display_mode != Commands.CollisionMode.NORMAL:
+		if is_instance_valid(playfield_visual):
+			_playfield_visible = playfield_visual.visible
+		_apply_display_mode()
+
+
+## 衝突デバッグ表示モードを切り替える。
 func set_display_mode(mode: Commands.CollisionMode) -> void:
 	if _display_mode == mode:
 		return
 	if _display_mode == Commands.CollisionMode.NORMAL:
-		_actors_visible = actors.visible
-		_boundary_alpha = boundary_visual.self_modulate.a
-		_playfield_visible = playfield_visual.visible
-		_background_visible = background_visual.visible
+		_actors_visible = actors.visible if is_instance_valid(actors) else true
+		_playfield_visible = (
+			playfield_visual.visible if is_instance_valid(playfield_visual) else true
+		)
+		_background_visible = (
+			background_visual.visible if is_instance_valid(background_visual) else true
+		)
+		_boundary_visual = _resolve_boundary_visual(playfield_visual)
+		_boundary_alpha = _boundary_visual.self_modulate.a if _boundary_visual != null else 1.0
 	_display_mode = mode
 	_apply_display_mode()
 
 
-func _draw_collisions(node: Node, to_overlay: Transform2D) -> void:
-	if node is CollisionObject2D:
-		if (node is Ball or node is Enemy) and not node.active:
-			return
-		var transform_to_overlay: Transform2D = to_overlay * node.global_transform
-		for owner_id in node.get_shape_owners():
-			if node.is_shape_owner_disabled(owner_id):
-				continue
-			draw_set_transform_matrix(
-				transform_to_overlay * node.shape_owner_get_transform(owner_id)
-			)
-			for index in node.shape_owner_get_shape_count(owner_id):
-				_draw_shape(node.shape_owner_get_shape(owner_id, index))
-	for child in node.get_children(true):
-		_draw_collisions(child, to_overlay)
+func _resolve_boundary_visual(target_field: Playfield) -> CanvasItem:
+	if not is_instance_valid(target_field):
+		return null
+	for element in target_field.get_elements():
+		if element is Boundary:
+			return element.get_node_or_null("Visual") as CanvasItem
+	return null
 
 
 func _apply_display_mode() -> void:
 	var collision_only := _display_mode == Commands.CollisionMode.COLLISION_ONLY
 	visible = _display_mode != Commands.CollisionMode.NORMAL
 	set_process(visible)
-	# 通常の壁はオーバーレイと同じ線分を描画する。
-	boundary_visual.self_modulate.a = 0.0 if visible else _boundary_alpha
-	playfield_visual.visible = _playfield_visible and not collision_only
-	actors.visible = _actors_visible and not collision_only
-	background_visual.visible = _background_visible and not collision_only
+	if is_instance_valid(_boundary_visual):
+		_boundary_visual.self_modulate.a = 0.0 if visible else _boundary_alpha
+	if is_instance_valid(playfield_visual):
+		playfield_visual.visible = _playfield_visible and not collision_only
+	if is_instance_valid(actors):
+		actors.visible = _actors_visible and not collision_only
+	if is_instance_valid(background_visual):
+		background_visual.visible = _background_visible and not collision_only
+	queue_redraw()
+
+
+func _draw_collisions(node: Node, to_overlay: Transform2D) -> void:
+	if node is CollisionObject2D:
+		if node is Ball and not (node as Ball).is_active:
+			return
+		if node is Enemy and not (node as Enemy).active:
+			return
+		var body := node as CollisionObject2D
+		var transform_to_overlay: Transform2D = to_overlay * body.global_transform
+		for owner_id in body.get_shape_owners():
+			if body.is_shape_owner_disabled(owner_id):
+				continue
+			draw_set_transform_matrix(
+				transform_to_overlay * body.shape_owner_get_transform(owner_id)
+			)
+			for index in body.shape_owner_get_shape_count(owner_id):
+				_draw_shape(body.shape_owner_get_shape(owner_id, index))
+	for child in node.get_children(true):
+		_draw_collisions(child, to_overlay)
 
 
 func _draw_shape(shape: Shape2D) -> void:
 	if shape is SegmentShape2D:
-		draw_line(shape.a, shape.b, STROKE, STROKE_WIDTH, true)
+		var seg := shape as SegmentShape2D
+		draw_line(seg.a, seg.b, STROKE, STROKE_WIDTH, true)
 	elif shape is CircleShape2D:
-		draw_circle(Vector2.ZERO, shape.radius, FILL, true, -1.0, true)
-		draw_circle(Vector2.ZERO, shape.radius, STROKE, false, STROKE_WIDTH, true)
+		var circle := shape as CircleShape2D
+		draw_circle(Vector2.ZERO, circle.radius, FILL, true, -1.0, true)
+		draw_circle(Vector2.ZERO, circle.radius, STROKE, false, STROKE_WIDTH, true)
 	elif shape is ConvexPolygonShape2D:
-		var points: PackedVector2Array = shape.points
+		var points: PackedVector2Array = (shape as ConvexPolygonShape2D).points.duplicate()
 		if points.size() < 3:
 			return
 		draw_colored_polygon(points, FILL)
 		points.append(points[0])
 		draw_polyline(points, STROKE, STROKE_WIDTH, true)
-	elif shape is ConcavePolygonShape2D and not shape.segments.is_empty():
-		draw_multiline(shape.segments, STROKE, STROKE_WIDTH, true)
+	elif shape is ConcavePolygonShape2D:
+		var concave := shape as ConcavePolygonShape2D
+		if not concave.segments.is_empty():
+			draw_multiline(concave.segments, STROKE, STROKE_WIDTH, true)

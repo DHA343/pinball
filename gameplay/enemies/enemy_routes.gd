@@ -1,112 +1,93 @@
 class_name EnemyRoutes
 extends Node
-## 本体の半径ごとにナビゲーションマップを用意する。フリッパーは動く物理障害物として扱う。
+## Playfield の公開空間データから半径ごとのナビゲーションマップを構築する。
 
-const Boundary = preload("res://gameplay/playfield/boundary/playfield_boundary.gd")
-const Wall = preload("res://gameplay/playfield/walls/wall.gd")
-const Bumper = preload("res://gameplay/playfield/bumpers/bumper.gd")
+const CELL_SIZE: float = 3.0
+const AGENT_CLEARANCE: float = 1.5
+const EXIT_EXTENSION_DISTANCE: float = 192.0
+const EXIT_TARGET_DISTANCE: float = 96.0
+const TARGET_REACH_TOLERANCE: float = 6.0
+const SPAWN_SNAP_TOLERANCE: float = 3.0
+const FLIPPER_COVER_TOLERANCE: float = 2.0
 
 var revision: int = 0
-var exit_target: Vector2
-var area: PackedVector2Array
-var passage: Dictionary
-var _field: Playfield
-var _boundary: Boundary
+var has_exit: bool = false
+var exit_target: Vector2 = Vector2.ZERO
+
+var _interior_polygon: PackedVector2Array
+var _exit_edges: Array[OpenEdge] = []
+var _obstacle_polygons: Array[PackedVector2Array] = []
 var _maps: Dictionary[float, RID] = {}
 var _regions: Dictionary[float, RID] = {}
-var _layout_revision: int = -1
-var _has_snapshot: bool = false
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(_boundary) and _boundary.area_changed.is_connected(_update_area):
-		_boundary.area_changed.disconnect(_update_area)
 	_clear_maps()
 
 
+## 構築済みの Playfield から内側ポリゴン・退出対象の壁がない辺・静的障害物ポリゴン群を取り込む。
 func setup(field: Playfield) -> void:
-	_field = field
-	refresh()
+	_clear_maps()
+	revision += 1
+	_interior_polygon = field.get_interior_polygon()
+	_obstacle_polygons = field.get_static_obstacle_polygons()
+
+	var flippers: Array[Flipper] = []
+	for element in field.get_elements():
+		var flipper := element as Flipper
+		if flipper != null:
+			flippers.append(flipper)
+
+	_exit_edges.clear()
+	for edge in field.get_open_edges():
+		if not _is_covered_by_flipper(edge, flippers):
+			_exit_edges.append(edge)
+
+	_compute_exit_target()
 
 
-func refresh() -> void:
-	if _has_snapshot and _layout_revision == _field.layout_revision:
-		return
-	var boundary := _field.get_boundary() as Boundary
-	if boundary != _boundary:
-		if is_instance_valid(_boundary) and _boundary.area_changed.is_connected(_update_area):
-			_boundary.area_changed.disconnect(_update_area)
-		_boundary = boundary
-		if boundary:
-			boundary.area_changed.connect(_update_area)
-	_update_area()
-	_layout_revision = _field.layout_revision
-	_has_snapshot = true
-	_invalidate()
-
-
-func _update_area() -> void:
-	area = PackedVector2Array()
-	passage = {}
-	exit_target = Vector2.ZERO
-	if not _boundary:
-		return
-	area = _boundary.global_transform * _boundary.play_area()
-	passage = _boundary.passage()
-	if not passage.is_empty():
-		exit_target = (passage.a + passage.b) * 0.5 + passage.normal * 96.0
-
-
+## 指定した敵半径用のナビゲーションマップが未構築であればベイクして登録する。
 func prepare(radius: float) -> void:
-	if _maps.has(radius):
+	if _maps.has(radius) or _interior_polygon.size() < 3:
 		return
+
 	var navigation := NavigationPolygon.new()
-	navigation.cell_size = 3.0
-	navigation.agent_radius = radius + 1.5
+	navigation.cell_size = CELL_SIZE
+	navigation.agent_radius = radius + AGENT_CLEARANCE
+
 	var geometry := NavigationMeshSourceGeometryData2D.new()
-	if passage.is_empty() or passage.a.distance_to(passage.b) <= 2.0 * navigation.agent_radius:
-		return
-	var extension: Vector2 = passage.normal * 192.0
-	geometry.add_traversable_outline(area)
-	(
-		geometry
-		. add_traversable_outline(
-			PackedVector2Array(
-				[
-					passage.a,
-					passage.b,
-					passage.b + extension,
-					passage.a + extension,
-				]
-			)
-		)
-	)
-	for node in _field.get_bumpers():
-		var bumper := node as Bumper
-		if bumper == null:
-			continue
-		var points := PackedVector2Array()
-		for index in 48:
-			var offset: Vector2 = Vector2.RIGHT.rotated(TAU * index / 48.0) * bumper.radius
-			points.append(bumper.to_global(offset))
-		geometry.add_obstruction_outline(points)
-	for node in _field.get_walls():
-		var wall := node as Wall
-		if wall == null or wall == _boundary:
-			continue
-		var line: PackedVector2Array = wall.global_transform * wall.line
-		for i in range(1, line.size()):
-			var a := line[i - 1]
-			var b := line[i]
-			if a.is_equal_approx(b):
+	geometry.add_traversable_outline(_interior_polygon)
+
+	if not _exit_edges.is_empty():
+		var passable_open_count := 0
+		for edge in _exit_edges:
+			if edge.start.distance_to(edge.end) <= 2.0 * navigation.agent_radius:
 				continue
-			var side := a.direction_to(b).orthogonal() * 0.5
-			geometry.add_obstruction_outline(
-				PackedVector2Array([a + side, b + side, b - side, a - side])
+			passable_open_count += 1
+			var extension := edge.outward_normal * EXIT_EXTENSION_DISTANCE
+			(
+				geometry
+				. add_traversable_outline(
+					PackedVector2Array(
+						[
+							edge.start,
+							edge.end,
+							edge.end + extension,
+							edge.start + extension,
+						]
+					)
+				)
 			)
+		if passable_open_count == 0:
+			return
+
+	for polygon in _obstacle_polygons:
+		if polygon.size() >= 3:
+			geometry.add_obstruction_outline(polygon)
+
 	NavigationServer2D.bake_from_source_geometry_data(navigation, geometry)
 	var map := NavigationServer2D.map_create()
-	NavigationServer2D.map_set_cell_size(map, 3.0)
+	NavigationServer2D.map_set_cell_size(map, CELL_SIZE)
 	NavigationServer2D.map_set_active(map, true)
 	var region := NavigationServer2D.region_create()
 	NavigationServer2D.region_set_navigation_polygon(region, navigation)
@@ -115,32 +96,73 @@ func prepare(radius: float) -> void:
 	_regions[radius] = region
 
 
+## 指定座標から出口目標への経路頂点列を返す。出口がない場合や到達不能時は空配列を返す。
 func path_from(point: Vector2, radius: float) -> PackedVector2Array:
+	if not has_exit:
+		return PackedVector2Array()
 	prepare(radius)
 	if not _maps.has(radius):
 		return PackedVector2Array()
 	var map: RID = _maps[radius]
 	if NavigationServer2D.map_get_iteration_id(map) == 0:
 		return PackedVector2Array()
-	var target := exit_target
-	var path := NavigationServer2D.map_get_path(map, point, target, true)
-	if path.is_empty() or path[path.size() - 1].distance_to(target) > 6.0:
+	var path := NavigationServer2D.map_get_path(map, point, exit_target, true)
+	if path.is_empty() or path[path.size() - 1].distance_to(exit_target) > TARGET_REACH_TOLERANCE:
 		return PackedVector2Array()
 	return path
 
 
-## 出現位置はナビゲーションメッシュ上に置く。移動中の敵は、外に押し出されるとメッシュ上に戻る必要がある場合がある。
+## 指定座標がナビゲーションメッシュ上の有効な出現位置であるかを返す。
 func is_spawn_point(point: Vector2, radius: float) -> bool:
-	var path := path_from(point, radius)
-	return not path.is_empty() and path[0].distance_to(point) <= 3.0
+	prepare(radius)
+	if not _maps.has(radius):
+		return false
+	if has_exit:
+		var path := path_from(point, radius)
+		return not path.is_empty() and path[0].distance_to(point) <= SPAWN_SNAP_TOLERANCE
+	var map: RID = _maps[radius]
+	if NavigationServer2D.map_get_iteration_id(map) == 0:
+		return false
+	var closest := NavigationServer2D.map_get_closest_point(map, point)
+	return closest.distance_to(point) <= SPAWN_SNAP_TOLERANCE
 
 
-func _invalidate() -> void:
-	var radii := _maps.keys()
-	_clear_maps()
-	revision += 1
-	for radius: float in radii:
-		prepare(radius)
+static func _is_covered_by_flipper(edge: OpenEdge, flippers: Array[Flipper]) -> bool:
+	var midpoint := (edge.start + edge.end) * 0.5
+	for flipper in flippers:
+		if flipper.overlaps_rest_pose(midpoint, FLIPPER_COVER_TOLERANCE):
+			return true
+	return false
+
+
+func _compute_exit_target() -> void:
+	has_exit = false
+	exit_target = Vector2.ZERO
+	if _exit_edges.is_empty():
+		return
+
+	var avg_normal := Vector2.ZERO
+	for edge in _exit_edges:
+		avg_normal += edge.outward_normal
+	if avg_normal.is_zero_approx():
+		avg_normal = _exit_edges[0].outward_normal
+	else:
+		avg_normal = avg_normal.normalized()
+
+	var primary_edge := _exit_edges[0]
+	var best_projection := -INF
+	for edge in _exit_edges:
+		var midpoint := (edge.start + edge.end) * 0.5
+		var projection := midpoint.dot(avg_normal)
+		if projection > best_projection:
+			best_projection = projection
+			primary_edge = edge
+
+	has_exit = true
+	exit_target = (
+		(primary_edge.start + primary_edge.end) * 0.5
+		+ primary_edge.outward_normal * EXIT_TARGET_DISTANCE
+	)
 
 
 func _clear_maps() -> void:

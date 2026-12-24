@@ -3,8 +3,10 @@
 [ext_resource type="Script" uid="uid://bf68tj2oh7sco" path="res://gameplay/session/game_session.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://gameplay/playfield/playfield.tscn" id="2_field"]
 [ext_resource type="PackedScene" path="res://gameplay/balls/ball.tscn" id="3_ball"]
+[ext_resource type="Script" path="res://gameplay/combat/ball_combat.gd" id="4_ball_combat"]
 [ext_resource type="Script" uid="uid://bsop2brtcjspr" path="res://audio/world_sound_output.gd" id="5_audio"]
 [ext_resource type="PackedScene" uid="uid://1cph7125gclc" path="res://rendering/post_processing/post_processing.tscn" id="6_post"]
+[ext_resource type="Resource" path="res://gameplay/balls/ball_hit_cue.tres" id="7_ball_hit_sound"]
 [ext_resource type="PackedScene" path="res://gameplay/enemies/enemy.tscn" id="9_enemy"]
 [ext_resource type="Script" uid="uid://b7xtycwrc5lgt" path="res://gameplay/enemies/enemy_spawn_area.gd" id="10_spawn_area"]
 [ext_resource type="Script" uid="uid://chw0eypgejfm3" path="res://gameplay/enemies/enemy_spawner.gd" id="11_spawner"]
@@ -40,7 +42,7 @@ script = ExtResource("14_guide")
 y_sort_enabled = true
 
 [node name="Ball" parent="Actors" unique_id=361712701 instance=ExtResource("3_ball")]
-position = Vector2(780, 564)
+position = Vector2(780, 540)
 
 [node name="Enemies" type="Node2D" parent="Actors" unique_id=1405321490]
 y_sort_enabled = true
@@ -63,6 +65,10 @@ script = ExtResource("12_routes")
 [node name="EnemyCrowd" type="Node" parent="." unique_id=1059045130]
 script = ExtResource("13_crowd")
 
+[node name="BallCombat" type="Node" parent="."]
+script = ExtResource("4_ball_combat")
+hit_sound = ExtResource("7_ball_hit_sound")
+
 [node name="WorldSoundOutput" type="Node2D" parent="." unique_id=850030289]
 script = ExtResource("5_audio")
 
@@ -76,11 +82,10 @@ follow_viewport_enabled = true
 script = ExtResource("29_numbers")
 damage_number_scene = ExtResource("30_number")
 
-[node name="CollisionOverlay" type="Node2D" parent="." node_paths=PackedStringArray("playfield_visual", "boundary_visual", "actors", "background_visual")]
+[node name="CollisionOverlay" type="Node2D" parent="." node_paths=PackedStringArray("playfield_visual", "actors", "background_visual")]
 visible = false
 z_index = 100
 script = ExtResource("31_collision_overlay")
 playfield_visual = NodePath("../Playfield")
-boundary_visual = NodePath("../Playfield/Boundary")
 actors = NodePath("../Actors")
 background_visual = NodePath("../Background")

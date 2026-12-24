@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://gameplay/playfield/flippers/flipper.gd" id="1_flipper"]
+[ext_resource type="Script" path="res://gameplay/playfield/flippers/flipper_visual.gd" id="2_visual"]
+
+[node name="Flipper" type="StaticBody2D"]
+collision_mask = 0
+script = ExtResource("1_flipper")
+
+[node name="Visual" type="Node2D" parent="."]
+script = ExtResource("2_visual")

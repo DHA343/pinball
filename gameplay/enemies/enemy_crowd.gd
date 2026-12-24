@@ -1,5 +1,6 @@
 class_name EnemyCrowd
 extends Node
+## 近接する敵同士の分離移動量を算出し、出口がある場合は出口に近い個体の通行を優先する。
 
 @export_range(0.0, 96.0, 3.0, "suffix:px") var avoidance_gap: float = 24.0
 @export_range(0.0, 600.0, 15.0, "suffix:px/s") var separation_speed: float = 105.0
@@ -9,8 +10,13 @@ extends Node
 var _grid: Dictionary[Vector2i, Array] = {}
 
 
-## ここでは移動量を要求するまで。Enemy が要求ごとにステージとの衝突を考慮して処理する。
-func calculate(enemies: Array[Enemy], delta: float, goal: Vector2) -> void:
+## 各 Enemy の crowd_motion に群衆分離ベクトルを設定する。
+func calculate(
+	enemies: Array[Enemy],
+	delta: float,
+	goal: Vector2,
+	has_goal: bool = true,
+) -> void:
 	_grid.clear()
 	var largest_radius := 1.0
 	for enemy: Enemy in enemies:
@@ -28,7 +34,15 @@ func calculate(enemies: Array[Enemy], delta: float, goal: Vector2) -> void:
 			for y in range(cell.y - 1, cell.y + 2):
 				for other: int in _grid.get(Vector2i(x, y), []):
 					if other > index:
-						_separate(enemies[index], enemies[other], index, other, delta, goal)
+						_separate(
+							enemies[index],
+							enemies[other],
+							index,
+							other,
+							delta,
+							goal,
+							has_goal,
+						)
 	for enemy: Enemy in enemies:
 		enemy.crowd_motion = enemy.crowd_motion.limit_length(max_correction_speed * delta)
 
@@ -40,6 +54,7 @@ func _separate(
 	index_b: int,
 	delta: float,
 	goal: Vector2,
+	has_goal: bool,
 ) -> void:
 	var offset := b.center_position - a.center_position
 	var distance := offset.length()
@@ -56,8 +71,7 @@ func _separate(
 	var correction := separation_speed * proximity * proximity * delta
 	correction += maxf(0.0, minimum - distance) * stiffness
 	var weight_a := 0.5
-	if a.move_speed > 0.0 and b.move_speed > 0.0:
-		# 敵が1体ずつしか通れない出口で互いに進路を塞いだ場合は、通行に優先順位を付けて解消する。
+	if has_goal and a.move_speed > 0.0 and b.move_speed > 0.0:
 		var distance_a := a.center_position.distance_squared_to(goal)
 		var distance_b := b.center_position.distance_squared_to(goal)
 		var a_first := (

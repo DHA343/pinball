@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="PlayfieldSurface" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://gameplay/playfield/playfield_surface.gd" id="1_surface"]
+
+[resource]
+script = ExtResource("1_surface")
+restitution = 0.45
+min_normal_speed = 0.0

@@ -1,42 +1,68 @@
+class_name PlayfieldExitCheck
 extends RefCounted
+## Playfield の壁がない辺と境界外接矩形＋フリッパー可動域から退出・領域外逸脱を判定する。
+
+const OUT_OF_BOUNDS_MARGIN: float = 120.0
+const FLIPPER_COVER_TOLERANCE: float = 2.0
 
 var _bounds: Rect2
-var _passage: Dictionary
-var _layout_revision: int = -1
-var _has_snapshot: bool = false
+var _exit_edges: Array[OpenEdge] = []
 
 
-func refresh(field: Playfield, area: PackedVector2Array, passage: Dictionary) -> void:
-	if _has_snapshot and _layout_revision == field.layout_revision:
-		return
-	_layout_revision = field.layout_revision
-	_passage = passage
-	_has_snapshot = true
-	if area.is_empty():
+## 構築済みの Playfield からフリッパーに覆われていない退出辺と許容領域矩形を確定する。
+func setup(field: Playfield) -> void:
+	var flippers: Array[Flipper] = []
+	for element in field.get_elements():
+		var flipper := element as Flipper
+		if flipper != null:
+			flippers.append(flipper)
+
+	_exit_edges.clear()
+	for edge in field.get_open_edges():
+		if not _is_covered_by_flipper(edge, flippers):
+			_exit_edges.append(edge)
+
+	var boundary_bounds := field.get_boundary_bounds()
+	if not boundary_bounds.has_area() and field.get_interior_polygon().is_empty():
 		_bounds = Rect2()
 		return
-	_bounds = Rect2(area[0], Vector2.ZERO)
-	for point in area:
-		_bounds = _bounds.expand(point)
-	for item in field.get_flippers():
-		_bounds = _bounds.merge(item.motion_bounds())
-	_bounds = _bounds.grow(120.0)
+
+	var combined := boundary_bounds
+	for flipper in flippers:
+		combined = combined.merge(flipper.get_motion_bounds())
+	_bounds = combined.grow(OUT_OF_BOUNDS_MARGIN)
 
 
-func crosses_passage(start: Vector2, end: Vector2) -> bool:
-	if _passage.is_empty():
-		return false
-	var a: Vector2 = _passage.a
-	var b: Vector2 = _passage.b
-	var normal: Vector2 = _passage.normal
-	var before := (start - a).dot(normal)
-	var after := (end - a).dot(normal)
-	if before > 0.0 or after <= 0.0:
-		return false
-	var point := start.lerp(end, -before / (after - before))
-	var along := (point - a).dot(b - a)
-	return along >= 0.0 and along <= a.distance_squared_to(b)
+## 線分 start -> end が退出対象の壁がない辺を内側から外側へ通過したかを判定する。
+func crosses_open_edge(start: Vector2, end: Vector2) -> bool:
+	for edge in _exit_edges:
+		var before := (start - edge.start).dot(edge.outward_normal)
+		var after := (end - edge.start).dot(edge.outward_normal)
+		if before > 0.0 or after <= 0.0:
+			continue
+		var point := start.lerp(end, -before / (after - before))
+		var along := (point - edge.start).dot(edge.end - edge.start)
+		if along >= 0.0 and along <= edge.start.distance_squared_to(edge.end):
+			return true
+	return false
 
 
-func out_of_bounds(center: Vector2) -> bool:
+## Ball の経由点列のいずれかの区間が退出対象の壁がない辺を通過したかを判定する。
+func crosses_any_waypoint(waypoints: Array[BallWaypoint]) -> bool:
+	for index in range(waypoints.size() - 1):
+		if crosses_open_edge(waypoints[index].position, waypoints[index + 1].position):
+			return true
+	return false
+
+
+## 指定したワールド座標が許容外接矩形の外へ逸脱しているかを判定する。
+func is_out_of_bounds(center: Vector2) -> bool:
 	return _bounds.has_area() and center != center.clamp(_bounds.position, _bounds.end)
+
+
+static func _is_covered_by_flipper(edge: OpenEdge, flippers: Array[Flipper]) -> bool:
+	var midpoint := (edge.start + edge.end) * 0.5
+	for flipper in flippers:
+		if flipper.overlaps_rest_pose(midpoint, FLIPPER_COVER_TOLERANCE):
+			return true
+	return false

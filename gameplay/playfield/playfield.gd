@@ -1,106 +1,98 @@
 @tool
 class_name Playfield
 extends Node2D
+## 盤面直下の要素を構築し、ワールド座標系の空間データと有効要素一覧を汎用公開するルートノード。
 
-signal boundaries_changed
-signal bumper_hit(bumper: StaticBody2D, point: Vector2)
-
-const Flipper = preload("res://gameplay/playfield/flippers/flipper.gd")
-
-var layout_revision: int = 0
-var _boundaries: Array[Node2D] = []
-var _flippers: Array[Flipper] = []
-var _bumpers: Array[StaticBody2D] = []
-var _walls: Array[StaticBody2D] = []
+var _interior_polygon: PackedVector2Array
+var _boundary_bounds: Rect2
+var _open_edges: Array[OpenEdge] = []
+var _static_obstacle_polygons: Array[PackedVector2Array] = []
+var _elements: Array[Node2D] = []
 
 
-func register_flipper(item: Flipper) -> void:
-	_flippers.append(item)
-	if Engine.is_editor_hint():
-		item.edited.connect(_mark_layout_changed)
-	_mark_layout_changed()
+## 直下に配置された全要素を構築し、ワールド座標系の空間データと有効要素一覧を確定する。
+func build() -> void:
+	_interior_polygon = PackedVector2Array()
+	_boundary_bounds = Rect2()
+	_open_edges.clear()
+	_static_obstacle_polygons.clear()
+	_elements.clear()
+
+	if not PlayfieldElement.has_rigid_transform(global_transform):
+		if not Engine.is_editor_hint():
+			push_error("Non-uniform scale or skew is not allowed on Playfield.")
+		return
+
+	var boundary_nodes: Array[Boundary] = []
+
+	for child in get_children():
+		if child.is_queued_for_deletion():
+			continue
+		var element := child as PlayfieldElement
+		if element != null:
+			element.build()
+			if not element.is_valid():
+				continue
+			if element is Boundary:
+				boundary_nodes.append(element as Boundary)
+			else:
+				_elements.append(element)
+				for local_polygon in element.get_static_obstacle_polygons():
+					if local_polygon.size() >= 3:
+						var world_polygon: PackedVector2Array = (
+							element.global_transform * local_polygon
+						)
+						_static_obstacle_polygons.append(
+							PlayfieldGeometry.normalize_clockwise(world_polygon)
+						)
+		elif child is Node2D:
+			var node_2d := child as Node2D
+			if PlayfieldElement.has_rigid_transform(node_2d.global_transform):
+				_elements.append(node_2d)
+
+	if boundary_nodes.size() > 1:
+		if not Engine.is_editor_hint():
+			push_error("Only one Boundary is allowed under Playfield.")
+		return
+
+	if boundary_nodes.size() == 1:
+		var boundary := boundary_nodes[0]
+		_elements.insert(0, boundary)
+		var world_interior: PackedVector2Array = (
+			boundary.global_transform * boundary.get_interior_polygon()
+		)
+		_interior_polygon = PlayfieldGeometry.normalize_clockwise(world_interior)
+		_boundary_bounds = PlayfieldGeometry.compute_bounds(_interior_polygon)
+		for edge in boundary.get_open_edges():
+			_open_edges.append(edge.transformed(boundary.global_transform))
 
 
-func unregister_flipper(item: Flipper) -> void:
-	if item.edited.is_connected(_mark_layout_changed):
-		item.edited.disconnect(_mark_layout_changed)
-	_flippers.erase(item)
-	_mark_layout_changed()
+## 盤面内側ポリゴンをワールド座標系（時計回り）で返す。
+func get_interior_polygon() -> PackedVector2Array:
+	return _interior_polygon.duplicate()
 
 
-func get_flippers() -> Array[Flipper]:
-	return _flippers.duplicate()
+## 境界単体の外接矩形をワールド座標系で返す。
+func get_boundary_bounds() -> Rect2:
+	return _boundary_bounds
 
 
-func register_bumper(item: StaticBody2D) -> void:
-	_bumpers.append(item)
-	if Engine.is_editor_hint():
-		item.edited.connect(_mark_layout_changed)
-	item.hit.connect(_on_bumper_hit.bind(item))
-	_mark_layout_changed()
+## 壁がない辺の幾何情報一覧をワールド座標系で返す。
+func get_open_edges() -> Array[OpenEdge]:
+	var copy: Array[OpenEdge] = []
+	for edge in _open_edges:
+		copy.append(OpenEdge.new(edge.start, edge.end, edge.outward_normal))
+	return copy
 
 
-func unregister_bumper(item: StaticBody2D) -> void:
-	if item.edited.is_connected(_mark_layout_changed):
-		item.edited.disconnect(_mark_layout_changed)
-	var handler := _on_bumper_hit.bind(item)
-	if item.hit.is_connected(handler):
-		item.hit.disconnect(handler)
-	_bumpers.erase(item)
-	_mark_layout_changed()
+## 静的障害物の占有ポリゴン群をワールド座標系（時計回り）で返す。
+func get_static_obstacle_polygons() -> Array[PackedVector2Array]:
+	var copy: Array[PackedVector2Array] = []
+	for polygon in _static_obstacle_polygons:
+		copy.append(polygon.duplicate())
+	return copy
 
 
-func get_bumpers() -> Array[StaticBody2D]:
-	return _bumpers.duplicate()
-
-
-func register_wall(item: StaticBody2D) -> void:
-	_walls.append(item)
-	if Engine.is_editor_hint():
-		item.edited.connect(_mark_layout_changed)
-	_mark_layout_changed()
-
-
-func unregister_wall(item: StaticBody2D) -> void:
-	if item.edited.is_connected(_mark_layout_changed):
-		item.edited.disconnect(_mark_layout_changed)
-	_walls.erase(item)
-	_mark_layout_changed()
-
-
-func get_walls() -> Array[StaticBody2D]:
-	return _walls.duplicate()
-
-
-func register_boundary(node: Node2D) -> void:
-	_boundaries.append(node)
-	if node.has_signal(&"area_changed"):
-		node.area_changed.connect(_mark_layout_changed)
-	_mark_layout_changed()
-	boundaries_changed.emit()
-
-
-func unregister_boundary(node: Node2D) -> void:
-	if node.has_signal(&"area_changed") and node.area_changed.is_connected(_mark_layout_changed):
-		node.area_changed.disconnect(_mark_layout_changed)
-	_boundaries.erase(node)
-	_mark_layout_changed()
-	boundaries_changed.emit()
-
-
-func has_boundary() -> bool:
-	return not _boundaries.is_empty()
-
-
-func get_boundary() -> Node2D:
-	if _boundaries.size() != 1 or _boundaries[0].get_parent() != self:
-		return null
-	return _boundaries[0]
-
-
-func _on_bumper_hit(point: Vector2, bumper: StaticBody2D) -> void:
-	bumper_hit.emit(bumper, point)
-
-
-func _mark_layout_changed() -> void:
-	layout_revision += 1
+## Playfield 直下の全有効要素一覧を返す。
+func get_elements() -> Array[Node2D]:
+	return _elements.duplicate()
