@@ -32,8 +32,8 @@ func _enter_tree() -> void:
 				_ball.step_completed.connect(_on_ball_step_completed)
 			if not _ball.repositioned.is_connected(_on_ball_repositioned):
 				_ball.repositioned.connect(_on_ball_repositioned)
-			if not _ball.drained.is_connected(_on_ball_drained):
-				_ball.drained.connect(_on_ball_drained)
+			if not _ball.despawned.is_connected(_on_ball_despawned):
+				_ball.despawned.connect(_on_ball_despawned)
 
 
 func _ready() -> void:
@@ -67,8 +67,8 @@ func _exit_tree() -> void:
 			_ball.step_completed.disconnect(_on_ball_step_completed)
 		if _ball.repositioned.is_connected(_on_ball_repositioned):
 			_ball.repositioned.disconnect(_on_ball_repositioned)
-		if _ball.drained.is_connected(_on_ball_drained):
-			_ball.drained.disconnect(_on_ball_drained)
+		if _ball.despawned.is_connected(_on_ball_despawned):
+			_ball.despawned.disconnect(_on_ball_despawned)
 	_ball = null
 
 
@@ -103,12 +103,12 @@ func _on_ball_repositioned() -> void:
 		_trail.clear()
 
 
-func _on_ball_drained() -> void:
+func _on_ball_despawned() -> void:
 	_set_body_visible(false)
 	if _sphere != null:
 		_sphere.set_highlight_active(false)
 	if _trail != null:
-		_trail.begin_drain()
+		_trail.begin_despawn()
 
 
 func _on_trail_head_color_changed(head_color: Color) -> void:

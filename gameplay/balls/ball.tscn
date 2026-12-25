@@ -21,7 +21,7 @@ gradient = SubResource("Gradient_trail")
 
 [node name="Ball" type="CharacterBody2D" unique_id=361712701]
 z_index = 2
-collision_layer = 0
+collision_layer = 8
 script = ExtResource("1_ball")
 radius = 24.0
 gravity = 1500.0

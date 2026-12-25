@@ -16,8 +16,8 @@ var _history: History = History.new()
 var _widths: Curve = Curve.new()
 var _ages: Gradient = Gradient.new()
 var _last_step_delta: float = 0.0
-var _drained: bool = false
-var _drain_elapsed: float = 0.0
+var _despawned: bool = false
+var _despawn_elapsed: float = 0.0
 
 
 func _ready() -> void:
@@ -44,11 +44,11 @@ func _process(delta: float) -> void:
 
 	var display_time: float
 	var head_pos := Vector2.ZERO
-	var include_head := not _drained
+	var include_head := not _despawned
 
-	if _drained:
-		_drain_elapsed += delta
-		display_time = _history.get_elapsed() + _drain_elapsed
+	if _despawned:
+		_despawn_elapsed += delta
+		display_time = _history.get_elapsed() + _despawn_elapsed
 	else:
 		var fraction := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
 		display_time = _history.get_elapsed() - _last_step_delta * (1.0 - fraction)
@@ -79,7 +79,7 @@ func _process(delta: float) -> void:
 
 	if centers.size() < 2:
 		clear_points()
-		if _drained and _drain_elapsed >= lifetime:
+		if _despawned and _despawn_elapsed >= lifetime:
 			_history.clear()
 		return
 
@@ -117,22 +117,22 @@ func _process(delta: float) -> void:
 
 ## 1物理フレーム分の経由点列を記録する。
 func record_step(waypoints: Array[BallWaypoint], frame_delta: float) -> void:
-	_drained = false
-	_drain_elapsed = 0.0
+	_despawned = false
+	_despawn_elapsed = 0.0
 	_last_step_delta = frame_delta
 	_history.record_waypoints(waypoints, frame_delta, radius / 3.0, lifetime)
 
 
-## ボール回収時に新規サンプル追加を止め、残存軌跡の寿命減衰へ移行する。
-func begin_drain() -> void:
-	_drained = true
-	_drain_elapsed = 0.0
+## ボール消滅時に新規サンプル追加を止め、残存軌跡の寿命減衰へ移行する。
+func begin_despawn() -> void:
+	_despawned = true
+	_despawn_elapsed = 0.0
 
 
 ## 軌跡履歴と描画頂点を全消去する。
 func clear() -> void:
-	_drained = false
-	_drain_elapsed = 0.0
+	_despawned = false
+	_despawn_elapsed = 0.0
 	_last_step_delta = 0.0
 	_history.clear()
 	clear_points()

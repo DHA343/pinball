@@ -4,6 +4,7 @@
 
 ## addons/playfield_editor/
 - 0009-PlayfieldEditorの最小補助スコープと全面暗幕ガイド.md
+- 0014-デスポーンエリア分離・Lane導入と物理レイヤー再編成.md
 
 ## gameplay/attacks/
 - 0001-物理衝突と被弾判定の分離.md
@@ -16,6 +17,7 @@
 - 0001-物理衝突と被弾判定の分離.md
 - 0004-指定打球直後のフリッパー衝突除外と解除条件.md
 - 0011-ContactResponseによるボール接触応答の分離とFlipperレイヤー独立.md
+- 0014-デスポーンエリア分離・Lane導入と物理レイヤー再編成.md
 
 ## gameplay/combat/
 - 0001-物理衝突と被弾判定の分離.md
@@ -23,12 +25,14 @@
 
 ## gameplay/enemies/
 - 0001-物理衝突と被弾判定の分離.md
+- 0014-デスポーンエリア分離・Lane導入と物理レイヤー再編成.md
 
 ## gameplay/playfield/
 - 0009-PlayfieldEditorの最小補助スコープと全面暗幕ガイド.md
 - 0010-盤面要素の物理ボディ子分離と複数Boundary・Drain導入.md
 - 0011-ContactResponseによるボール接触応答の分離とFlipperレイヤー独立.md
 - 0013-盤面要素の擬似立体化と3D空間描画の見送り.md
+- 0014-デスポーンエリア分離・Lane導入と物理レイヤー再編成.md
 
 ## gameplay/playfield/background/
 - 0010-盤面要素の物理ボディ子分離と複数Boundary・Drain導入.md
@@ -46,18 +50,19 @@
 - 0010-盤面要素の物理ボディ子分離と複数Boundary・Drain導入.md
 - 0013-盤面要素の擬似立体化と3D空間描画の見送り.md
 
-## gameplay/playfield/drains/
-- 0010-盤面要素の物理ボディ子分離と複数Boundary・Drain導入.md
-
 ## gameplay/playfield/flippers/
 - 0004-指定打球直後のフリッパー衝突除外と解除条件.md
 - 0010-盤面要素の物理ボディ子分離と複数Boundary・Drain導入.md
 - 0011-ContactResponseによるボール接触応答の分離とFlipperレイヤー独立.md
 - 0013-盤面要素の擬似立体化と3D空間描画の見送り.md
 
+## gameplay/playfield/lanes/
+- 0014-デスポーンエリア分離・Lane導入と物理レイヤー再編成.md
+
 ## gameplay/session/
 - 0011-ContactResponseによるボール接触応答の分離とFlipperレイヤー独立.md
 - 0012-2D盤面の拡張SubViewportと3D平面板による斜め投影.md
+- 0014-デスポーンエリア分離・Lane導入と物理レイヤー再編成.md
 
 ## rendering/perspective/
 - 0012-2D盤面の拡張SubViewportと3D平面板による斜め投影.md

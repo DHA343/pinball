@@ -5,7 +5,7 @@
 [ext_resource type="Script" uid="uid://c133mcwir3h7w" path="res://gameplay/playfield/boundary/boundary_vertex.gd" id="3_vertex"]
 [ext_resource type="PackedScene" path="res://gameplay/playfield/flippers/flipper.tscn" id="4_flipper"]
 [ext_resource type="PackedScene" path="res://gameplay/playfield/bumpers/bumper.tscn" id="5_bumper"]
-[ext_resource type="PackedScene" path="res://gameplay/playfield/drains/drain.tscn" id="6_drain"]
+[ext_resource type="PackedScene" path="res://gameplay/playfield/lanes/lane.tscn" id="6_lane"]
 [ext_resource type="Resource" path="res://gameplay/playfield/low_bounce_surface.tres" id="7_low_bounce"]
 [ext_resource type="PackedScene" path="res://gameplay/playfield/blocks/block.tscn" id="8_w1sm7"]
 
@@ -54,7 +54,7 @@ script = ExtResource("1_playfield")
 [node name="Boundary" parent="." unique_id=438221068 instance=ExtResource("2_boundary")]
 vertices = Array[ExtResource("3_vertex")]([SubResource("Resource_w1sm7"), SubResource("Resource_68xyd"), SubResource("Resource_jr1va"), SubResource("Resource_pmlrs"), SubResource("Resource_yrdbx"), SubResource("Resource_gmxs7"), SubResource("Resource_cfp5j"), SubResource("Resource_01n48")])
 
-[node name="Drain" parent="." unique_id=689062758 instance=ExtResource("6_drain")]
+[node name="Lane" parent="." unique_id=689062758 instance=ExtResource("6_lane")]
 position = Vector2(0, 1044)
 
 [node name="LeftFlipper" parent="." unique_id=2130602357 instance=ExtResource("4_flipper")]

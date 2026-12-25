@@ -5,7 +5,6 @@ paths:
   - gameplay/playfield/blocks/
   - gameplay/playfield/flippers/
   - gameplay/playfield/bumpers/
-  - gameplay/playfield/drains/
   - gameplay/playfield/background/
 ---
 

@@ -19,6 +19,12 @@
 [ext_resource type="Script" uid="uid://b2vmsfy0r20hs" path="res://debug/debug_collision_overlay.gd" id="31_collision_overlay"]
 [ext_resource type="PackedScene" uid="uid://dnefu5dgrglyh" path="res://rendering/perspective/perspective_view.tscn" id="32_perspective"]
 
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_ball_despawn"]
+size = Vector2(240, 200)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_enemy_despawn"]
+size = Vector2(240, 200)
+
 [node name="GameSession" type="Node2D" unique_id=2043606413]
 script = ExtResource("1_main")
 
@@ -48,14 +54,38 @@ y_sort_enabled = true
 position = Vector2(960, 120)
 script = ExtResource("10_spawn_area")
 
+[node name="DespawnAreas" type="Node2D" parent="."]
+
+[node name="BallDespawnArea" type="Area2D" parent="DespawnAreas"]
+position = Vector2(960, 1170)
+collision_layer = 0
+collision_mask = 8
+monitorable = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DespawnAreas/BallDespawnArea"]
+shape = SubResource("RectangleShape2D_ball_despawn")
+
+[node name="EnemyDespawnArea" type="Area2D" parent="DespawnAreas"]
+position = Vector2(960, 1170)
+collision_layer = 0
+collision_mask = 16
+monitorable = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DespawnAreas/EnemyDespawnArea"]
+shape = SubResource("RectangleShape2D_enemy_despawn")
+
 [node name="EnemySpawner" type="Node" parent="." unique_id=1347142709 node_paths=PackedStringArray("spawn_area", "spawn_parent")]
 script = ExtResource("11_spawner")
 enemy_scene = ExtResource("9_enemy")
 spawn_area = NodePath("../EnemySpawnArea")
 spawn_parent = NodePath("../Actors/Enemies")
 
-[node name="Routes" type="Node" parent="." unique_id=1098445792]
+[node name="EnemyTarget" type="Marker2D" parent="."]
+position = Vector2(960, 1146)
+
+[node name="Routes" type="Node" parent="." unique_id=1098445792 node_paths=PackedStringArray("exit_target_node")]
 script = ExtResource("12_routes")
+exit_target_node = NodePath("../EnemyTarget")
 
 [node name="EnemyCrowd" type="Node" parent="." unique_id=1059045130]
 script = ExtResource("13_crowd")

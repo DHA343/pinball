@@ -11,8 +11,8 @@
 radius = 30.0
 
 [node name="Enemy" type="CharacterBody2D" groups=["enemies"]]
-collision_layer = 0
-collision_mask = 5
+collision_layer = 16
+collision_mask = 3
 script = ExtResource("1")
 move_speed = 30.0
 death_cue = ExtResource("2")
@@ -23,7 +23,7 @@ shape = SubResource("Body")
 
 [node name="Hurtbox" type="Area2D" parent="."]
 position = Vector2(0, -30)
-collision_layer = 2
+collision_layer = 4
 collision_mask = 0
 monitoring = false
 monitorable = false

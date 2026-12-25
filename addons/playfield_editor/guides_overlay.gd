@@ -5,6 +5,7 @@ extends RefCounted
 const EditorGeometry = preload("res://addons/playfield_editor/editor_geometry.gd")
 const VertexEditTool = preload("res://addons/playfield_editor/vertex_edit_tool.gd")
 const FlipperSnapTool = preload("res://addons/playfield_editor/flipper_snap_tool.gd")
+const LaneSnapTool = preload("res://addons/playfield_editor/lane_snap_tool.gd")
 
 const COLOR_AXIS: Color = Color(0.75, 0.84, 0.92, 0.35)
 const COLOR_AXIS_TEXT: Color = Color(0.75, 0.84, 0.92, 0.65)
@@ -32,6 +33,7 @@ func draw(
 	selected_target: Node2D,
 	vertex_tool: VertexEditTool,
 	edge_snap_candidate: FlipperSnapTool.Candidate,
+	lane_snap_candidate: LaneSnapTool.Candidate,
 	symmetry_markers_field: PackedVector2Array,
 	has_symmetry_snap: bool,
 	symmetry_snap_field: Vector2,
@@ -87,6 +89,8 @@ func draw(
 		)
 		if edge_snap_candidate != null:
 			_draw_edge_snap_preview(overlay, field_to_screen, edge_snap_candidate, scale)
+		if lane_snap_candidate != null:
+			_draw_lane_snap_preview(overlay, field_to_screen, lane_snap_candidate, scale)
 
 
 ## ドラッグ中の現在座標をビューポート右下（スクロールバー内側）へ透明テキストで描画する。
@@ -270,8 +274,8 @@ func _draw_target_guide(
 		_draw_flipper_guide(overlay, item as Flipper, view, is_selected, scale)
 	elif item is Bumper:
 		_draw_bumper_guide(overlay, item as Bumper, view, is_selected, scale)
-	elif item is Drain:
-		_draw_drain_guide(overlay, item as Drain, view, is_selected, scale)
+	elif item is Lane:
+		_draw_lane_guide(overlay, item as Lane, view, is_selected, scale)
 
 
 func _draw_boundary_guide(
@@ -397,21 +401,29 @@ func _draw_bumper_guide(
 	overlay.draw_polyline(ring, color, 2.0 * scale, true)
 
 
-func _draw_drain_guide(
+func _draw_lane_guide(
 	overlay: Control,
-	drain: Drain,
+	lane: Lane,
 	view: Transform2D,
 	is_selected: bool,
 	scale: float,
 ) -> void:
 	var color := COLOR_SELECTED if is_selected else COLOR_OPEN_EDGE
-	var half := drain.width * 0.5
+	var poly := lane.get_local_polygon()
+	if poly.size() >= 3:
+		var screen_poly: PackedVector2Array = view * poly
+		overlay.draw_colored_polygon(screen_poly, Color(color, 0.12))
+	for line in lane.get_wall_polylines():
+		if line.size() >= 2:
+			var screen_line: PackedVector2Array = view * line
+			overlay.draw_polyline(screen_line, color, 2.0 * scale, true)
+	var half := lane.width * 0.5
 	var start_s := view * Vector2(-half, 0.0)
 	var end_s := view * Vector2(half, 0.0)
-	overlay.draw_dashed_line(start_s, end_s, color, 2.4 * scale, 8.0 * scale)
+	overlay.draw_dashed_line(start_s, end_s, color, 2.0 * scale, 8.0 * scale)
 	var mid := (start_s + end_s) * 0.5
 	var out_dir := view.basis_xform(Vector2.DOWN).normalized()
-	var tip := mid + out_dir * 14.0 * scale
+	var tip := mid + out_dir * 16.0 * scale
 	overlay.draw_line(mid, tip, color, 1.8 * scale, true)
 	var perp := out_dir.orthogonal()
 	overlay.draw_line(
@@ -580,6 +592,25 @@ func _draw_edge_snap_preview(
 	overlay.draw_dashed_line(
 		conn_screen, pivot_screen, COLOR_SNAP_PREVIEW, 1.5 * scale, 4.0 * scale
 	)
+
+
+func _draw_lane_snap_preview(
+	overlay: Control,
+	field_to_screen: Transform2D,
+	candidate: LaneSnapTool.Candidate,
+	scale: float,
+) -> void:
+	if candidate.preview_field_polygon.size() >= 3:
+		var poly: PackedVector2Array = field_to_screen * candidate.preview_field_polygon
+		overlay.draw_colored_polygon(poly, Color(COLOR_SNAP_PREVIEW, 0.24))
+		poly.append(poly[0])
+		overlay.draw_polyline(poly, COLOR_SNAP_PREVIEW, 2.4 * scale, true)
+
+	var start_s := field_to_screen * candidate.edge_start
+	var end_s := field_to_screen * candidate.edge_end
+	var center_s := field_to_screen * candidate.position
+	overlay.draw_line(start_s, end_s, COLOR_SNAP_PREVIEW, 3.0 * scale, true)
+	overlay.draw_circle(center_s, 4.5 * scale, COLOR_SNAP_PREVIEW)
 
 
 func _draw_boundary_edge_highlight(

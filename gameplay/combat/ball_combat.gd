@@ -33,7 +33,7 @@ func setup(target_ball: Ball) -> void:
 		_ball_visual = _ball.get_node_or_null("Visual") as BallVisual
 		_ball.collided.connect(_on_ball_collided)
 		_ball.repositioned.connect(reset)
-		_ball.drained.connect(reset)
+		_ball.despawned.connect(reset)
 	reset()
 
 
@@ -162,8 +162,8 @@ func _disconnect_ball() -> void:
 			_ball.collided.disconnect(_on_ball_collided)
 		if _ball.repositioned.is_connected(reset):
 			_ball.repositioned.disconnect(reset)
-		if _ball.drained.is_connected(reset):
-			_ball.drained.disconnect(reset)
+		if _ball.despawned.is_connected(reset):
+			_ball.despawned.disconnect(reset)
 	_ball = null
 	_ball_visual = null
 

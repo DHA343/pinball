@@ -4,18 +4,20 @@ extends Node
 
 const CELL_SIZE: float = 3.0
 const AGENT_CLEARANCE: float = 1.5
-const EXIT_EXTENSION_DISTANCE: float = 192.0
-const EXIT_TARGET_DISTANCE: float = 96.0
+const LANE_ENTRY_OVERLAP: float = 4.0
 const TARGET_REACH_TOLERANCE: float = 6.0
 const SPAWN_SNAP_TOLERANCE: float = 3.0
 const CIRCLE_OBSTACLE_SEGMENTS: int = 32
+
+## 敵が目指す目的地マーカー。未設定時は出口なしとして扱う。
+@export var exit_target_node: Marker2D
 
 var revision: int = 0
 var has_exit: bool = false
 var exit_target: Vector2 = Vector2.ZERO
 
 var _interior_polygons: Array[PackedVector2Array] = []
-var _drains: Array[Drain] = []
+var _lanes: Array[Lane] = []
 var _obstacle_polygons: Array[PackedVector2Array] = []
 var _maps: Dictionary[float, RID] = {}
 var _regions: Dictionary[float, RID] = {}
@@ -25,17 +27,17 @@ func _exit_tree() -> void:
 	_clear_maps()
 
 
-## 構築済みの Playfield から内側ポリゴン群・Drain・静的障害物ポリゴン群を取り込む。
+## 構築済みの Playfield から内側ポリゴン群・Lane・静的障害物ポリゴン群を取り込む。
 func setup(field: Playfield) -> void:
 	_clear_maps()
 	revision += 1
 	_interior_polygons = field.get_interior_polygons()
-	_drains.clear()
+	_lanes.clear()
 	_obstacle_polygons.clear()
 
 	for element in field.get_elements():
-		if element is Drain:
-			_drains.append(element as Drain)
+		if element is Lane:
+			_lanes.append(element as Lane)
 		elif element is not Boundary:
 			_collect_element_obstacles(element)
 
@@ -60,31 +62,22 @@ func prepare(radius: float) -> void:
 	if traversable_count == 0:
 		return
 
-	if not _drains.is_empty():
-		var passable_drain_count := 0
-		for drain in _drains:
-			if not is_instance_valid(drain) or not drain.is_valid():
-				continue
-			var seg := drain.get_world_segment()
-			if seg[0].distance_to(seg[1]) <= 2.0 * navigation.agent_radius:
-				continue
-			passable_drain_count += 1
-			var extension := drain.get_world_outward_normal() * EXIT_EXTENSION_DISTANCE
-			(
-				geometry
-				. add_traversable_outline(
-					PackedVector2Array(
-						[
-							seg[0],
-							seg[1],
-							seg[1] + extension,
-							seg[0] + extension,
-						]
-					)
-				)
-			)
-		if passable_drain_count == 0:
-			return
+	for lane in _lanes:
+		if not is_instance_valid(lane) or not lane.is_valid():
+			continue
+		if lane.width <= 2.0 * navigation.agent_radius:
+			continue
+		var half := lane.width * 0.5
+		var local_poly := PackedVector2Array(
+			[
+				Vector2(-half, -LANE_ENTRY_OVERLAP),
+				Vector2(half, -LANE_ENTRY_OVERLAP),
+				Vector2(half, lane.length),
+				Vector2(-half, lane.length),
+			]
+		)
+		var world_poly := PlayfieldGeometry.normalize_clockwise(lane.global_transform * local_poly)
+		geometry.add_traversable_outline(world_poly)
 
 	for polygon in _obstacle_polygons:
 		if polygon.size() >= 3:
@@ -161,35 +154,12 @@ func _collect_element_obstacles(element: PlayfieldElement) -> void:
 
 
 func _compute_exit_target() -> void:
+	if is_instance_valid(exit_target_node):
+		has_exit = true
+		exit_target = exit_target_node.global_position
+		return
 	has_exit = false
 	exit_target = Vector2.ZERO
-	if _drains.is_empty():
-		return
-
-	var avg_normal := Vector2.ZERO
-	for drain in _drains:
-		avg_normal += drain.get_world_outward_normal()
-	if avg_normal.is_zero_approx():
-		avg_normal = _drains[0].get_world_outward_normal()
-	else:
-		avg_normal = avg_normal.normalized()
-
-	var primary_drain := _drains[0]
-	var best_projection := -INF
-	for drain in _drains:
-		var seg := drain.get_world_segment()
-		var midpoint := (seg[0] + seg[1]) * 0.5
-		var projection := midpoint.dot(avg_normal)
-		if projection > best_projection:
-			best_projection = projection
-			primary_drain = drain
-
-	var primary_seg := primary_drain.get_world_segment()
-	has_exit = true
-	exit_target = (
-		(primary_seg[0] + primary_seg[1]) * 0.5
-		+ primary_drain.get_world_outward_normal() * EXIT_TARGET_DISTANCE
-	)
 
 
 func _clear_maps() -> void:

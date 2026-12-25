@@ -9,7 +9,7 @@ script = ExtResource("1_flipper")
 config = ExtResource("3_config")
 
 [node name="Body" type="AnimatableBody2D" parent="."]
-collision_layer = 4
+collision_layer = 2
 collision_mask = 0
 sync_to_physics = false
 

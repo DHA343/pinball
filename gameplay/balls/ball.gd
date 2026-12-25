@@ -6,7 +6,7 @@ extends CharacterBody2D
 signal collided(contact: BallContact)
 signal step_completed(frame_delta: float)
 signal repositioned
-signal drained
+signal despawned
 signal shape_changed
 
 @export_range(6.0, 48.0, 1.0, "suffix:px") var radius: float = 24.0:
@@ -56,13 +56,13 @@ func place_at(world_position: Vector2, initial_velocity: Vector2 = Vector2.ZERO)
 	repositioned.emit()
 
 
-## ボールを非アクティブ状態（回収・ロスト状態）へ遷移させる。
-func drain() -> void:
+## ボールを非アクティブ状態（消滅・回収状態）へ遷移させる。
+func despawn() -> void:
 	if not is_active:
 		return
 	is_active = false
 	velocity = Vector2.ZERO
-	drained.emit()
+	despawned.emit()
 
 
 ## 盤面要素から返された ContactResponse をボール速度へ適用する。
