@@ -24,7 +24,6 @@ func _init(owner_ball: Ball) -> void:
 	ball = owner_ball
 
 
-## 法線方向と表面速度に対する反射速度ベクトルを算出する。
 static func reflected_velocity(
 	incoming: Vector2,
 	normal: Vector2,
@@ -237,7 +236,6 @@ func commit_step() -> void:
 	_append_waypoint(ball.global_position, 1.0)
 
 
-## 補間比率（0.0〜1.0）に対する経由点列上の折れ線補間座標を返す。
 func get_interpolated_position(fraction: float) -> Vector2:
 	if _waypoints.is_empty():
 		return ball.global_position
@@ -302,13 +300,9 @@ func _append_waypoint(world_position: Vector2, ratio: float) -> void:
 	var clamped_ratio := clampf(ratio, 0.0, 1.0)
 	if not _waypoints.is_empty():
 		var last := _waypoints[-1]
-		if (
-			last.position.is_equal_approx(world_position)
-			and absf(last.time_ratio - clamped_ratio) <= RATIO_EPSILON
-		):
-			return
 		if absf(last.time_ratio - clamped_ratio) <= RATIO_EPSILON:
-			last.position = world_position
+			if not last.position.is_equal_approx(world_position):
+				last.position = world_position
 			return
 	_waypoints.append(BallWaypoint.new(world_position, clamped_ratio))
 

@@ -20,11 +20,12 @@ var _tween: Tween
 
 func _enter_tree() -> void:
 	_bumper = get_parent() as Bumper
-	if _bumper != null:
-		if not _bumper.shape_changed.is_connected(_on_shape_changed):
-			_bumper.shape_changed.connect(_on_shape_changed)
-		if not Engine.is_editor_hint() and not _bumper.hit.is_connected(_on_bumper_hit):
-			_bumper.hit.connect(_on_bumper_hit)
+	if _bumper == null:
+		return
+	if not _bumper.shape_changed.is_connected(_on_shape_changed):
+		_bumper.shape_changed.connect(_on_shape_changed)
+	if not Engine.is_editor_hint() and not _bumper.hit.is_connected(_on_bumper_hit):
+		_bumper.hit.connect(_on_bumper_hit)
 
 
 func _ready() -> void:

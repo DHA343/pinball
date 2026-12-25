@@ -25,11 +25,7 @@ func _input(event: InputEvent) -> void:
 			return
 		_buttons_to_release |= button_mask
 		get_viewport().set_input_as_handled()
-		if is_left:
-			if not is_instance_valid(spawner):
-				set_enemy_placement(false)
-				placement_finished.emit()
-				return
+		if is_left and is_instance_valid(spawner):
 			var world_point := get_canvas_transform().affine_inverse() * click.position
 			spawner.spawn_at(world_point)
 		else:

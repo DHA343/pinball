@@ -65,7 +65,6 @@ func despawn() -> void:
 	despawned.emit()
 
 
-## 盤面要素から返された ContactResponse をボール速度へ適用する。
 func apply_contact_response(response: ContactResponse, normal: Vector2) -> void:
 	if response == null:
 		return
@@ -97,7 +96,6 @@ func begin_step() -> void:
 	_motion.begin_step()
 
 
-## 1サブステップ分の移動と掃引衝突解決を実行する。
 func advance_substep(
 	sub_delta: float,
 	start_ratio: float,
@@ -125,7 +123,7 @@ func get_interpolated_position() -> Vector2:
 	return _motion.get_interpolated_position(Engine.get_physics_interpolation_fraction())
 
 
-## 当該物理フレームで記録された経由点列（ワールド座標と時刻比率 0.0〜1.0）を返す。
+## 当該物理フレームの経由点列の複製を返す。
 func get_waypoints() -> Array[BallWaypoint]:
 	return _motion.get_waypoints()
 

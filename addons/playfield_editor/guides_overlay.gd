@@ -444,7 +444,6 @@ func _draw_boundary_handles(
 	var view := viewport_to_screen * boundary.get_global_transform_with_canvas()
 	var count := boundary.vertices.size()
 
-	# ホバー中および選択中の辺ハイライト
 	if (
 		vertex_tool.hovered_edge >= 0
 		and vertex_tool.hovered_edge < count
@@ -468,7 +467,6 @@ func _draw_boundary_handles(
 			scale,
 		)
 
-	# 選択中の壁あり辺のみ Bulge ダイヤモンドハンドルを描画
 	if count >= 3 and vertex_tool.selected_edge >= 0 and vertex_tool.selected_edge < count:
 		var sel_curr := boundary.vertices[vertex_tool.selected_edge]
 		var sel_next := boundary.vertices[(vertex_tool.selected_edge + 1) % count]
@@ -483,7 +481,6 @@ func _draw_boundary_handles(
 			)
 			_draw_diamond_handle(overlay, mid_screen, is_curved, hovered, scale)
 
-	# 頂点サークルハンドル
 	for i in count:
 		var vertex := boundary.vertices[i]
 		if vertex == null:

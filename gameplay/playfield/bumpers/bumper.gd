@@ -91,21 +91,22 @@ func _sync_shape(log_runtime_issues: bool) -> void:
 		body.clear_shapes()
 
 	var valid := is_valid()
-	if log_runtime_issues and not valid:
+	if valid:
+		if is_instance_valid(body):
+			var circle := CircleShape2D.new()
+			circle.radius = radius
+			var response := ContactResponse.new()
+			response.mode = ContactResponse.Mode.BOUNCE
+			response.restitution = 1.0
+			response.min_normal_speed = min_rebound_speed
+			body.register_shape(circle, response)
+	elif log_runtime_issues:
 		if is_inside_tree() and not PlayfieldGeometry.has_rigid_transform(global_transform):
 			push_error("Scale or skew is not allowed on Bumper.")
 		if not is_finite(radius) or radius <= 0.0:
 			push_error("Bumper radius must be positive.")
 		if not is_finite(min_rebound_speed) or min_rebound_speed < 0.0:
 			push_error("Bumper min_rebound_speed must be non-negative.")
-	elif valid and is_instance_valid(body):
-		var circle := CircleShape2D.new()
-		circle.radius = radius
-		var response := ContactResponse.new()
-		response.mode = ContactResponse.Mode.BOUNCE
-		response.restitution = 1.0
-		response.min_normal_speed = min_rebound_speed
-		body.register_shape(circle, response)
 
 	if Engine.is_editor_hint():
 		update_configuration_warnings()

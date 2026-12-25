@@ -131,7 +131,6 @@ func rebuild_playfield() -> void:
 	_setup_playfield()
 
 
-## 指定したワールド中心座標と初速でボールを再配置する。
 func place_ball(point: Vector2, initial_velocity: Vector2 = Vector2.ZERO) -> void:
 	ball.place_at(point, initial_velocity)
 	_respawn_remaining = 0.0
@@ -164,10 +163,10 @@ func _on_despawn_area_body_entered(body: Node2D) -> void:
 		if ball.is_active:
 			ball.despawn()
 			_respawn_remaining = respawn_delay
-		return
-	var enemy := body as Enemy
-	if enemy != null and enemy.is_active:
-		enemy.despawn(Enemy.ExitReason.ESCAPED)
+	elif body is Enemy:
+		var enemy := body as Enemy
+		if enemy.is_active:
+			enemy.despawn(Enemy.ExitReason.ESCAPED)
 
 
 func _on_bumper_hit(point: Vector2, bumper: Bumper) -> void:
@@ -242,10 +241,12 @@ func _advance_enemies(delta: float) -> void:
 
 
 func _can_spawn_enemy(point: Vector2, radius: float) -> bool:
-	if _has_enemy_exit():
-		if not navigation.can_reach(point, _get_enemy_exit_target(), radius):
-			return false
-	elif not navigation.is_walkable(point, radius):
+	var is_navigable := (
+		navigation.can_reach(point, _get_enemy_exit_target(), radius)
+		if _has_enemy_exit()
+		else navigation.is_walkable(point, radius)
+	)
+	if not is_navigable:
 		return false
 
 	var clearance_radius := radius + PlayfieldNavigation.AGENT_CLEARANCE

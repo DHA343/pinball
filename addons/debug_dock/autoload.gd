@@ -16,9 +16,9 @@ func _ready() -> void:
 		return
 
 	var session: Object = script.new()
-	if session is Runtime:
-		add_child(session)
+	if not session is Runtime:
+		if session != null and not session is RefCounted:
+			session.free()
+		push_error("The debug session must extend the plugin's runtime script.")
 		return
-	if session != null and not session is RefCounted:
-		session.free()
-	push_error("The debug session must extend the plugin's runtime script.")
+	add_child(session)

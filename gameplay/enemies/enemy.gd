@@ -211,9 +211,7 @@ func _receive_hit(hit: HitData) -> bool:
 
 	if killed:
 		despawn(ExitReason.KILLED)
-		return true
-
-	if staggered and _steering != null:
+	elif staggered and _steering != null:
 		_steering.on_staggered()
 	return true
 

@@ -95,7 +95,7 @@ func get_wall_polylines() -> Array[PackedVector2Array]:
 	return copy
 
 
-## 指定した辺の実効表面設定リソースを返す。
+## 未設定または範囲外の場合は default_surface を返す。
 func get_effective_surface(edge_index: int) -> PlayfieldSurface:
 	if edge_index < 0 or edge_index >= vertices.size() or vertices[edge_index] == null:
 		return default_surface
@@ -103,7 +103,7 @@ func get_effective_surface(edge_index: int) -> PlayfieldSurface:
 	return override_surface if override_surface != null else default_surface
 
 
-## 指定した頂点が角丸設定の幾何制約を満たしているかを返す。
+## 両隣辺が壁ありの直線かつ同一の surface であり、角丸可能な角度を成すかを返す。
 func can_round_vertex(vertex_index: int) -> bool:
 	var count := vertices.size()
 	if count < 3 or vertex_index < 0 or vertex_index >= count:

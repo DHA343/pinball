@@ -49,8 +49,8 @@ func update_desired_velocity(desired: Vector2, delta: float) -> void:
 	if _stagger_remaining > 0.0:
 		_stagger_remaining = maxf(0.0, _stagger_remaining - delta)
 		_movement_velocity = _movement_velocity.move_toward(Vector2.ZERO, acceleration * delta)
-		return
-	_movement_velocity = _movement_velocity.move_toward(desired, acceleration * delta)
+	else:
+		_movement_velocity = _movement_velocity.move_toward(desired, acceleration * delta)
 
 
 func move(delta: float) -> void:

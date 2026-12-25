@@ -62,13 +62,11 @@ func roll_pitch_scale() -> float:
 func _validate_property(property: Dictionary) -> void:
 	if property.name == &"aggregation_window" and playback_mode != PlaybackMode.AGGREGATE_WINDOW:
 		property.usage &= ~PROPERTY_USAGE_EDITOR
-	if property.name == &"aggregation_scope" and playback_mode == PlaybackMode.IMMEDIATE:
+	elif property.name == &"aggregation_scope" and playback_mode == PlaybackMode.IMMEDIATE:
 		property.usage &= ~PROPERTY_USAGE_EDITOR
-	if property.name != &"bus":
-		return
-
-	property.hint = PROPERTY_HINT_ENUM
-	property.hint_string = _get_audio_bus_hint()
+	elif property.name == &"bus":
+		property.hint = PROPERTY_HINT_ENUM
+		property.hint_string = _get_audio_bus_hint()
 
 
 func _get_audio_bus_hint() -> String:

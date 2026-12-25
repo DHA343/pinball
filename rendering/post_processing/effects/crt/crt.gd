@@ -171,9 +171,7 @@ var mask_model: int = MaskModel.REDISTRIBUTION:
 @export_enum("Staggered RGB:0", "RGB Stripes:1", "Green / Magenta Stripes:2")
 var mask_pattern: int = MaskPattern.STAGGERED_RGB:
 	set(value):
-		if value not in MaskPattern.values():
-			return
-		if mask_pattern == value:
+		if value not in MaskPattern.values() or mask_pattern == value:
 			return
 
 		mask_pattern = value
@@ -306,13 +304,13 @@ var mask_pattern: int = MaskPattern.STAGGERED_RGB:
 
 
 func _validate_property(property: Dictionary) -> void:
-	if property.name in ["rgb_red_offset", "rgb_blue_offset"]:
-		if rgb_mode != ChromaticMode.FIXED:
-			property.usage &= ~PROPERTY_USAGE_EDITOR
-	if property.name in ["rgb_red_radial", "rgb_blue_radial"]:
-		if rgb_mode != ChromaticMode.RADIAL:
-			property.usage &= ~PROPERTY_USAGE_EDITOR
-	if property.name == "row_height" and mask_pattern != MaskPattern.STAGGERED_RGB:
+	if property.name in ["rgb_red_offset", "rgb_blue_offset"] and rgb_mode != ChromaticMode.FIXED:
+		property.usage &= ~PROPERTY_USAGE_EDITOR
+	elif (
+		property.name in ["rgb_red_radial", "rgb_blue_radial"] and rgb_mode != ChromaticMode.RADIAL
+	):
+		property.usage &= ~PROPERTY_USAGE_EDITOR
+	elif property.name == "row_height" and mask_pattern != MaskPattern.STAGGERED_RGB:
 		property.usage |= PROPERTY_USAGE_READ_ONLY
 
 
@@ -327,13 +325,16 @@ func get_pass_count() -> int:
 func get_pass_shader(pass_index: int) -> Shader:
 	if pass_index == 0:
 		return OFFSETS_SHADER
-	if pass_index == 1:
+	elif pass_index == 1:
 		return EFFECT_SHADER
-	if pass_index == 2:
+	elif pass_index == 2:
 		return CELL_SHADER
-	if pass_index == 3:
+	elif pass_index == 3:
 		return TEXTURE_SHADER
-	return SPREAD_SHADER if pass_index == 4 else BLOOM_SHADER
+	elif pass_index == 4:
+		return SPREAD_SHADER
+	else:
+		return BLOOM_SHADER
 
 
 func apply_to_pass(material: ShaderMaterial, pass_index: int) -> void:
@@ -344,34 +345,23 @@ func apply_to_pass(material: ShaderMaterial, pass_index: int) -> void:
 		material.set_shader_parameter(&"rgb_red_radial", rgb_red_radial)
 		material.set_shader_parameter(&"rgb_blue_radial", rgb_blue_radial)
 		material.set_shader_parameter(&"rgb_strength", rgb_strength)
-		return
-
-	if pass_index == 1:
+	elif pass_index == 1:
 		apply_to(material)
-		return
-
-	if pass_index == 2:
+	elif pass_index == 2:
 		material.set_shader_parameter(&"mask_pitch", float(mask_pitch))
 		material.set_shader_parameter(&"row_height", row_height)
 		material.set_shader_parameter(&"mask_pattern", mask_pattern)
 		material.set_shader_parameter(&"mask_strength", mask_strength)
-		return
-
-	if pass_index == 3:
+	elif pass_index == 3:
 		material.set_shader_parameter(&"texture_strength", texture_strength)
 		material.set_shader_parameter(&"texture_size", texture_size)
-		return
-
-	if pass_index == 4:
+	elif pass_index == 4:
 		material.set_shader_parameter(&"spread_strength", optical_spread_strength)
 		material.set_shader_parameter(&"spread_width", optical_spread_width)
-		return
-
-	if pass_index == 5:
+	elif pass_index == 5:
 		material.set_shader_parameter(&"bloom_hdr_limit", phosphor_bloom_hdr_limit)
 		material.set_shader_parameter(&"near_strength", phosphor_bloom_near_strength)
 		material.set_shader_parameter(&"far_strength", phosphor_bloom_far_strength)
-		return
 
 
 func is_pass_enabled(pass_index: int) -> bool:
@@ -382,20 +372,21 @@ func is_pass_enabled(pass_index: int) -> bool:
 		else:
 			has_chromatic_offset = rgb_red_radial != 0.0 or rgb_blue_radial != 0.0
 		return rgb_strength > 0.0 and has_chromatic_offset
-	if pass_index == 1:
+	elif pass_index == 1:
 		return true
-	if pass_index == 2:
+	elif pass_index == 2:
 		return _is_cell_emission() and mask_strength > 0.0
-	if pass_index == 3:
+	elif pass_index == 3:
 		return texture_enabled and texture_strength > 0.0
-	if pass_index == 4:
+	elif pass_index == 4:
 		return optical_spread_strength > 0.0 and optical_spread_width > 0.0
-	if pass_index == 5:
+	elif pass_index == 5:
 		return (
 			phosphor_bloom_enabled
 			and (phosphor_bloom_near_strength > 0.0 or phosphor_bloom_far_strength > 0.0)
 		)
-	return false
+	else:
+		return false
 
 
 func create_pass_source(

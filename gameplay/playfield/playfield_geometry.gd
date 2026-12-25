@@ -216,8 +216,7 @@ static func _append_tagged_point(
 ) -> void:
 	if loop.is_empty():
 		loop.append(point)
-		return
-	if loop[-1].distance_to(point) > EPSILON:
+	elif loop[-1].distance_to(point) > EPSILON:
 		loop.append(point)
 		sources.append(edge_index)
 

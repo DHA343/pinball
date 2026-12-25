@@ -1,6 +1,5 @@
 @tool
 extends Node2D
-## 親 Visual と Ball の設定値を参照して輪郭リングを描画するノード。
 
 var radius: float = 24.0:
 	set(value):

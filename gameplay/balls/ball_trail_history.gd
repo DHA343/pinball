@@ -6,7 +6,6 @@ var _elapsed: float = 0.0
 var _sample_progress: float = 0.0
 
 
-## 保持サンプルが空であるかを返す。
 func is_empty() -> bool:
 	return _samples.is_empty()
 
@@ -107,7 +106,6 @@ func visible_samples(
 	return result
 
 
-## 保持履歴を全消去する。
 func clear() -> void:
 	_samples.clear()
 	_elapsed = 0.0

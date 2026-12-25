@@ -105,7 +105,6 @@ func get_outline_polygon() -> PackedVector2Array:
 	return _outline_polygon.duplicate()
 
 
-## 凸分割済みのポリゴン群を返す。
 func get_convex_polygons() -> Array[PackedVector2Array]:
 	var copy: Array[PackedVector2Array] = []
 	for part in _convex_polygons:

@@ -112,14 +112,14 @@ func is_bypass_pressed(event: InputEvent = null) -> bool:
 				return mod.ctrl_pressed
 			_:
 				return mod.alt_pressed
-
-	match snap_bypass_key:
-		BypassKey.SHIFT:
-			return Input.is_key_pressed(KEY_SHIFT)
-		BypassKey.CTRL:
-			return Input.is_key_pressed(KEY_CTRL)
-		_:
-			return Input.is_key_pressed(KEY_ALT)
+	else:
+		match snap_bypass_key:
+			BypassKey.SHIFT:
+				return Input.is_key_pressed(KEY_SHIFT)
+			BypassKey.CTRL:
+				return Input.is_key_pressed(KEY_CTRL)
+			_:
+				return Input.is_key_pressed(KEY_ALT)
 
 
 ## エディタの UI スケールを反映した画面上のスナップ吸着距離（px）を返す。
@@ -142,12 +142,8 @@ func _register_setting(
 	hint: int,
 	hint_string: String,
 ) -> void:
-	if not settings.has_setting(key):
+	if not settings.has_setting(key) or typeof(settings.get_setting(key)) != value_type:
 		settings.set_setting(key, default_value)
-	else:
-		var existing: Variant = settings.get_setting(key)
-		if typeof(existing) != value_type:
-			settings.set_setting(key, default_value)
 	settings.set_initial_value(key, default_value, false)
 	(
 		settings

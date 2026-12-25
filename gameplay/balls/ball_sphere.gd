@@ -57,7 +57,6 @@ func reset_roll() -> void:
 	set_highlight_active(false)
 
 
-## 本体色のハイライト表示を切り替える。
 func set_highlight_active(active: bool) -> void:
 	if _surface == null:
 		_surface = material as ShaderMaterial

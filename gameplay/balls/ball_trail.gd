@@ -115,7 +115,6 @@ func _process(delta: float) -> void:
 	points = centers
 
 
-## 1物理フレーム分の経由点列を記録する。
 func record_step(waypoints: Array[BallWaypoint], frame_delta: float) -> void:
 	_despawned = false
 	_despawn_elapsed = 0.0
@@ -129,7 +128,6 @@ func begin_despawn() -> void:
 	_despawn_elapsed = 0.0
 
 
-## 軌跡履歴と描画頂点を全消去する。
 func clear() -> void:
 	_despawned = false
 	_despawn_elapsed = 0.0
@@ -138,7 +136,6 @@ func clear() -> void:
 	clear_points()
 
 
-## テクスチャ先頭色を通知する。
 func sync_head_color() -> void:
 	var palette := texture as GradientTexture1D
 	if palette != null and palette.gradient != null:

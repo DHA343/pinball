@@ -24,16 +24,18 @@ var _ball: Ball
 
 func _enter_tree() -> void:
 	_ball = get_parent() as Ball
-	if _ball != null:
-		if not _ball.shape_changed.is_connected(_on_ball_shape_changed):
-			_ball.shape_changed.connect(_on_ball_shape_changed)
-		if not Engine.is_editor_hint():
-			if not _ball.step_completed.is_connected(_on_ball_step_completed):
-				_ball.step_completed.connect(_on_ball_step_completed)
-			if not _ball.repositioned.is_connected(_on_ball_repositioned):
-				_ball.repositioned.connect(_on_ball_repositioned)
-			if not _ball.despawned.is_connected(_on_ball_despawned):
-				_ball.despawned.connect(_on_ball_despawned)
+	if _ball == null:
+		return
+	if not _ball.shape_changed.is_connected(_on_ball_shape_changed):
+		_ball.shape_changed.connect(_on_ball_shape_changed)
+	if Engine.is_editor_hint():
+		return
+	if not _ball.step_completed.is_connected(_on_ball_step_completed):
+		_ball.step_completed.connect(_on_ball_step_completed)
+	if not _ball.repositioned.is_connected(_on_ball_repositioned):
+		_ball.repositioned.connect(_on_ball_repositioned)
+	if not _ball.despawned.is_connected(_on_ball_despawned):
+		_ball.despawned.connect(_on_ball_despawned)
 
 
 func _ready() -> void:
@@ -72,7 +74,6 @@ func _exit_tree() -> void:
 	_ball = null
 
 
-## 球体のハイライト表示状態を切り替える。
 func set_highlight_active(active: bool) -> void:
 	if _sphere != null:
 		_sphere.set_highlight_active(active)

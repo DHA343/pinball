@@ -42,9 +42,8 @@ func _physics_process(delta: float) -> void:
 		_record_source()
 	else:
 		_tail_elapsed += delta
-
-	if not _following and _tail_elapsed >= 1.2:
-		queue_free()
+		if _tail_elapsed >= 1.2:
+			queue_free()
 	queue_redraw()
 
 

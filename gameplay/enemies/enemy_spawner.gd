@@ -89,9 +89,8 @@ func _spawn_one() -> void:
 		return
 	var radius: float = _radius_by_scene.get(entry.scene, 0.0)
 	var sample := spawn_area.find_point(radius, _can_spawn, MAX_ATTEMPTS)
-	if sample.found and _instantiate_and_place(entry.scene, sample.point) != null:
-		return
-	spawn_skipped.emit()
+	if not sample.found or _instantiate_and_place(entry.scene, sample.point) == null:
+		spawn_skipped.emit()
 
 
 func _instantiate_and_place(enemy_scene: PackedScene, world_center: Vector2) -> Enemy:

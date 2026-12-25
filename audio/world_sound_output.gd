@@ -134,9 +134,9 @@ func _should_flush_pending(
 	if pending.aggregation_window <= 0.0:
 		# 集約時間がゼロでも、同じ処理フレーム内のリクエストはまとめる。
 		return pending.first_frame < current_frame
-
-	var elapsed_usec := current_time_usec - pending.first_request_usec
-	return elapsed_usec >= int(pending.aggregation_window * 1_000_000.0)
+	else:
+		var elapsed_usec := current_time_usec - pending.first_request_usec
+		return elapsed_usec >= int(pending.aggregation_window * 1_000_000.0)
 
 
 func _flush_pending_aggregation(aggregation_key: StringName) -> void:
@@ -178,12 +178,11 @@ func _play(cue: SoundCue, world_position: Vector2) -> bool:
 func _acquire_player() -> AudioStreamPlayer2D:
 	if not _available_players.is_empty():
 		return _available_players.pop_back()
-
-	if _players.size() >= max_voices:
+	elif _players.size() >= max_voices:
 		return null
-
-	_create_player()
-	return _available_players.pop_back()
+	else:
+		_create_player()
+		return _available_players.pop_back()
 
 
 func _create_player() -> AudioStreamPlayer2D:
@@ -215,8 +214,8 @@ func _get_aggregation_key(cue: SoundCue, source_id: int) -> StringName:
 	var cue_id := cue.get_instance_id()
 	if cue.aggregation_scope == SoundCue.AggregationScope.PER_CUE:
 		return StringName("cue:%s" % cue_id)
-
-	return StringName("source:%s:%s" % [cue_id, source_id])
+	else:
+		return StringName("source:%s:%s" % [cue_id, source_id])
 
 
 func _get_cue_active_count(cue: SoundCue) -> int:
@@ -227,9 +226,8 @@ func _set_cue_active_count(cue: SoundCue, count: int) -> void:
 	var cue_id := cue.get_instance_id()
 	if count <= 0:
 		_cue_active_counts.erase(cue_id)
-		return
-
-	_cue_active_counts[cue_id] = count
+	else:
+		_cue_active_counts[cue_id] = count
 
 
 func _register_drop(cue: SoundCue, reason: DropReason) -> void:

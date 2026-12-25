@@ -58,7 +58,7 @@ func get_dragged_vertex_info(playfield: Playfield) -> Dictionary:
 			else vertex.position
 		)
 		return {"position": current_pos}
-	if _drag_mode == DragMode.BLOCK_VERTEX and target_node is Block:
+	elif _drag_mode == DragMode.BLOCK_VERTEX and target_node is Block:
 		var block := target_node as Block
 		if selected_vertex >= block.vertices.size():
 			return {}
@@ -67,7 +67,8 @@ func get_dragged_vertex_info(playfield: Playfield) -> Dictionary:
 			playfield.to_local(block.to_global(local_pt)) if playfield != null else local_pt
 		)
 		return {"position": current_pos}
-	return {}
+	else:
+		return {}
 
 
 ## 編集対象ノード（Boundary または Block、対象外なら null）を切り替える。
@@ -90,7 +91,6 @@ func is_dragging() -> bool:
 	return _drag_mode != DragMode.NONE
 
 
-## 現在 Bulge ハンドルをドラッグ中であるかを返す。
 func is_dragging_bulge() -> bool:
 	return _drag_mode == DragMode.BOUNDARY_BULGE
 
@@ -162,22 +162,20 @@ func handle_input(
 
 	if event is InputEventKey:
 		return _handle_key(event as InputEventKey)
-
-	if event is InputEventMouseMotion:
+	elif event is InputEventMouseMotion:
 		return _handle_mouse_motion(
 			event as InputEventMouseMotion,
 			playfield,
 			viewport_to_screen,
 		)
-
-	if event is InputEventMouseButton:
+	elif event is InputEventMouseButton:
 		return _handle_mouse_button(
 			event as InputEventMouseButton,
 			playfield,
 			viewport_to_screen,
 		)
-
-	return false
+	else:
+		return false
 
 
 ## Boundary 頂点の角丸半径を Undo 履歴付きで更新する。
@@ -365,9 +363,10 @@ static func boundary_edge_midpoint(boundary: Boundary, edge_index: int) -> Vecto
 func _vertex_count() -> int:
 	if target_node is Boundary:
 		return (target_node as Boundary).vertices.size()
-	if target_node is Block:
+	elif target_node is Block:
 		return (target_node as Block).vertices.size()
-	return 0
+	else:
+		return 0
 
 
 func _handle_key(event: InputEventKey) -> bool:
@@ -378,20 +377,20 @@ func _handle_key(event: InputEventKey) -> bool:
 			cancel_drag()
 			edit_committed.emit()
 			return true
-		if selected_vertex != -1 or selected_edge != -1:
+		elif selected_vertex != -1 or selected_edge != -1:
 			selected_vertex = -1
 			selected_edge = -1
 			hovered_bulge_edge = -1
 			selection_changed.emit()
 			return true
-		return false
-
-	if event.keycode in [KEY_DELETE, KEY_BACKSPACE] and not is_dragging():
+		else:
+			return false
+	elif event.keycode in [KEY_DELETE, KEY_BACKSPACE] and not is_dragging():
 		if target_node is Boundary and selected_vertex != -1:
 			if (target_node as Boundary).vertices.size() > 3:
 				remove_boundary_vertex(selected_vertex)
 			return true
-		if target_node is Block and selected_vertex != -1:
+		elif target_node is Block and selected_vertex != -1:
 			var block := target_node as Block
 			if block.vertices.size() > 3:
 				_remove_block_vertex(block, selected_vertex)
@@ -426,14 +425,15 @@ func _handle_mouse_button(
 			playfield,
 			viewport_to_screen,
 		)
-	if target_node is Block:
+	elif target_node is Block:
 		return _handle_block_left_press(
 			target_node as Block,
 			event,
 			playfield,
 			viewport_to_screen,
 		)
-	return false
+	else:
+		return false
 
 
 func _handle_mouse_motion(
@@ -606,12 +606,12 @@ func _handle_boundary_left_press(
 	if edge_hit.edge != -1:
 		if event.double_click:
 			_insert_boundary_vertex(boundary, int(edge_hit.edge), float(edge_hit.t))
-			return true
-		selected_vertex = -1
-		selected_edge = int(edge_hit.edge)
-		if hovered_bulge_edge != selected_edge:
-			hovered_bulge_edge = -1
-		selection_changed.emit()
+		else:
+			selected_vertex = -1
+			selected_edge = int(edge_hit.edge)
+			if hovered_bulge_edge != selected_edge:
+				hovered_bulge_edge = -1
+			selection_changed.emit()
 		return true
 
 	# 頂点・辺以外をクリックしたときは選択解除のみ行い、本体ドラッグは標準エディタへ委ねる。

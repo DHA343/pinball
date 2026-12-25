@@ -56,5 +56,6 @@ func resolve(index: int = -1) -> SpawnEntry:
 		return null
 	if index >= 0:
 		return _entries[index] if index < _entries.size() else null
-	var picked := pick_weighted()
-	return picked if picked != null else _entries[0]
+	else:
+		var picked := pick_weighted()
+		return picked if picked != null else _entries[0]

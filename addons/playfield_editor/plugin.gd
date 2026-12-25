@@ -132,10 +132,12 @@ func _forward_canvas_gui_input(event: InputEvent) -> bool:
 	var viewport_to_screen := EditorInterface.get_editor_viewport_2d().global_canvas_transform
 
 	# 1. Boundary / Block の頂点・辺編集
-	if _vertex_tool.target_node != null:
-		if _vertex_tool.handle_input(event, _playfield, viewport_to_screen):
-			update_overlays()
-			return true
+	if (
+		_vertex_tool.target_node != null
+		and _vertex_tool.handle_input(event, _playfield, viewport_to_screen)
+	):
+		update_overlays()
+		return true
 
 	# 2. Playfield 直下ノードの標準ドラッグ監視（Edge Snap / Symmetry Snap）
 	_observe_native_node_drag(event, viewport_to_screen)
@@ -268,7 +270,8 @@ func _is_editable_target(object: Object) -> bool:
 		return false
 	if _playfield != null:
 		return node.get_parent() == _playfield
-	return node == _scene_root
+	else:
+		return node == _scene_root
 
 
 func _collect_targets() -> Array[Node2D]:
@@ -289,14 +292,15 @@ func _should_draw_guides() -> bool:
 func _resolve_drag_coordinate_info() -> Dictionary:
 	if _vertex_tool.is_dragging():
 		return _vertex_tool.get_dragged_vertex_info(_playfield)
-	if _node_drag_moved and is_instance_valid(_dragged_node) and _playfield != null:
+	elif _node_drag_moved and is_instance_valid(_dragged_node) and _playfield != null:
 		var pos := _dragged_node.position
 		if _active_edge_snap != null:
 			pos = _active_edge_snap.position
 		elif _active_node_symmetry != null and _active_node_symmetry.has_snap:
 			pos = _active_node_symmetry.snapped_field_position
 		return {"position": pos}
-	return {}
+	else:
+		return {}
 
 
 func _update_toolbar_visibility() -> void:
@@ -371,16 +375,14 @@ func _observe_native_node_drag(event: InputEvent, viewport_to_screen: Transform2
 				_active_node_symmetry = null
 			elif _watching_node_drag:
 				_finalize_native_node_drag(mb)
-		return
-
-	if event is InputEventKey:
+	elif event is InputEventKey:
 		var key_ev := event as InputEventKey
 		if key_ev.pressed and key_ev.keycode == KEY_ESCAPE and _watching_node_drag:
 			_clear_node_drag_watch()
 			update_overlays()
-			return
-
-	if event is InputEventMouseMotion and _watching_node_drag and is_instance_valid(_dragged_node):
+	elif (
+		event is InputEventMouseMotion and _watching_node_drag and is_instance_valid(_dragged_node)
+	):
 		var motion := event as InputEventMouseMotion
 		if (motion.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
 			_clear_node_drag_watch()
@@ -604,15 +606,16 @@ func _commit_node_symmetry_snap(
 func _target_type_label(node: Node2D) -> String:
 	if node is Flipper:
 		return "Flipper"
-	if node is Bumper:
+	elif node is Bumper:
 		return "Bumper"
-	if node is Block:
+	elif node is Block:
 		return "Block"
-	if node is Boundary:
+	elif node is Boundary:
 		return "Boundary"
-	if node is Lane:
+	elif node is Lane:
 		return "Lane"
-	return "Element"
+	else:
+		return "Element"
 
 
 func _clear_node_drag_watch() -> void:

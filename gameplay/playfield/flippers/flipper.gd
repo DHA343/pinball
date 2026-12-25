@@ -62,7 +62,8 @@ static func _safe_step(gap: float, closing: float, acceleration: float) -> float
 	var root := sqrt(closing * closing + 2.0 * acceleration * gap)
 	if closing < 0.0:
 		return (root - closing) / acceleration
-	return 2.0 * gap / (root + closing)
+	else:
+		return 2.0 * gap / (root + closing)
 
 
 func _ready() -> void:
@@ -160,8 +161,9 @@ func get_interpolated_rotation() -> float:
 	var fraction := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
 	if _interp_stop_ratio <= 0.0 or fraction >= _interp_stop_ratio:
 		return _rest_rotation + _interp_end_offset
-	var ratio := fraction / _interp_stop_ratio
-	return _rest_rotation + lerpf(_interp_start_offset, _interp_end_offset, ratio)
+	else:
+		var ratio := fraction / _interp_stop_ratio
+		return _rest_rotation + lerpf(_interp_start_offset, _interp_end_offset, ratio)
 
 
 ## 指定したワールド座標の円が静止姿勢〜最大振り上げ角の全可動域と重なるかを返す。
@@ -270,7 +272,6 @@ func sweep_swing(
 	return {}
 
 
-## 接触辞書と入射速度から、ボールへ適用する ContactResponse を生成して返す。
 func create_contact_response(incoming_velocity: Vector2, contact: Dictionary) -> ContactResponse:
 	var response := ContactResponse.new()
 	if config == null:
@@ -287,12 +288,11 @@ func create_contact_response(incoming_velocity: Vector2, contact: Dictionary) ->
 		response.mode = ContactResponse.Mode.LAUNCH
 		response.launch_velocity = dir * speed
 		response.ignore_after_contact = true
-		return response
-
-	response.mode = ContactResponse.Mode.BOUNCE
-	response.restitution = config.restitution
-	response.surface_velocity = contact.surface_velocity
-	response.ignore_after_contact = false
+	else:
+		response.mode = ContactResponse.Mode.BOUNCE
+		response.restitution = config.restitution
+		response.surface_velocity = contact.surface_velocity
+		response.ignore_after_contact = false
 	return response
 
 
@@ -387,9 +387,11 @@ func _capture_world_rest_transform() -> void:
 
 
 func _get_world_rest_transform() -> Transform2D:
-	if Engine.is_editor_hint() or not _has_runtime_rest:
-		return global_transform
-	return _world_rest_transform
+	return (
+		global_transform
+		if Engine.is_editor_hint() or not _has_runtime_rest
+		else _world_rest_transform
+	)
 
 
 func _clear_collision() -> void:

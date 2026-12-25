@@ -42,7 +42,6 @@ func _draw() -> void:
 		_draw_collisions(actors, to_overlay)
 
 
-## 現在の衝突デバッグ表示モードを返す。
 func get_display_mode() -> Commands.CollisionMode:
 	return _display_mode
 
@@ -65,7 +64,6 @@ func set_playfield(target_field: Playfield) -> void:
 		_apply_display_mode()
 
 
-## 衝突デバッグ表示モードを切り替える。
 func set_display_mode(mode: Commands.CollisionMode) -> void:
 	if _display_mode == mode:
 		return
