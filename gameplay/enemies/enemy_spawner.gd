@@ -18,21 +18,33 @@ var _table: SpawnTable = SpawnTable.new()
 var _radius_by_scene: Dictionary[PackedScene, float] = {}
 
 
+func _ready() -> void:
+	refresh_entries()
+
+
 func setup(can_spawn: Callable) -> void:
 	_can_spawn = can_spawn
 	refresh_entries()
 
 
 func refresh_entries() -> void:
-	_table.rebuild(entries)
 	_radius_by_scene.clear()
-	for entry: SpawnEntry in _table.get_entries():
-		if _radius_by_scene.has(entry.scene):
+	var valid_entries: Array[SpawnEntry] = []
+	for entry: SpawnEntry in entries:
+		if entry == null or not entry.enabled or entry.scene == null:
 			continue
-		var template := entry.scene.instantiate() as Enemy
-		assert(template != null, "Enemy scene must have an Enemy root.")
-		_radius_by_scene[entry.scene] = template.radius
-		template.free()
+		if not _radius_by_scene.has(entry.scene):
+			var instance := entry.scene.instantiate()
+			var template := instance as Enemy
+			if template == null:
+				push_error("Enemy scene must have an Enemy root.")
+				if instance != null:
+					instance.free()
+				continue
+			_radius_by_scene[entry.scene] = template.radius
+			template.free()
+		valid_entries.append(entry)
+	_table.rebuild(valid_entries)
 
 
 func has_enabled_entries() -> bool:
@@ -53,7 +65,7 @@ func get_registered_radii() -> Array[float]:
 
 
 func advance(delta: float) -> void:
-	if not enabled or delta <= 0.0 or _table.is_empty():
+	if not enabled or delta <= 0.0 or interval <= 0.0 or not _table.has_weighted_entries():
 		return
 	_elapsed += delta
 	while _elapsed + 0.000001 >= interval:
@@ -61,10 +73,9 @@ func advance(delta: float) -> void:
 		_spawn_one()
 
 
-## 定期生成の判定と経過時間から独立して指定座標へ配置する。entry_index が負の場合は重み付き抽選する。
+## 定期生成の判定と経過時間から独立して指定座標へ配置する。
+## entry_index は有効エントリ一覧の添字。負の場合は重み付き抽選する。
 func spawn_at(point: Vector2, entry_index: int = -1) -> Enemy:
-	if _table.is_empty():
-		refresh_entries()
 	var entry := _table.resolve(entry_index)
 	if entry == null or spawn_parent == null:
 		return null
@@ -78,15 +89,19 @@ func _spawn_one() -> void:
 		return
 	var radius: float = _radius_by_scene.get(entry.scene, 0.0)
 	var sample := spawn_area.find_point(radius, _can_spawn, MAX_ATTEMPTS)
-	if sample.found:
-		_instantiate_and_place(entry.scene, sample.point)
+	if sample.found and _instantiate_and_place(entry.scene, sample.point) != null:
 		return
 	spawn_skipped.emit()
 
 
 func _instantiate_and_place(enemy_scene: PackedScene, world_center: Vector2) -> Enemy:
-	var enemy := enemy_scene.instantiate() as Enemy
-	assert(enemy != null, "Enemy scene must have an Enemy root.")
+	var instance := enemy_scene.instantiate()
+	var enemy := instance as Enemy
+	if enemy == null:
+		push_error("Enemy scene must have an Enemy root.")
+		if instance != null:
+			instance.free()
+		return null
 	spawn_parent.add_child(enemy)
 	enemy.place_at(world_center)
 	enemy_spawned.emit(enemy)

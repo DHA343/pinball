@@ -10,14 +10,17 @@ signal removed(enemy: Enemy, reason: ExitReason)
 
 enum ExitReason { KILLED, ESCAPED }
 
+const MIN_RADIUS: float = 1.0
+
 @export_group("Body")
 @export_range(6.0, 72.0, 1.5, "suffix:px") var radius: float = 30.0:
 	set(value):
-		if is_equal_approx(radius, value):
+		var clamped := maxf(value, MIN_RADIUS)
+		if is_equal_approx(radius, clamped):
 			return
 		if is_node_ready():
-			global_position += global_transform.basis_xform(Vector2.DOWN * (value - radius))
-		radius = value
+			global_position += global_transform.basis_xform(Vector2.DOWN * (clamped - radius))
+		radius = clamped
 		_sync_shape()
 ## 実行時に単一 Hurtbox の円形状と位置を radius に自動同期するか。
 @export var sync_hurtbox_to_radius: bool = true
@@ -42,6 +45,7 @@ var _motion: EnemyMotion
 var _hurtboxes: Array[Hurtbox] = []
 var _shape_owner_id: int = -1
 var _circle_shape: CircleShape2D
+var _hurtbox_shape: CircleShape2D
 var _spawn_elapsed: float = 0.0
 
 
@@ -81,6 +85,8 @@ func place_at(world_center: Vector2) -> void:
 func start(context: EnemyContext) -> void:
 	is_active = true
 	_spawn_elapsed = 0.0
+	if _health != null:
+		_health.reset()
 	if _motion != null:
 		_motion.reset()
 	if _steering != null:
@@ -113,12 +119,10 @@ func despawn(reason: ExitReason = ExitReason.ESCAPED) -> void:
 	if not is_active:
 		return
 	is_active = false
-	_set_body_collision_disabled(true)
 	for box: Hurtbox in _hurtboxes:
 		if is_instance_valid(box):
 			box.active = false
 			box.trackable = false
-			box.set_collision_disabled(true)
 	visible = false
 	removed.emit(self, reason)
 	queue_free()
@@ -140,6 +144,10 @@ func get_move_speed() -> float:
 	return _steering.get_max_speed() if _steering != null else 0.0
 
 
+func can_move() -> bool:
+	return _motion != null
+
+
 func set_crowd_motion(motion: Vector2) -> void:
 	if _motion != null:
 		_motion.crowd_motion = motion
@@ -155,7 +163,11 @@ func get_crowd_motion() -> Vector2:
 
 
 func can_receive_hit() -> bool:
-	return is_active and _spawn_elapsed >= spawn_immunity_duration
+	return (
+		is_active
+		and _spawn_elapsed >= spawn_immunity_duration
+		and (_health == null or not _health.is_depleted())
+	)
 
 
 func can_be_tracked() -> bool:
@@ -248,23 +260,19 @@ func _sync_shape() -> void:
 			shape_owner_add_shape(_shape_owner_id, _circle_shape)
 		_circle_shape.radius = radius
 		shape_owner_set_transform(_shape_owner_id, Transform2D(0.0, Vector2.UP * radius))
-		_set_body_collision_disabled(not is_active)
 
 	if sync_hurtbox_to_radius and _hurtboxes.size() == 1:
 		var box := _hurtboxes[0]
 		if is_instance_valid(box):
 			box.position = Vector2.UP * radius
 			if is_instance_valid(box.collision):
-				var circle := CircleShape2D.new()
-				circle.radius = radius
-				box.collision.shape = circle
+				if _hurtbox_shape == null:
+					_hurtbox_shape = CircleShape2D.new()
+				_hurtbox_shape.radius = radius
+				if box.collision.shape != _hurtbox_shape:
+					box.collision.shape = _hurtbox_shape
 
 	shape_changed.emit()
-
-
-func _set_body_collision_disabled(disabled: bool) -> void:
-	if _shape_owner_id != -1 and _shape_owner_id in get_shape_owners():
-		shape_owner_set_disabled(_shape_owner_id, disabled)
 
 
 func _clear_body_shape() -> void:

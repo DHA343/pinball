@@ -9,6 +9,7 @@ const WAYPOINT_REACH_RADIUS: float = 3.0
 var _path: PackedVector2Array = PackedVector2Array()
 var _path_index: int = 0
 var _path_revision: int = -1
+var _path_radius: float = -1.0
 var _repath_remaining: float = 0.0
 
 
@@ -16,6 +17,7 @@ func reset() -> void:
 	_path = PackedVector2Array()
 	_path_index = 0
 	_path_revision = -1
+	_path_radius = -1.0
 	_repath_remaining = 0.0
 
 
@@ -29,13 +31,24 @@ func compute_desired_velocity(delta: float) -> Vector2:
 	):
 		return Vector2.ZERO
 
+	var navigation := _context.navigation
+	var radius := _enemy.radius
+	if not navigation.is_ready_for(radius):
+		navigation.prepare(radius)
+		return Vector2.ZERO
+
 	_repath_remaining -= delta
 	var center := _enemy.center_position
-	var navigation := _context.navigation
-	if _repath_remaining <= 0.0 or _path_revision != navigation.revision:
-		_path = navigation.find_path(center, _context.exit_target, _enemy.radius)
+	var needs_repath := (
+		_repath_remaining <= 0.0
+		or _path_revision != navigation.revision
+		or not is_equal_approx(_path_radius, radius)
+	)
+	if needs_repath:
+		_path = navigation.find_path(center, _context.exit_target, radius)
 		_path_index = 0
 		_path_revision = navigation.revision
+		_path_radius = radius
 		_repath_remaining = repath_interval
 
 	var reach_distance := maxf(WAYPOINT_REACH_RADIUS, move_speed * delta * 1.1)

@@ -9,7 +9,12 @@ var receiver: Callable
 
 
 func is_active() -> bool:
-	return active and is_instance_valid(collision) and not collision.disabled
+	return (
+		active
+		and is_instance_valid(collision)
+		and not collision.disabled
+		and collision.shape != null
+	)
 
 
 func is_trackable() -> bool:
@@ -20,11 +25,6 @@ func get_target_position() -> Vector2:
 	if is_instance_valid(collision):
 		return collision.global_position
 	return global_position
-
-
-func set_collision_disabled(disabled: bool) -> void:
-	if is_instance_valid(collision):
-		collision.set_deferred("disabled", disabled)
 
 
 func receive_hit(hit: HitData) -> bool:

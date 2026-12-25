@@ -25,7 +25,7 @@ func calculate(
 		enemy.set_crowd_motion(Vector2.ZERO)
 		active_enemies.append(enemy)
 		largest_radius = maxf(largest_radius, enemy.radius)
-	if active_enemies.size() <= 1:
+	if delta <= 0.0 or active_enemies.size() <= 1:
 		return
 
 	var cell_size := largest_radius * 2.0 + avoidance_gap
@@ -80,8 +80,14 @@ func _separate(
 	if avoidance_gap > 0.0:
 		var proximity := clampf((avoid - distance) / avoidance_gap, 0.0, 1.0)
 		correction += separation_speed * proximity * proximity * delta
+	var a_moves := a.can_move()
+	var b_moves := b.can_move()
+	if not a_moves and not b_moves:
+		return
 	var weight_a := 0.5
-	if has_goal and a.get_move_speed() > 0.0 and b.get_move_speed() > 0.0:
+	if a_moves != b_moves:
+		weight_a = 1.0 if a_moves else 0.0
+	elif has_goal and a.get_move_speed() > 0.0 and b.get_move_speed() > 0.0:
 		var distance_a := a.center_position.distance_squared_to(goal)
 		var distance_b := b.center_position.distance_squared_to(goal)
 		var a_first := (

@@ -101,6 +101,17 @@ func advance(delta: float) -> void:
 
 ## 現在の Playfield を破棄して playfield.tscn から再インスタンス化し、外部モジュール群を再同期する。
 func rebuild_playfield() -> void:
+	if playfield_scene == null:
+		push_error("playfield_scene is not assigned.")
+		return
+	var instance := playfield_scene.instantiate()
+	var next_field := instance as Playfield
+	if next_field == null:
+		push_error("Playfield scene must have a Playfield root.")
+		if instance != null:
+			instance.free()
+		return
+
 	_disconnect_bumpers()
 	_flippers.clear()
 
@@ -112,8 +123,6 @@ func rebuild_playfield() -> void:
 		remove_child(field)
 		field.free()
 
-	var next_field := playfield_scene.instantiate() as Playfield
-	assert(next_field != null, "Playfield scene must have a Playfield root.")
 	next_field.name = "Playfield"
 	next_field.transform = previous_transform
 	add_child(next_field)
@@ -193,7 +202,11 @@ func _setup_playfield() -> void:
 
 	_background.refresh(field)
 	navigation.setup(field)
-	navigation.prepare_radii(spawner.get_registered_radii())
+	var radii := spawner.get_registered_radii()
+	for enemy: Enemy in enemies:
+		if is_instance_valid(enemy) and enemy.is_active:
+			radii.append(enemy.radius)
+	navigation.prepare_radii(radii)
 	_collision_overlay.set_playfield(field)
 
 

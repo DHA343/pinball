@@ -21,11 +21,12 @@ func _draw() -> void:
 
 
 func fits(radius: float) -> bool:
-	return minf(size.x, size.y) >= radius * 2.0
+	return radius >= 0.0 and minf(size.x, size.y) >= radius * 2.0
 
 
 func random_point(radius: float) -> Vector2:
-	var half := size * 0.5 - Vector2.ONE * radius
+	var clamped := maxf(radius, 0.0)
+	var half := (size * 0.5 - Vector2.ONE * clamped).max(Vector2.ZERO)
 	return to_global(Vector2(randf_range(-half.x, half.x), randf_range(-half.y, half.y)))
 
 

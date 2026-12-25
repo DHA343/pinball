@@ -10,14 +10,14 @@ extends Node2D
 
 var _radius: float = 0.0
 var _elapsed: float = 0.0
-var _contacts := CircleSweep.new()
+var _contacts: CircleSweep = CircleSweep.new()
 var _attempted: Dictionary[int, bool] = {}
 
 
 func _draw() -> void:
 	if _radius <= 0.0:
 		return
-	var opacity := 1.0 - _elapsed / duration
+	var opacity := 1.0 - _elapsed / duration if duration > 0.0 else 0.0
 	draw_circle(Vector2.ZERO, _radius, Color(fill_color, fill_color.a * opacity))
 	draw_circle(
 		Vector2.ZERO, _radius, Color(outline_color, outline_color.a * opacity), false, 6.0, true
@@ -25,6 +25,11 @@ func _draw() -> void:
 
 
 func advance(delta: float, hurtboxes: Array[Hurtbox]) -> void:
+	if delta <= 0.0:
+		return
+	if duration <= 0.0:
+		queue_free()
+		return
 	_elapsed = minf(_elapsed + delta, duration)
 	var remaining_ratio := 1.0 - _elapsed / duration
 	_radius = max_radius * (1.0 - remaining_ratio * remaining_ratio)

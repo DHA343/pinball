@@ -91,9 +91,11 @@ func _move(delta: float) -> void:
 	position += _velocity * delta
 
 
-func _on_hit(_hurtbox: Hurtbox) -> void:
+func _on_hit(hurtbox: Hurtbox) -> void:
 	state = State.STRAIGHT
 	_target = null
+	if not is_instance_valid(hurtbox) or not hurtbox.is_active():
+		return
 	# 密集地帯では最初の旋回方向を保つ。
 	if phase == Phase.ESCAPE:
 		return

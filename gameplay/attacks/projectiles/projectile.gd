@@ -30,7 +30,7 @@ var _velocity: Vector2 = Vector2.ZERO
 var _contact_normal: Vector2
 var _age: float = 0.0
 
-var _sweep := CircleSweep.new()
+var _sweep: CircleSweep = CircleSweep.new()
 var _hit_count: int = 0
 var _candidates: Array[Hurtbox] = []
 
@@ -155,12 +155,13 @@ func _check_hits(
 		if is_instance_valid(_visuals):
 			_visuals.impact(contact.point)
 		impacted.emit(contact.point, tint)
+		if not is_instance_valid(contact.hurtbox) or not contact.hurtbox.is_active():
+			_sweep.forget(contact.id)
 		if max_hits > 0 and _hit_count >= max_hits:
 			_finish_flight()
 			return
-		if is_instance_valid(contact.hurtbox):
-			_contact_normal = contact.normal
-			_on_hit(contact.hurtbox)
+		_contact_normal = contact.normal
+		_on_hit(contact.hurtbox)
 	global_position = end
 
 

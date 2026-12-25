@@ -109,6 +109,11 @@ func get_wall_polylines() -> Array[PackedVector2Array]:
 	]
 
 
+func _on_surface_changed() -> void:
+	if Engine.is_editor_hint() and is_node_ready():
+		_rebuild(false)
+
+
 func _get_body() -> ContactBody:
 	return get_node_or_null("Body") as ContactBody
 
@@ -186,8 +191,3 @@ func _unwatch_surface() -> void:
 	if _watched_surface != null and _watched_surface.changed.is_connected(_on_surface_changed):
 		_watched_surface.changed.disconnect(_on_surface_changed)
 	_watched_surface = null
-
-
-func _on_surface_changed() -> void:
-	if Engine.is_editor_hint() and is_node_ready():
-		_rebuild(false)

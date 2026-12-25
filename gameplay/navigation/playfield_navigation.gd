@@ -12,7 +12,7 @@ const CIRCLE_OBSTACLE_SEGMENTS: int = 32
 var revision: int = 0
 
 var _interior_polygons: Array[PackedVector2Array] = []
-var _lanes: Array[Lane] = []
+var _lanes: Array[LaneSnapshot] = []
 var _obstacle_polygons: Array[PackedVector2Array] = []
 var _maps: Dictionary[int, RID] = {}
 var _regions: Dictionary[int, RID] = {}
@@ -20,6 +20,11 @@ var _regions: Dictionary[int, RID] = {}
 
 func _exit_tree() -> void:
 	_clear_maps()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_clear_maps()
 
 
 func setup(field: Playfield) -> void:
@@ -31,7 +36,9 @@ func setup(field: Playfield) -> void:
 
 	for element in field.get_elements():
 		if element is Lane:
-			_lanes.append(element as Lane)
+			var lane := element as Lane
+			if lane.is_valid():
+				_lanes.append(LaneSnapshot.new(lane.global_transform, lane.width, lane.length))
 		elif element is not Boundary:
 			_collect_element_obstacles(element)
 
@@ -58,8 +65,6 @@ func prepare(radius: float) -> void:
 		return
 
 	for lane in _lanes:
-		if not is_instance_valid(lane) or not lane.is_valid():
-			continue
 		if lane.width <= 2.0 * navigation.agent_radius:
 			continue
 		var half := lane.width * 0.5
@@ -73,7 +78,7 @@ func prepare(radius: float) -> void:
 				Vector2(-half, exit_y),
 			]
 		)
-		var world_poly := PlayfieldGeometry.normalize_clockwise(lane.global_transform * local_poly)
+		var world_poly := PlayfieldGeometry.normalize_clockwise(lane.transform * local_poly)
 		geometry.add_traversable_outline(world_poly)
 
 	for polygon in _obstacle_polygons:
@@ -81,6 +86,8 @@ func prepare(radius: float) -> void:
 			geometry.add_obstruction_outline(polygon)
 
 	NavigationServer2D.bake_from_source_geometry_data(navigation, geometry)
+	if navigation.get_polygon_count() == 0:
+		return
 	var map := NavigationServer2D.map_create()
 	NavigationServer2D.map_set_cell_size(map, CELL_SIZE)
 	NavigationServer2D.map_set_active(map, true)
@@ -131,6 +138,8 @@ func is_walkable(point: Vector2, radius: float) -> bool:
 		return false
 	var map: RID = _maps[bucket]
 	if NavigationServer2D.map_get_iteration_id(map) == 0:
+		return false
+	if not NavigationServer2D.map_get_closest_point_owner(map, point).is_valid():
 		return false
 	var closest := NavigationServer2D.map_get_closest_point(map, point)
 	return closest.distance_to(point) <= POINT_SNAP_TOLERANCE
@@ -193,3 +202,14 @@ func _clear_maps() -> void:
 		NavigationServer2D.free_rid(map)
 	_regions.clear()
 	_maps.clear()
+
+
+class LaneSnapshot:
+	var transform: Transform2D
+	var width: float
+	var length: float
+
+	func _init(world_transform: Transform2D, lane_width: float, lane_length: float) -> void:
+		transform = world_transform
+		width = lane_width
+		length = lane_length

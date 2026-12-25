@@ -8,6 +8,10 @@ func clear() -> void:
 	_contacts.clear()
 
 
+func forget(hurtbox_id: int) -> void:
+	_contacts.erase(hurtbox_id)
+
+
 func has_contacts() -> bool:
 	return not _contacts.is_empty()
 

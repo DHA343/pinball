@@ -37,6 +37,8 @@ func is_staggered() -> bool:
 
 
 func get_knockback_velocity() -> Vector2:
+	if _knockback_initial.is_zero_approx() or knockback_duration <= 0.0:
+		return Vector2.ZERO
 	var ratio := 1.0 - clampf(_knockback_elapsed / knockback_duration, 0.0, 1.0)
 	return _knockback_initial * ratio * ratio
 
@@ -78,8 +80,9 @@ func move(delta: float) -> void:
 
 func apply_hit_reaction(hit: HitData, is_fatal: bool) -> ReactionOutcome:
 	var staggers := hit.reaction == HitData.Reaction.STAGGER
+	var knocks_back := hit.reaction == HitData.Reaction.KNOCKBACK
 	var impulse_velocity := Vector2.ZERO
-	if not staggers and not hit.impulse.is_zero_approx():
+	if knocks_back and not hit.impulse.is_zero_approx():
 		impulse_velocity = hit.impulse * (1.0 - knockback_resistance)
 	var applies_knockback := not impulse_velocity.is_zero_approx()
 	var applied_knockback := Vector2.ZERO
@@ -93,8 +96,9 @@ func apply_hit_reaction(hit: HitData, is_fatal: bool) -> ReactionOutcome:
 		if applies_knockback:
 			_knockback_initial = applied_knockback
 			_knockback_elapsed = 0.0
-		if hit.reaction != HitData.Reaction.DAMAGE:
-			_stagger_remaining = stagger_duration if staggers else 0.0
+			_stagger_remaining = 0.0
+		elif staggers:
+			_stagger_remaining = stagger_duration
 			applied_stagger = _stagger_remaining > 0.0
 			if applied_stagger:
 				_movement_velocity = Vector2.ZERO

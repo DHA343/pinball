@@ -26,6 +26,10 @@ func _input(event: InputEvent) -> void:
 		_buttons_to_release |= button_mask
 		get_viewport().set_input_as_handled()
 		if is_left:
+			if not is_instance_valid(spawner):
+				set_enemy_placement(false)
+				placement_finished.emit()
+				return
 			var world_point := get_canvas_transform().affine_inverse() * click.position
 			spawner.spawn_at(world_point)
 		else:
@@ -42,5 +46,5 @@ func is_placing_enemy() -> bool:
 
 
 func set_enemy_placement(enabled: bool) -> void:
-	_placing_enemy = enabled and spawner != null
+	_placing_enemy = enabled and is_instance_valid(spawner)
 	set_process_input(_placing_enemy or _buttons_to_release != 0)

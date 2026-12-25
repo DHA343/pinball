@@ -4,6 +4,8 @@ extends Node2D
 const Commands = preload("res://debug/debug_commands.gd")
 const STROKE: Color = Color(1.0, 0.73, 0.28)
 const FILL: Color = Color(1.0, 0.73, 0.28, 0.25)
+const HURTBOX_STROKE: Color = Color(0.28, 0.85, 1.0)
+const HURTBOX_FILL: Color = Color(0.28, 0.85, 1.0, 0.2)
 const STROKE_WIDTH: float = 3.0
 
 @export var playfield_visual: Playfield
@@ -47,14 +49,19 @@ func get_display_mode() -> Commands.CollisionMode:
 
 ## 監視対象の Playfield を差し替え、現在モードの表示抑制を再適用する。
 func set_playfield(target_field: Playfield) -> void:
+	var previous_field := playfield_visual
 	if _display_mode != Commands.CollisionMode.NORMAL:
 		_restore_boundary_visuals()
+		if previous_field != target_field and is_instance_valid(previous_field):
+			previous_field.visible = _playfield_visible
 
 	playfield_visual = target_field
 	_capture_boundary_visuals(target_field)
 	if _display_mode != Commands.CollisionMode.NORMAL:
-		if is_instance_valid(playfield_visual):
-			_playfield_visible = playfield_visual.visible
+		if previous_field != target_field:
+			_playfield_visible = (
+				playfield_visual.visible if is_instance_valid(playfield_visual) else true
+			)
 		_apply_display_mode()
 
 
@@ -118,7 +125,11 @@ func _draw_collisions(node: Node, to_overlay: Transform2D) -> void:
 			return
 		if node is Enemy and not (node as Enemy).is_active:
 			return
+		if node is Hurtbox and not (node as Hurtbox).is_active():
+			return
 		var body := node as CollisionObject2D
+		var stroke := HURTBOX_STROKE if node is Hurtbox else STROKE
+		var fill := HURTBOX_FILL if node is Hurtbox else FILL
 		var transform_to_overlay: Transform2D = to_overlay * body.global_transform
 		for owner_id in body.get_shape_owners():
 			if body.is_shape_owner_disabled(owner_id):
@@ -127,27 +138,32 @@ func _draw_collisions(node: Node, to_overlay: Transform2D) -> void:
 				transform_to_overlay * body.shape_owner_get_transform(owner_id)
 			)
 			for index in body.shape_owner_get_shape_count(owner_id):
-				_draw_shape(body.shape_owner_get_shape(owner_id, index))
+				_draw_shape(body.shape_owner_get_shape(owner_id, index), stroke, fill)
 	for child in node.get_children(true):
 		_draw_collisions(child, to_overlay)
 
 
-func _draw_shape(shape: Shape2D) -> void:
+func _draw_shape(shape: Shape2D, stroke: Color, fill: Color) -> void:
 	if shape is SegmentShape2D:
 		var seg := shape as SegmentShape2D
-		draw_line(seg.a, seg.b, STROKE, STROKE_WIDTH, true)
+		draw_line(seg.a, seg.b, stroke, STROKE_WIDTH, true)
 	elif shape is CircleShape2D:
 		var circle := shape as CircleShape2D
-		draw_circle(Vector2.ZERO, circle.radius, FILL, true, -1.0, true)
-		draw_circle(Vector2.ZERO, circle.radius, STROKE, false, STROKE_WIDTH, true)
+		draw_circle(Vector2.ZERO, circle.radius, fill, true, -1.0, true)
+		draw_circle(Vector2.ZERO, circle.radius, stroke, false, STROKE_WIDTH, true)
+	elif shape is RectangleShape2D:
+		var rect_size := (shape as RectangleShape2D).size
+		var rect := Rect2(-rect_size * 0.5, rect_size)
+		draw_rect(rect, fill, true)
+		draw_rect(rect, stroke, false, STROKE_WIDTH, true)
 	elif shape is ConvexPolygonShape2D:
 		var points: PackedVector2Array = (shape as ConvexPolygonShape2D).points.duplicate()
 		if points.size() < 3:
 			return
-		draw_colored_polygon(points, FILL)
+		draw_colored_polygon(points, fill)
 		points.append(points[0])
-		draw_polyline(points, STROKE, STROKE_WIDTH, true)
+		draw_polyline(points, stroke, STROKE_WIDTH, true)
 	elif shape is ConcavePolygonShape2D:
 		var concave := shape as ConcavePolygonShape2D
 		if not concave.segments.is_empty():
-			draw_multiline(concave.segments, STROKE, STROKE_WIDTH, true)
+			draw_multiline(concave.segments, stroke, STROKE_WIDTH, true)
