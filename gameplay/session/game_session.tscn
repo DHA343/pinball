@@ -8,9 +8,9 @@
 [ext_resource type="PackedScene" uid="uid://1cph7125gclc" path="res://rendering/post_processing/post_processing.tscn" id="6_post"]
 [ext_resource type="Resource" path="res://gameplay/balls/ball_hit_cue.tres" id="7_ball_hit_sound"]
 [ext_resource type="PackedScene" path="res://gameplay/enemies/enemy.tscn" id="9_enemy"]
-[ext_resource type="Script" uid="uid://b7xtycwrc5lgt" path="res://gameplay/enemies/enemy_spawn_area.gd" id="10_spawn_area"]
+[ext_resource type="Script" path="res://gameplay/spawning/spawn_area.gd" id="10_spawn_area"]
 [ext_resource type="Script" uid="uid://chw0eypgejfm3" path="res://gameplay/enemies/enemy_spawner.gd" id="11_spawner"]
-[ext_resource type="Script" path="res://gameplay/enemies/enemy_spawn_entry.gd" id="12_spawn_entry"]
+[ext_resource type="Script" path="res://gameplay/spawning/spawn_entry.gd" id="12_spawn_entry"]
 [ext_resource type="Script" path="res://gameplay/navigation/playfield_navigation.gd" id="12_navigation"]
 [ext_resource type="Script" uid="uid://bn2q3aont3gnx" path="res://gameplay/enemies/enemy_crowd.gd" id="13_crowd"]
 [ext_resource type="PackedScene" path="res://gameplay/playfield/background/playfield_background.tscn" id="27_background"]
@@ -28,7 +28,7 @@ size = Vector2(240, 200)
 
 [sub_resource type="Resource" id="Resource_default_enemy"]
 script = ExtResource("12_spawn_entry")
-enemy_scene = ExtResource("9_enemy")
+scene = ExtResource("9_enemy")
 
 [node name="GameSession" type="Node2D" unique_id=2043606413]
 script = ExtResource("1_main")
