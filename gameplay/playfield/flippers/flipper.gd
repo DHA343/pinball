@@ -26,28 +26,32 @@ const TOP_SAMPLE_INDEX: int = 24
 		if is_equal_approx(length, value):
 			return
 		length = value
-		_rebuild_hull()
+		if Engine.is_editor_hint() and is_node_ready():
+			_rebuild_hull(false)
 
 @export_range(4.0, 80.0, 1.0, "suffix:px") var root_diameter: float = 36.0:
 	set(value):
 		if is_equal_approx(root_diameter, value):
 			return
 		root_diameter = value
-		_rebuild_hull()
+		if Engine.is_editor_hint() and is_node_ready():
+			_rebuild_hull(false)
 
 @export_range(4.0, 64.0, 1.0, "suffix:px") var tip_diameter: float = 18.0:
 	set(value):
 		if is_equal_approx(tip_diameter, value):
 			return
 		tip_diameter = value
-		_rebuild_hull()
+		if Engine.is_editor_hint() and is_node_ready():
+			_rebuild_hull(false)
 
 @export var mirrored: bool = false:
 	set(value):
 		if mirrored == value:
 			return
 		mirrored = value
-		_rebuild_hull()
+		if Engine.is_editor_hint() and is_node_ready():
+			_rebuild_hull(false)
 
 @export_group("Motion")
 @export var input_side: InputSide = InputSide.LEFT
@@ -59,13 +63,13 @@ const TOP_SAMPLE_INDEX: int = 24
 @export_range(0.0, 1.0, 0.01) var restitution: float = 0.5
 
 @export_group("Shot")
-## CUSTOM では上昇打球時の速度と反射角度を根元〜先端の比率で補間して上書きする。
+## CUSTOM では上昇打球時の速度と打ち出し角度を根元〜先端の比率で補間して上書きする。
 @export var shot_mode: ShotMode = ShotMode.PHYSICS
 @export_range(0.0, 4800.0, 10.0, "suffix:px/s") var root_speed: float = 1400.0
 @export_range(0.0, 4800.0, 10.0, "suffix:px/s") var tip_speed: float = 2600.0
-## 物理反発方向からの角度補正。正の値で先端側へ傾ける。
+## 打面法線からの角度補正。正の値で先端側へ傾ける。
 @export_range(-180.0, 180.0, 0.1, "suffix:°") var root_offset: float = -12.0
-## 物理反発方向からの角度補正。正の値で先端側へ傾ける。
+## 打面法線からの角度補正。正の値で先端側へ傾ける。
 @export_range(-180.0, 180.0, 0.1, "suffix:°") var tip_offset: float = 12.0
 
 var angular_velocity: float = 0.0
@@ -100,18 +104,58 @@ static func _safe_step(gap: float, closing: float, acceleration: float) -> float
 
 func _ready() -> void:
 	if Engine.is_editor_hint():
-		_rebuild_hull()
+		set_notify_transform(true)
+		_rebuild_hull(false)
 
 
 func _exit_tree() -> void:
 	_clear_collision()
 
 
+func _notification(what: int) -> void:
+	if (
+		Engine.is_editor_hint()
+		and is_node_ready()
+		and is_inside_tree()
+		and what == NOTIFICATION_TRANSFORM_CHANGED
+	):
+		update_configuration_warnings()
+
+
+func _get_configuration_warnings() -> PackedStringArray:
+	var warnings := PackedStringArray()
+	if is_inside_tree() and not PlayfieldGeometry.has_rigid_transform(global_transform):
+		warnings.append("Scale or skew is not allowed.")
+	if not is_finite(length) or length <= 0.0:
+		warnings.append("Length must be positive.")
+	if not is_finite(root_diameter) or root_diameter <= 0.0:
+		warnings.append("Root diameter must be positive.")
+	if not is_finite(tip_diameter) or tip_diameter <= 0.0:
+		warnings.append("Tip diameter must be positive.")
+	return warnings
+
+
 ## 衝突形状と静止基準姿勢を確定し、補間状態を初期化する。
 func build() -> void:
-	_rebuild_hull()
-	if not Engine.is_editor_hint():
+	_rebuild_hull(not Engine.is_editor_hint())
+	if not Engine.is_editor_hint() and is_valid():
 		reset_pose()
+
+
+## パラメータ・凸包・剛体変換が有効であるかを返す。
+func is_valid() -> bool:
+	if (
+		not is_finite(length)
+		or length <= 0.0
+		or not is_finite(root_diameter)
+		or root_diameter <= 0.0
+		or not is_finite(tip_diameter)
+		or tip_diameter <= 0.0
+	):
+		return false
+	if _hull.size() < 3:
+		return false
+	return not is_inside_tree() or PlayfieldGeometry.has_rigid_transform(global_transform)
 
 
 ## 再配置後などに現在の姿勢を静止基準角として取り込み、補間履歴を現在角へリセットする。
@@ -146,11 +190,6 @@ func get_rest_rotation() -> float:
 	return rotation if Engine.is_editor_hint() or not _has_runtime_rest else _rest_rotation
 
 
-## 根元半径を返す。
-func get_root_radius() -> float:
-	return root_diameter * 0.5
-
-
 ## 現在進行中の移動計画が上昇方向へ回転中であるかを返す。
 func is_raising() -> bool:
 	return _planned_swing != null and _planned_swing.raising and _planned_swing.omega != 0.0
@@ -167,30 +206,6 @@ func get_interpolated_rotation() -> float:
 	return _rest_rotation + lerpf(_interp_start_offset, _interp_end_offset, ratio)
 
 
-## 静止姿勢から最大振り上げ角までの全可動域を包むワールド座標の外接矩形を返す。
-func get_motion_bounds() -> Rect2:
-	var rest := _get_world_rest_transform()
-	var origin := rest.origin
-	var bounds := Rect2(origin, Vector2.ZERO)
-	var max_offset := _target_offset(true)
-	for point in _hull:
-		var arm := rest.basis_xform(point)
-		bounds = bounds.expand(origin + arm).expand(origin + arm.rotated(max_offset))
-		for unit in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-			var angle := arm.angle_to(unit)
-			if angle * max_offset >= 0.0 and absf(angle) <= absf(max_offset):
-				bounds = bounds.expand(origin + unit * arm.length())
-	return bounds
-
-
-## 指定したワールド座標の円が静止姿勢の凸包と重なるかを返す。
-func overlaps_rest_pose(center: Vector2, margin: float = 0.0) -> bool:
-	if _hull.is_empty() or not center.is_finite() or not is_finite(margin) or margin < 0.0:
-		return false
-	var nearest := _nearest_on_hull(center, _get_world_rest_transform())
-	return float(nearest.distance) <= margin + CONTACT_EPSILON
-
-
 ## 指定したワールド座標の円が静止姿勢〜最大振り上げ角の全可動域と重なるかを返す。
 func overlaps_motion_range(center: Vector2, ball_radius: float) -> bool:
 	var full_swing := _make_swing(0.0, true, 0.0)
@@ -205,11 +220,6 @@ func overlaps_motion_range(center: Vector2, ball_radius: float) -> bool:
 		)
 		. is_empty()
 	)
-
-
-## 現在の姿勢から指定入力（上げ指示 bool）に対する仮想的な移動計画を生成して返す。
-func plan_swing(pressed: bool, duration: float = 0.0) -> Swing:
-	return _make_swing(_current_offset, pressed, duration)
 
 
 ## 当該サブステップの移動計画を算出して内部保持する（ステップ 2a）。
@@ -302,33 +312,25 @@ func sweep_swing(
 	return {}
 
 
-## 接触辞書と入射速度から、上昇中のフリッパーによる打球成立かを判定する。
-func is_flip_strike(contact: Dictionary, incoming_velocity: Vector2) -> bool:
-	var surface_velocity: Vector2 = contact.surface_velocity
-	var normal: Vector2 = contact.normal
-	var approach_speed := -(incoming_velocity - surface_velocity).dot(normal)
-	return bool(contact.raising) and approach_speed > 0.0 and surface_velocity.dot(normal) > 0.0
-
-
-## 接触辞書と入射速度から、反発または打球補正後のボール速度ベクトルを算出する。
-func compute_rebound_velocity(incoming_velocity: Vector2, contact: Dictionary) -> Vector2:
-	var normal: Vector2 = contact.normal
-	var surface_velocity: Vector2 = contact.surface_velocity
-	var physical := BallMotion.reflected_velocity(
-		incoming_velocity, normal, restitution, surface_velocity
-	)
-	if shot_mode == ShotMode.CUSTOM and is_flip_strike(contact, incoming_velocity):
+## 接触辞書と入射速度から、ボールへ適用する ContactResponse を生成して返す。
+func create_contact_response(incoming_velocity: Vector2, contact: Dictionary) -> ContactResponse:
+	var response := ContactResponse.new()
+	if shot_mode == ShotMode.CUSTOM and _is_flip_strike(contact, incoming_velocity):
 		var ratio: float = contact.ratio
 		var speed := lerpf(root_speed, tip_speed, ratio)
 		var offset_rad := deg_to_rad(lerpf(root_offset, tip_offset, ratio))
 		var sign_to_tip := -1.0 if mirrored else 1.0
-		return physical.normalized().rotated(offset_rad * sign_to_tip) * speed
-	return physical
+		var dir := (contact.normal as Vector2).rotated(offset_rad * sign_to_tip)
+		response.mode = ContactResponse.Mode.LAUNCH
+		response.launch_velocity = dir * speed
+		response.ignore_after_contact = true
+		return response
 
-
-## 指定打球成立により打球直後の衝突除外対象にすべき接触であるかを返す。
-func should_ignore_after_contact(contact: Dictionary, incoming_velocity: Vector2) -> bool:
-	return shot_mode == ShotMode.CUSTOM and is_flip_strike(contact, incoming_velocity)
+	response.mode = ContactResponse.Mode.BOUNCE
+	response.restitution = restitution
+	response.surface_velocity = contact.surface_velocity
+	response.ignore_after_contact = false
+	return response
 
 
 ## plan_substep() で算出した移動計画に従い、当該サブステップ後の回転姿勢を更新する（ステップ 2c）。
@@ -356,7 +358,20 @@ func commit_step() -> void:
 		else:
 			_interp_stop_ratio = 0.0
 		_frame_in_progress = false
-	force_update_transform()
+	var body := _get_body()
+	if is_instance_valid(body):
+		body.force_update_transform()
+
+
+func _get_body() -> AnimatableBody2D:
+	return get_node_or_null("Body") as AnimatableBody2D
+
+
+func _is_flip_strike(contact: Dictionary, incoming_velocity: Vector2) -> bool:
+	var surface_velocity: Vector2 = contact.surface_velocity
+	var normal: Vector2 = contact.normal
+	var approach_speed := -(incoming_velocity - surface_velocity).dot(normal)
+	return bool(contact.raising) and approach_speed > 0.0 and surface_velocity.dot(normal) > 0.0
 
 
 func _target_offset(pressed: bool) -> float:
@@ -385,11 +400,7 @@ func _make_swing(start_offset: float, pressed: bool, duration: float) -> Swing:
 
 
 func _capture_world_rest_transform() -> void:
-	var parent_2d := get_parent() as Node2D
-	var local_rest := Transform2D(_rest_rotation, position)
-	_world_rest_transform = (
-		parent_2d.global_transform * local_rest if parent_2d != null else local_rest
-	)
+	_world_rest_transform = global_transform * Transform2D(-_current_offset, Vector2.ZERO)
 	_has_runtime_rest = true
 
 
@@ -400,26 +411,49 @@ func _get_world_rest_transform() -> Transform2D:
 
 
 func _clear_collision() -> void:
-	if _shape_owner_id != -1:
-		if _shape_owner_id in get_shape_owners():
-			remove_shape_owner(_shape_owner_id)
-		_shape_owner_id = -1
+	var body := _get_body()
+	if is_instance_valid(body) and _shape_owner_id != -1:
+		if _shape_owner_id in body.get_shape_owners():
+			body.remove_shape_owner(_shape_owner_id)
+	_shape_owner_id = -1
 	_hull_shape = null
 
 
-func _rebuild_hull() -> void:
-	_hull = _compute_hull()
+func _rebuild_hull(log_runtime_issues: bool) -> void:
+	_clear_collision()
+	_hull = PackedVector2Array()
 	_reach = 0.0
-	for point in _hull:
-		_reach = maxf(_reach, point.length())
 
-	if is_inside_tree():
-		if _shape_owner_id == -1 or _shape_owner_id not in get_shape_owners():
-			_shape_owner_id = create_shape_owner(self)
-			_hull_shape = ConvexPolygonShape2D.new()
-			shape_owner_add_shape(_shape_owner_id, _hull_shape)
+	var params_valid := (
+		is_finite(length)
+		and length > 0.0
+		and is_finite(root_diameter)
+		and root_diameter > 0.0
+		and is_finite(tip_diameter)
+		and tip_diameter > 0.0
+	)
+	var rigid_ok := not is_inside_tree() or PlayfieldGeometry.has_rigid_transform(global_transform)
+
+	if params_valid:
+		_hull = _compute_hull()
+		for point in _hull:
+			_reach = maxf(_reach, point.length())
+
+	if log_runtime_issues:
+		if not rigid_ok:
+			push_error("Scale or skew is not allowed on Flipper.")
+		if not params_valid or _hull.size() < 3:
+			push_error("Flipper shape parameters are invalid.")
+
+	var body := _get_body()
+	if params_valid and rigid_ok and _hull.size() >= 3 and is_instance_valid(body):
+		_shape_owner_id = body.create_shape_owner(body)
+		_hull_shape = ConvexPolygonShape2D.new()
 		_hull_shape.points = _hull
+		body.shape_owner_add_shape(_shape_owner_id, _hull_shape)
 
+	if Engine.is_editor_hint():
+		update_configuration_warnings()
 	shape_changed.emit()
 
 

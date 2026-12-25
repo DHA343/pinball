@@ -3,96 +3,101 @@ class_name Playfield
 extends Node2D
 ## 盤面直下の要素を構築し、ワールド座標系の空間データと有効要素一覧を汎用公開するルートノード。
 
-var _interior_polygon: PackedVector2Array
+var _interior_polygons: Array[PackedVector2Array] = []
 var _boundary_bounds: Rect2
-var _open_edges: Array[OpenEdge] = []
-var _static_obstacle_polygons: Array[PackedVector2Array] = []
-var _elements: Array[Node2D] = []
+var _elements: Array[PlayfieldElement] = []
+
+
+func _ready() -> void:
+	if Engine.is_editor_hint():
+		set_notify_transform(true)
+		build()
+
+
+func _notification(what: int) -> void:
+	if (
+		Engine.is_editor_hint()
+		and is_node_ready()
+		and is_inside_tree()
+		and what == NOTIFICATION_TRANSFORM_CHANGED
+	):
+		update_configuration_warnings()
+
+
+func _get_configuration_warnings() -> PackedStringArray:
+	var warnings := PackedStringArray()
+	if is_inside_tree() and not PlayfieldGeometry.has_rigid_transform(global_transform):
+		warnings.append("Scale or skew is not allowed.")
+	if _has_nested_elements():
+		warnings.append("PlayfieldElement nodes must be direct children of Playfield.")
+	return warnings
 
 
 ## 直下に配置された全要素を構築し、ワールド座標系の空間データと有効要素一覧を確定する。
 func build() -> void:
-	_interior_polygon = PackedVector2Array()
+	_interior_polygons.clear()
 	_boundary_bounds = Rect2()
-	_open_edges.clear()
-	_static_obstacle_polygons.clear()
 	_elements.clear()
 
-	if not PlayfieldElement.has_rigid_transform(global_transform):
+	if not PlayfieldGeometry.has_rigid_transform(global_transform):
 		if not Engine.is_editor_hint():
-			push_error("Non-uniform scale or skew is not allowed on Playfield.")
+			push_error("Scale or skew is not allowed on Playfield.")
 		return
 
-	var boundary_nodes: Array[Boundary] = []
+	var has_bounds := false
 
 	for child in get_children():
 		if child.is_queued_for_deletion():
 			continue
 		var element := child as PlayfieldElement
-		if element != null:
-			element.build()
-			if not element.is_valid():
-				continue
-			if element is Boundary:
-				boundary_nodes.append(element as Boundary)
+		if element == null:
+			continue
+		element.build()
+		if not element.is_valid():
+			continue
+		_elements.append(element)
+		if element is Boundary:
+			var boundary := element as Boundary
+			var world_interior: PackedVector2Array = (
+				boundary.global_transform * boundary.get_interior_polygon()
+			)
+			var normalized := PlayfieldGeometry.normalize_clockwise(world_interior)
+			_interior_polygons.append(normalized)
+			var bounds := PlayfieldGeometry.compute_bounds(normalized)
+			if not has_bounds:
+				_boundary_bounds = bounds
+				has_bounds = true
 			else:
-				_elements.append(element)
-				for local_polygon in element.get_static_obstacle_polygons():
-					if local_polygon.size() >= 3:
-						var world_polygon: PackedVector2Array = (
-							element.global_transform * local_polygon
-						)
-						_static_obstacle_polygons.append(
-							PlayfieldGeometry.normalize_clockwise(world_polygon)
-						)
-		elif child is Node2D:
-			var node_2d := child as Node2D
-			if PlayfieldElement.has_rigid_transform(node_2d.global_transform):
-				_elements.append(node_2d)
-
-	if boundary_nodes.size() > 1:
-		if not Engine.is_editor_hint():
-			push_error("Only one Boundary is allowed under Playfield.")
-		return
-
-	if boundary_nodes.size() == 1:
-		var boundary := boundary_nodes[0]
-		_elements.insert(0, boundary)
-		var world_interior: PackedVector2Array = (
-			boundary.global_transform * boundary.get_interior_polygon()
-		)
-		_interior_polygon = PlayfieldGeometry.normalize_clockwise(world_interior)
-		_boundary_bounds = PlayfieldGeometry.compute_bounds(_interior_polygon)
-		for edge in boundary.get_open_edges():
-			_open_edges.append(edge.transformed(boundary.global_transform))
+				_boundary_bounds = _boundary_bounds.merge(bounds)
 
 
-## 盤面内側ポリゴンをワールド座標系（時計回り）で返す。
-func get_interior_polygon() -> PackedVector2Array:
-	return _interior_polygon.duplicate()
-
-
-## 境界単体の外接矩形をワールド座標系で返す。
-func get_boundary_bounds() -> Rect2:
-	return _boundary_bounds
-
-
-## 壁がない辺の幾何情報一覧をワールド座標系で返す。
-func get_open_edges() -> Array[OpenEdge]:
-	var copy: Array[OpenEdge] = []
-	for edge in _open_edges:
-		copy.append(OpenEdge.new(edge.start, edge.end, edge.outward_normal))
-	return copy
-
-
-## 静的障害物の占有ポリゴン群をワールド座標系（時計回り）で返す。
-func get_static_obstacle_polygons() -> Array[PackedVector2Array]:
+## 盤面内側ポリゴン群をワールド座標系（時計回り）で返す。
+func get_interior_polygons() -> Array[PackedVector2Array]:
 	var copy: Array[PackedVector2Array] = []
-	for polygon in _static_obstacle_polygons:
+	for polygon in _interior_polygons:
 		copy.append(polygon.duplicate())
 	return copy
 
 
+## 全 Boundary を包含する外接矩形をワールド座標系で返す。
+func get_boundary_bounds() -> Rect2:
+	return _boundary_bounds
+
+
 ## Playfield 直下の全有効要素一覧を返す。
-func get_elements() -> Array[Node2D]:
+func get_elements() -> Array[PlayfieldElement]:
 	return _elements.duplicate()
+
+
+func _has_nested_elements() -> bool:
+	for child in get_children():
+		if _contains_element_descendant(child):
+			return true
+	return false
+
+
+func _contains_element_descendant(node: Node) -> bool:
+	for child in node.get_children():
+		if child is PlayfieldElement or _contains_element_descendant(child):
+			return true
+	return false

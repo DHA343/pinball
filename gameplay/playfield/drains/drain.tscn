@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://gameplay/playfield/drains/drain.gd" id="1_drain"]
+[ext_resource type="Script" path="res://gameplay/playfield/drains/drain_visual.gd" id="2_visual"]
+
+[node name="Drain" type="Node2D"]
+script = ExtResource("1_drain")
+
+[node name="Visual" type="Node2D" parent="."]
+script = ExtResource("2_visual")

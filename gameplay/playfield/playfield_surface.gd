@@ -27,10 +27,3 @@ func is_valid() -> bool:
 		and is_finite(min_normal_speed)
 		and min_normal_speed >= 0.0
 	)
-
-
-## 接触したボールへ表面設定に基づく単機能反発操作を適用する。
-func apply_to_ball(ball: Ball, normal: Vector2) -> void:
-	ball.bounce(normal, restitution)
-	if min_normal_speed > 0.0:
-		ball.ensure_min_normal_speed(normal, min_normal_speed)

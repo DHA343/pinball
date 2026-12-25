@@ -1,65 +1,62 @@
-[gd_scene load_steps=15 format=3 uid="uid://pmum1c8lc28c"]
+[gd_scene load_steps=14 format=3 uid="uid://pmum1c8lc28c"]
 
 [ext_resource type="Script" uid="uid://bt6yaequyn22l" path="res://gameplay/playfield/playfield.gd" id="1_playfield"]
-[ext_resource type="Script" path="res://gameplay/playfield/boundary/boundary.gd" id="2_boundary"]
-[ext_resource type="Resource" path="res://gameplay/playfield/default_surface.tres" id="3_surface"]
-[ext_resource type="Script" path="res://gameplay/playfield/boundary/boundary_vertex.gd" id="4_vertex"]
-[ext_resource type="Script" path="res://gameplay/playfield/boundary/boundary_visual.gd" id="5_boundary_visual"]
-[ext_resource type="PackedScene" path="res://gameplay/playfield/flippers/flipper.tscn" id="6_flipper"]
-[ext_resource type="PackedScene" path="res://gameplay/playfield/bumpers/bumper.tscn" id="7_bumper"]
+[ext_resource type="PackedScene" path="res://gameplay/playfield/boundary/boundary.tscn" id="2_boundary"]
+[ext_resource type="Script" path="res://gameplay/playfield/boundary/boundary_vertex.gd" id="3_vertex"]
+[ext_resource type="PackedScene" path="res://gameplay/playfield/flippers/flipper.tscn" id="4_flipper"]
+[ext_resource type="PackedScene" path="res://gameplay/playfield/bumpers/bumper.tscn" id="5_bumper"]
+[ext_resource type="PackedScene" path="res://gameplay/playfield/drains/drain.tscn" id="6_drain"]
 
 [sub_resource type="Resource" id="Vertex_0"]
-script = ExtResource("4_vertex")
+script = ExtResource("3_vertex")
 position = Vector2(-42, 1044)
 open = true
 
 [sub_resource type="Resource" id="Vertex_1"]
-script = ExtResource("4_vertex")
+script = ExtResource("3_vertex")
 position = Vector2(-298.5, 996.4605)
 
 [sub_resource type="Resource" id="Vertex_2"]
-script = ExtResource("4_vertex")
+script = ExtResource("3_vertex")
 position = Vector2(-478.5, 963.0995)
 corner_radius = 15.0
 
 [sub_resource type="Resource" id="Vertex_3"]
-script = ExtResource("4_vertex")
+script = ExtResource("3_vertex")
 position = Vector2(-478.5, 0)
 corner_radius = 63.0
 
 [sub_resource type="Resource" id="Vertex_4"]
-script = ExtResource("4_vertex")
+script = ExtResource("3_vertex")
 position = Vector2(478.5, 0)
 corner_radius = 63.0
 
 [sub_resource type="Resource" id="Vertex_5"]
-script = ExtResource("4_vertex")
+script = ExtResource("3_vertex")
 position = Vector2(478.5, 963.0995)
 corner_radius = 15.0
 
 [sub_resource type="Resource" id="Vertex_6"]
-script = ExtResource("4_vertex")
+script = ExtResource("3_vertex")
 position = Vector2(298.5, 996.4605)
 open = true
 
 [sub_resource type="Resource" id="Vertex_7"]
-script = ExtResource("4_vertex")
+script = ExtResource("3_vertex")
 position = Vector2(42, 1044)
 open = true
 
 [node name="Playfield" type="Node2D" unique_id=1779399686]
 script = ExtResource("1_playfield")
 
-[node name="Boundary" type="StaticBody2D" parent="." unique_id=438221068]
-collision_mask = 0
-script = ExtResource("2_boundary")
-default_surface = ExtResource("3_surface")
-vertices = Array[ExtResource("4_vertex")]([SubResource("Vertex_0"), SubResource("Vertex_1"), SubResource("Vertex_2"), SubResource("Vertex_3"), SubResource("Vertex_4"), SubResource("Vertex_5"), SubResource("Vertex_6"), SubResource("Vertex_7")])
+[node name="Boundary" parent="." unique_id=438221068 instance=ExtResource("2_boundary")]
+vertices = Array[ExtResource("3_vertex")]([SubResource("Vertex_0"), SubResource("Vertex_1"), SubResource("Vertex_2"), SubResource("Vertex_3"), SubResource("Vertex_4"), SubResource("Vertex_5"), SubResource("Vertex_6"), SubResource("Vertex_7")])
 
-[node name="Visual" type="Node2D" parent="Boundary"]
-script = ExtResource("5_boundary_visual")
+[node name="Drain" parent="." instance=ExtResource("6_drain")]
+position = Vector2(0, 1044)
+width = 84.0
 
-[node name="LeftFlipper" parent="." instance=ExtResource("6_flipper")]
+[node name="LeftFlipper" parent="." instance=ExtResource("4_flipper")]
 position = Vector2(-301.78024, 1014.1591)
 rotation = 0.18325957
 length = 260.8682
@@ -71,7 +68,7 @@ raise_speed = 600.0
 return_speed = 420.0
 restitution = 0.1
 
-[node name="RightFlipper" parent="." instance=ExtResource("6_flipper")]
+[node name="RightFlipper" parent="." instance=ExtResource("4_flipper")]
 position = Vector2(301.78024, 1014.1591)
 rotation = -0.18325957
 length = 260.8682
@@ -84,14 +81,14 @@ raise_speed = 600.0
 return_speed = 420.0
 restitution = 0.1
 
-[node name="Bumper" parent="." unique_id=883842341 instance=ExtResource("7_bumper")]
+[node name="Bumper" parent="." unique_id=883842341 instance=ExtResource("5_bumper")]
 position = Vector2(-255, 282)
 radius = 54.0
 
-[node name="Bumper2" parent="." unique_id=1489094805 instance=ExtResource("7_bumper")]
+[node name="Bumper2" parent="." unique_id=1489094805 instance=ExtResource("5_bumper")]
 position = Vector2(255, 282)
 radius = 54.0
 
-[node name="Bumper3" parent="." unique_id=1694713747 instance=ExtResource("7_bumper")]
+[node name="Bumper3" parent="." unique_id=1694713747 instance=ExtResource("5_bumper")]
 position = Vector2(0, 468)
 radius = 60.0

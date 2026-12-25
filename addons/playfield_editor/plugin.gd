@@ -241,7 +241,7 @@ func _has_editable_scene() -> bool:
 
 
 func _is_supported_element(object: Object) -> bool:
-	return object is Boundary or object is Block or object is Flipper or object is Bumper
+	return object is PlayfieldElement
 
 
 func _is_editable_target(object: Object) -> bool:
@@ -504,6 +504,8 @@ func _target_type_label(node: Node2D) -> String:
 		return "Block"
 	if node is Boundary:
 		return "Boundary"
+	if node is Drain:
+		return "Drain"
 	return "Element"
 
 

@@ -1,13 +1,18 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://gameplay/playfield/blocks/block.gd" id="1_block"]
 [ext_resource type="Resource" path="res://gameplay/playfield/default_surface.tres" id="2_surface"]
-[ext_resource type="Script" path="res://gameplay/playfield/blocks/block_visual.gd" id="3_visual"]
+[ext_resource type="Script" path="res://gameplay/playfield/contact_body.gd" id="3_body"]
+[ext_resource type="Script" path="res://gameplay/playfield/blocks/block_visual.gd" id="4_visual"]
 
-[node name="Block" type="StaticBody2D"]
-collision_mask = 0
+[node name="Block" type="Node2D"]
 script = ExtResource("1_block")
 surface = ExtResource("2_surface")
 
+[node name="Body" type="StaticBody2D" parent="."]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("3_body")
+
 [node name="Visual" type="Node2D" parent="."]
-script = ExtResource("3_visual")
+script = ExtResource("4_visual")

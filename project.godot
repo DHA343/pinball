@@ -161,11 +161,11 @@ pinball_right={
 
 2d_physics/layer_1="playfield"
 2d_physics/layer_2="hurtbox"
+2d_physics/layer_3="flipper"
 
 [physics]
 
 3d/physics_engine="Jolt Physics"
-common/physics_interpolation=true
 
 [rendering]
 

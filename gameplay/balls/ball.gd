@@ -1,7 +1,7 @@
 @tool
 class_name Ball
 extends CharacterBody2D
-## 盤面内を運動する物理アクター。単機能物理操作 API・折れ線補間・経由点列・接触イベントを公開する。
+## 盤面内を運動する物理アクター。接触応答適用・折れ線補間・経由点列・接触イベントを公開する。
 
 signal collided(contact: BallContact)
 signal step_completed(frame_delta: float)
@@ -65,32 +65,36 @@ func drain() -> void:
 	drained.emit()
 
 
-## 法線方向に沿って指定の反発係数で速度を反射する（単機能物理操作 API）。
-func bounce(normal: Vector2, restitution: float) -> void:
-	_motion.mark_contact_responded()
-	velocity = (
-		BallMotion
-		. reflected_velocity(velocity, normal, clampf(restitution, 0.0, 1.0))
-		. limit_length(max_speed)
-	)
-
-
-## 法線方向の離脱速度が下限未満のとき、接線速度を保ったまま下限まで引き上げる（単機能物理操作 API）。
-func ensure_min_normal_speed(normal: Vector2, min_speed: float) -> void:
-	_motion.mark_contact_responded()
-	if min_speed <= 0.0:
+## 盤面要素から返された ContactResponse をボール速度へ適用する。
+func apply_contact_response(response: ContactResponse, normal: Vector2) -> void:
+	if response == null:
 		return
-	var normal_speed := velocity.dot(normal)
-	if normal_speed < min_speed:
-		velocity = (velocity + normal * (min_speed - normal_speed)).limit_length(max_speed)
+	match response.mode:
+		ContactResponse.Mode.BOUNCE:
+			velocity = (
+				BallMotion
+				. reflected_velocity(
+					velocity,
+					normal,
+					clampf(response.restitution, 0.0, 1.0),
+					response.surface_velocity,
+				)
+			)
+			if response.min_normal_speed > 0.0:
+				var normal_speed := velocity.dot(normal)
+				if normal_speed < response.min_normal_speed:
+					velocity += normal * (response.min_normal_speed - normal_speed)
+			velocity = velocity.limit_length(max_speed)
+		ContactResponse.Mode.LAUNCH:
+			velocity = response.launch_velocity.limit_length(max_speed)
 
 
-## 1物理フレームのサブステップループ開始前に呼び出し、除外設定と始点経由点を初期化する。
-func begin_step(flippers: Array[Flipper] = []) -> void:
+## 1物理フレームのサブステップループ開始前に呼び出し、始点経由点を初期化する。
+func begin_step() -> void:
 	if not is_active:
 		return
 	_sync_motion_parameters()
-	_motion.begin_step(flippers)
+	_motion.begin_step()
 
 
 ## 1サブステップ分の移動と掃引衝突解決を実行する。
@@ -106,7 +110,7 @@ func advance_substep(
 	_motion.advance_substep(sub_delta, start_ratio, end_ratio, flippers)
 
 
-## 全サブステップ完了後に呼び出し、除外設定の復帰とフレーム移動経路の確定通知を行う。
+## 全サブステップ完了後に呼び出し、フレーム移動経路の確定通知を行う。
 func commit_step(frame_delta: float) -> void:
 	if not is_active:
 		return
@@ -126,16 +130,6 @@ func get_waypoints() -> Array[BallWaypoint]:
 	return _motion.get_waypoints()
 
 
-## 指定打球直後の衝突除外対象となっているフリッパー一覧を返す。
-func get_ignored_flippers() -> Array[Flipper]:
-	return _motion.get_ignored_flippers()
-
-
-## 指定したフリッパーと衝突可能であるかを返す。
-func can_collide_with_flipper(flipper: Flipper) -> bool:
-	return _motion.can_ball_collide_with_flipper(flipper)
-
-
 ## 非保存で構築された円の Shape2D を返す。
 func get_collision_shape() -> Shape2D:
 	return _circle_shape
@@ -146,8 +140,8 @@ func _on_motion_contact_resolved(contact: BallContact) -> void:
 
 
 func _validate_transform() -> void:
-	if is_inside_tree() and not PlayfieldElement.has_rigid_transform(global_transform):
-		push_error("Non-uniform scale or skew is not allowed on Ball.")
+	if is_inside_tree() and not PlayfieldGeometry.has_rigid_transform(global_transform):
+		push_error("Scale or skew is not allowed on Ball.")
 
 
 func _sync_motion_parameters() -> void:

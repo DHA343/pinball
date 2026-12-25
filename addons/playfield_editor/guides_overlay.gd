@@ -2,6 +2,7 @@
 extends RefCounted
 ## 2D オーバーレイ全面の半透明暗幕・要素ガイド・頂点ハンドル・スナッププレビューを描画する。
 
+const EditorGeometry = preload("res://addons/playfield_editor/editor_geometry.gd")
 const VertexEditTool = preload("res://addons/playfield_editor/vertex_edit_tool.gd")
 const FlipperSnapTool = preload("res://addons/playfield_editor/flipper_snap_tool.gd")
 
@@ -135,6 +136,8 @@ func _draw_target_guide(
 		_draw_flipper_guide(overlay, item as Flipper, view, is_selected, scale)
 	elif item is Bumper:
 		_draw_bumper_guide(overlay, item as Bumper, view, is_selected, scale)
+	elif item is Drain:
+		_draw_drain_guide(overlay, item as Drain, view, is_selected, scale)
 
 
 func _draw_boundary_guide(
@@ -161,9 +164,14 @@ func _draw_boundary_guide(
 			var screen_line: PackedVector2Array = view * line
 			overlay.draw_polyline(screen_line, wall_color, 2.2 * scale, true)
 
-	for open_edge in boundary.get_open_edges():
-		var start_s := view * open_edge.start
-		var end_s := view * open_edge.end
+	var count := boundary.vertices.size()
+	for i in count:
+		var curr := boundary.vertices[i]
+		var next := boundary.vertices[(i + 1) % count]
+		if curr == null or next == null or not curr.open:
+			continue
+		var start_s := view * curr.position
+		var end_s := view * next.position
 		(
 			overlay
 			. draw_dashed_line(
@@ -174,9 +182,6 @@ func _draw_boundary_guide(
 				8.0 * scale,
 			)
 		)
-		var mid := (start_s + end_s) * 0.5
-		var out_dir := view.basis_xform(open_edge.outward_normal).normalized()
-		overlay.draw_line(mid, mid + out_dir * 12.0 * scale, COLOR_OPEN_EDGE, 1.8 * scale, true)
 
 
 func _draw_block_guide(
@@ -256,6 +261,31 @@ func _draw_bumper_guide(
 	overlay.draw_colored_polygon(ring, Color(color, 0.16))
 	ring.append(ring[0])
 	overlay.draw_polyline(ring, color, 2.0 * scale, true)
+
+
+func _draw_drain_guide(
+	overlay: Control,
+	drain: Drain,
+	view: Transform2D,
+	is_selected: bool,
+	scale: float,
+) -> void:
+	var color := COLOR_SELECTED if is_selected else COLOR_OPEN_EDGE
+	var half := drain.width * 0.5
+	var start_s := view * Vector2(-half, 0.0)
+	var end_s := view * Vector2(half, 0.0)
+	overlay.draw_dashed_line(start_s, end_s, color, 2.4 * scale, 8.0 * scale)
+	var mid := (start_s + end_s) * 0.5
+	var out_dir := view.basis_xform(Vector2.DOWN).normalized()
+	var tip := mid + out_dir * 14.0 * scale
+	overlay.draw_line(mid, tip, color, 1.8 * scale, true)
+	var perp := out_dir.orthogonal()
+	overlay.draw_line(
+		tip, tip - out_dir * 5.0 * scale + perp * 4.0 * scale, color, 1.8 * scale, true
+	)
+	overlay.draw_line(
+		tip, tip - out_dir * 5.0 * scale - perp * 4.0 * scale, color, 1.8 * scale, true
+	)
 
 
 func _draw_boundary_handles(
@@ -440,7 +470,7 @@ func _draw_boundary_edge_highlight(
 				(
 					view
 					* (
-						PlayfieldGeometry
+						EditorGeometry
 						. arc_point(
 							curr.position,
 							next.position,

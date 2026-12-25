@@ -17,9 +17,7 @@ var contact_resolved: Callable
 
 var _waypoints: Array[BallWaypoint] = []
 var _ignored_flippers: Array[Flipper] = []
-var _step_excluded: Array[Flipper] = []
 var _native_collision: KinematicCollision2D = KinematicCollision2D.new()
-var _contact_responded: bool = false
 
 
 func _init(owner_ball: Ball) -> void:
@@ -76,37 +74,8 @@ static func first_flipper_contact(
 	return earliest
 
 
-## 仮想的な Flipper.Swing 一覧に対する最短接触を返す。
-static func first_swing_contact(
-	swings: Array[Flipper.Swing],
-	center: Vector2,
-	velocity: Vector2,
-	ball_radius: float,
-	elapsed: float,
-	duration: float,
-	ignored: Array[Flipper] = [],
-) -> Dictionary:
-	var earliest := {}
-	var max_time := duration
-	for swing in swings:
-		var item := swing.flipper
-		if not is_instance_valid(item) or item in ignored:
-			continue
-		var hit := item.sweep_swing(swing, center, velocity, ball_radius, elapsed, max_time)
-		if not hit.is_empty() and (earliest.is_empty() or float(hit.time) < max_time):
-			earliest = hit
-			max_time = float(hit.time)
-	return earliest
-
-
-## 接触応答中に Ball の物理操作 API が呼ばれたことを記録する。
-func mark_contact_responded() -> void:
-	_contact_responded = true
-
-
 ## 指定座標への再配置に伴い、除外状態と経由点列を単一座標へリセットする。
 func reset_at(world_position: Vector2) -> void:
-	_restore_step_exclusions()
 	for item in _ignored_flippers:
 		if is_instance_valid(item):
 			var handler := _on_ignored_flipper_exiting.bind(item)
@@ -117,22 +86,10 @@ func reset_at(world_position: Vector2) -> void:
 	_waypoints.append(BallWaypoint.new(world_position, 0.0))
 
 
-## 物理フレーム開始時に全フリッパーを通常クエリから外し、経由点列の始点を記録する。
-func begin_step(flippers: Array[Flipper]) -> void:
-	_restore_step_exclusions()
+## 物理フレーム開始時に経由点列の始点を記録する。
+func begin_step() -> void:
 	_waypoints.clear()
 	_waypoints.append(BallWaypoint.new(ball.global_position, 0.0))
-
-	var existing_exceptions := ball.get_collision_exceptions()
-	for item in flippers:
-		if not is_instance_valid(item):
-			continue
-		if (ball.collision_mask & item.collision_layer) == 0:
-			continue
-		if item in existing_exceptions or ball in item.get_collision_exceptions():
-			continue
-		ball.add_collision_exception_with(item)
-		_step_excluded.append(item)
 
 
 ## 1サブステップ分の移動と連続衝突解決を実行し、経由点列へ追記する。
@@ -145,14 +102,14 @@ func advance_substep(
 	if not is_finite(sub_delta) or sub_delta <= 0.0:
 		return
 
-	var collidable_flippers: Array[Flipper] = []
+	var active_flippers: Array[Flipper] = []
 	for item in flippers:
-		if is_instance_valid(item) and _can_collide_with_flipper(item):
-			collidable_flippers.append(item)
+		if is_instance_valid(item):
+			active_flippers.append(item)
 
 	ball.velocity = step_velocity(ball.velocity, sub_delta, gravity, max_speed)
 	var remaining := sub_delta
-	var has_flippers := not collidable_flippers.is_empty()
+	var has_flippers := not active_flippers.is_empty()
 
 	for contact_index in MAX_CONTACTS:
 		_refresh_ignored_flippers()
@@ -188,7 +145,7 @@ func advance_substep(
 		var flipper_hit := {}
 		if has_flippers:
 			flipper_hit = first_flipper_contact(
-				collidable_flippers,
+				active_flippers,
 				ball.global_position,
 				ball.velocity,
 				radius,
@@ -249,7 +206,7 @@ func advance_substep(
 			_resolve_static_contact(_native_collision, current_ratio)
 			if has_flippers and contact_index > 0:
 				var near := first_flipper_contact(
-					collidable_flippers,
+					active_flippers,
 					ball.global_position,
 					ball.velocity,
 					radius + CONTACT_MARGIN,
@@ -274,10 +231,9 @@ func advance_substep(
 			break
 
 
-## 全サブステップ完了後に除外設定を復帰し、終点（時刻比率 1.0）を確定する。
+## 全サブステップ完了後に終点（時刻比率 1.0）を確定する。
 func commit_step() -> void:
 	_refresh_ignored_flippers()
-	_restore_step_exclusions()
 	_append_waypoint(ball.global_position, 1.0)
 
 
@@ -313,35 +269,8 @@ func get_waypoints() -> Array[BallWaypoint]:
 	return copy
 
 
-## 指定打球直後の衝突除外対象となっているフリッパー一覧を返す。
-func get_ignored_flippers() -> Array[Flipper]:
-	return _ignored_flippers.duplicate()
-
-
-## 指定したフリッパーとボールが衝突対象レイヤー・例外関係にあるかを返す。
-func can_ball_collide_with_flipper(flipper: Flipper) -> bool:
-	return _can_collide_with_flipper(flipper)
-
-
 func _on_ignored_flipper_exiting(item: Flipper) -> void:
 	_ignored_flippers.erase(item)
-
-
-func _can_collide_with_flipper(flipper: Flipper) -> bool:
-	if (ball.collision_mask & flipper.collision_layer) == 0:
-		return false
-	if ball in flipper.get_collision_exceptions():
-		return false
-	if flipper in _step_excluded:
-		return true
-	return flipper not in ball.get_collision_exceptions()
-
-
-func _restore_step_exclusions() -> void:
-	for item in _step_excluded:
-		if is_instance_valid(item):
-			ball.remove_collision_exception_with(item)
-	_step_excluded.clear()
 
 
 func _refresh_ignored_flippers() -> void:
@@ -402,25 +331,18 @@ func _resolve_static_contact(collision: KinematicCollision2D, time_ratio: float)
 	if incoming <= 0.0:
 		return
 
-	_contact_responded = false
-	var element := collider as PlayfieldElement
-	if element != null:
-		(
-			element
-			. on_ball_contact(
-				ball,
-				point,
-				normal,
-				before,
-				collision.get_collider_shape_index(),
-			)
-		)
-	if not _contact_responded:
+	var contact_body := collider as ContactBody
+	var response: ContactResponse = (
+		contact_body.on_contact(collision.get_collider_shape_index(), point)
+		if contact_body != null
+		else null
+	)
+	if response != null:
+		ball.apply_contact_response(response, normal)
+	else:
 		ball.velocity = reflected_velocity(before, normal, DEFAULT_RESTITUTION).limit_length(
 			max_speed
 		)
-	else:
-		ball.velocity = ball.velocity.limit_length(max_speed)
 
 	_emit_contact(collider, point, normal, before, ball.velocity, time_ratio)
 
@@ -432,8 +354,9 @@ func _resolve_flipper_contact(hit: Dictionary, time_ratio: float) -> void:
 		return
 
 	var item := hit.flipper as Flipper
-	ball.velocity = item.compute_rebound_velocity(before, hit).limit_length(max_speed)
-	if item.should_ignore_after_contact(hit, before) and item not in _ignored_flippers:
+	var response := item.create_contact_response(before, hit)
+	ball.apply_contact_response(response, hit.normal)
+	if response.ignore_after_contact and item not in _ignored_flippers:
 		_ignored_flippers.append(item)
 		item.tree_exiting.connect(_on_ignored_flipper_exiting.bind(item), CONNECT_ONE_SHOT)
 

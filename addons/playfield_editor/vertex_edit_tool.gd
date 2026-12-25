@@ -13,6 +13,7 @@ enum DragMode {
 }
 
 const Settings = preload("res://addons/playfield_editor/editor_settings.gd")
+const EditorGeometry = preload("res://addons/playfield_editor/editor_geometry.gd")
 const SymmetrySnapTool = preload("res://addons/playfield_editor/symmetry_snap_tool.gd")
 const HANDLE_PICK_RADIUS: float = 10.0
 const EDGE_PICK_DISTANCE: float = 8.0
@@ -329,7 +330,7 @@ static func boundary_edge_midpoint(boundary: Boundary, edge_index: int) -> Vecto
 	var count := boundary.vertices.size()
 	var curr := boundary.vertices[edge_index]
 	var next := boundary.vertices[(edge_index + 1) % count]
-	return PlayfieldGeometry.arc_point(curr.position, next.position, curr.bulge, 0.5)
+	return EditorGeometry.arc_point(curr.position, next.position, curr.bulge, 0.5)
 
 
 func _vertex_count() -> int:
@@ -429,13 +430,18 @@ func _handle_mouse_motion(
 				active_symmetry_snap = false
 
 				if playfield != null and boundary.get_parent() == playfield:
+					var field_to_screen := (
+						viewport_to_screen * playfield.get_global_transform_with_canvas()
+					)
+					var raw_field := field_to_screen.affine_inverse() * event.position
 					var sym := (
 						symmetry_tool
 						. evaluate_boundary_vertex(
+							playfield,
 							boundary,
 							selected_vertex,
-							raw_local,
-							node_to_screen,
+							raw_field,
+							field_to_screen,
 							settings.get_scaled_snap_distance(),
 							bypass,
 						)
@@ -444,9 +450,12 @@ func _handle_mouse_motion(
 					if sym.has_snap:
 						active_symmetry_snap = true
 						active_symmetry_target = sym.snapped_field_position
-						snapped_local = sym.snapped_field_position
+						snapped_local = boundary.to_local(
+							playfield.to_global(sym.snapped_field_position)
+						)
 					else:
-						snapped_local = settings.snap_vertex_to_grid(raw_local, bypass)
+						var snapped_field := settings.snap_vertex_to_grid(raw_field, bypass)
+						snapped_local = boundary.to_local(playfield.to_global(snapped_field))
 				else:
 					snapped_local = settings.snap_vertex_to_grid(raw_local, bypass)
 
@@ -467,7 +476,7 @@ func _handle_mouse_motion(
 				var local_mouse := node_to_screen.affine_inverse() * event.position
 				var a := boundary.vertices[selected_edge].position
 				var b := boundary.vertices[next].position
-				var new_bulge := PlayfieldGeometry.bulge_through_point(a, b, local_mouse)
+				var new_bulge := EditorGeometry.bulge_through_point(a, b, local_mouse)
 				if absf(new_bulge) < 0.015 and not bypass:
 					new_bulge = 0.0
 				boundary.vertices[selected_edge].bulge = new_bulge
@@ -576,7 +585,7 @@ func _handle_boundary_left_press(
 		selection_changed.emit()
 		return true
 
-	# Boundary は Transform2D.IDENTITY 固定のため、本体誤移動を防ぐべく選択解除のみ行う。
+	# 頂点・辺以外をクリックしたときは選択解除のみ行い、本体ドラッグは標準エディタへ委ねる。
 	if selected_vertex != -1 or selected_edge != -1:
 		selected_vertex = -1
 		selected_edge = -1
@@ -750,15 +759,15 @@ func _insert_boundary_vertex(boundary: Boundary, edge_index: int, t: float) -> v
 	var next := after_list[(edge_index + 1) % count]
 	var clamped_t := clampf(t, 0.05, 0.95)
 	var old_bulge := curr.bulge
-	var point := PlayfieldGeometry.arc_point(curr.position, next.position, old_bulge, clamped_t)
+	var point := EditorGeometry.arc_point(curr.position, next.position, old_bulge, clamped_t)
 
 	var inserted := BoundaryVertex.new()
 	inserted.position = point
 	inserted.open = curr.open
 	inserted.surface = curr.surface
 	if absf(old_bulge) >= PlayfieldGeometry.ARC_EPSILON:
-		curr.bulge = PlayfieldGeometry.split_bulge(old_bulge, clamped_t)
-		inserted.bulge = PlayfieldGeometry.split_bulge(old_bulge, 1.0 - clamped_t)
+		curr.bulge = EditorGeometry.split_bulge(old_bulge, clamped_t)
+		inserted.bulge = EditorGeometry.split_bulge(old_bulge, 1.0 - clamped_t)
 	after_list.insert(edge_index + 1, inserted)
 
 	undo_redo.create_action("Insert Boundary Vertex")
@@ -955,7 +964,7 @@ func _pick_boundary_edge(
 			var next_pt := (
 				node_to_screen
 				* (
-					PlayfieldGeometry
+					EditorGeometry
 					. arc_point(
 						curr.position,
 						next.position,

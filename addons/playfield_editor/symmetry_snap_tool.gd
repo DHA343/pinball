@@ -5,8 +5,9 @@ extends RefCounted
 const CENTER_AXIS_EPSILON: float = 0.01
 
 
-## Boundary の頂点ドラッグ中における反対側頂点の折り返し目印一覧と吸着座標を算出する。
+## Boundary の頂点ドラッグ中における反対側頂点の折り返し目印一覧と吸着座標（Playfield ローカル）を算出する。
 func evaluate_boundary_vertex(
+	playfield: Playfield,
 	boundary: Boundary,
 	dragged_index: int,
 	raw_field_position: Vector2,
@@ -15,18 +16,23 @@ func evaluate_boundary_vertex(
 	bypass: bool,
 ) -> Result:
 	var result := Result.new()
-	if boundary == null:
+	if playfield == null or boundary == null:
 		return result
+
+	var to_field := playfield.global_transform.affine_inverse() * boundary.global_transform
 
 	for index in boundary.vertices.size():
 		if index == dragged_index:
 			continue
 		var vertex := boundary.vertices[index]
-		if vertex == null or absf(vertex.position.x) <= CENTER_AXIS_EPSILON:
+		if vertex == null:
 			continue
-		if not _is_opposite_side(vertex.position.x, raw_field_position.x):
+		var field_pos := to_field * vertex.position
+		if absf(field_pos.x) <= CENTER_AXIS_EPSILON:
 			continue
-		result.markers_field.append(Vector2(-vertex.position.x, vertex.position.y))
+		if not _is_opposite_side(field_pos.x, raw_field_position.x):
+			continue
+		result.markers_field.append(Vector2(-field_pos.x, field_pos.y))
 
 	if not bypass:
 		_pick_closest_snap(result, raw_field_position, field_to_screen, max_screen_distance)

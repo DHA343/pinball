@@ -1,7 +1,7 @@
 @tool
 class_name Boundary
 extends PlayfieldElement
-## 閉じた輪郭から連続壁の衝突形状・盤面内側領域・壁がない辺を構築する境界要素。
+## 閉じた輪郭から連続壁の衝突形状と盤面内側領域を構築する境界要素。
 
 signal geometry_changed
 
@@ -26,16 +26,12 @@ var _warning_message: String = ""
 var _built_valid: bool = false
 var _interior_polygon: PackedVector2Array
 var _bounds: Rect2
-var _open_edges: Array[OpenEdge] = []
 var _wall_polylines: Array[PackedVector2Array] = []
-var _straight_edges: Array[PlayfieldGeometry.StraightEdge] = []
-var _owner_surfaces: Dictionary[int, PlayfieldSurface] = {}
 var _watched_resources: Array[Resource] = []
 
 
 func _ready() -> void:
 	if Engine.is_editor_hint():
-		set_notify_local_transform(true)
 		set_notify_transform(true)
 		_watch_resources()
 		_rebuild(false)
@@ -51,17 +47,19 @@ func _notification(what: int) -> void:
 		Engine.is_editor_hint()
 		and is_node_ready()
 		and is_inside_tree()
-		and (what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED or what == NOTIFICATION_TRANSFORM_CHANGED)
+		and what == NOTIFICATION_TRANSFORM_CHANGED
 	):
-		_rebuild(false)
+		update_configuration_warnings()
 
 
 func _get_configuration_warnings() -> PackedStringArray:
 	var warnings := PackedStringArray()
 	if not _fatal_error.is_empty():
 		warnings.append(_fatal_error)
-	elif not _warning_message.is_empty():
+	if not _warning_message.is_empty():
 		warnings.append(_warning_message)
+	if is_inside_tree() and not PlayfieldGeometry.has_rigid_transform(global_transform):
+		warnings.append("Scale or skew is not allowed.")
 	return warnings
 
 
@@ -72,25 +70,11 @@ func build() -> void:
 	_rebuild(not Engine.is_editor_hint())
 
 
-## 致命的な幾何エラーがなく有効に構築されているかを返す。
+## 致命的な幾何エラーや非剛体変換がなく有効に構築されているかを返す。
 func is_valid() -> bool:
-	return _built_valid
-
-
-## ボール接触時に該当 ShapeOwner の表面設定を引いて反発を適用する。
-func on_ball_contact(
-	ball: Ball,
-	_point: Vector2,
-	normal: Vector2,
-	_incoming_velocity: Vector2,
-	shape_index: int,
-) -> void:
 	if not _built_valid:
-		return
-	var owner_id := shape_find_owner(shape_index)
-	var surface: PlayfieldSurface = _owner_surfaces.get(owner_id, default_surface)
-	if surface != null:
-		surface.apply_to_ball(ball, normal)
+		return false
+	return not is_inside_tree() or PlayfieldGeometry.has_rigid_transform(global_transform)
 
 
 ## ローカル座標系の盤面内側ポリゴンを返す。
@@ -103,25 +87,12 @@ func get_bounds() -> Rect2:
 	return _bounds
 
 
-## ローカル座標系の壁がない辺一覧を返す。
-func get_open_edges() -> Array[OpenEdge]:
-	var copy: Array[OpenEdge] = []
-	for edge in _open_edges:
-		copy.append(OpenEdge.new(edge.start, edge.end, edge.outward_normal))
-	return copy
-
-
 ## Visual やガイド描画が参照する、壁あり区間の連続ポリライン配列を返す。
 func get_wall_polylines() -> Array[PackedVector2Array]:
 	var copy: Array[PackedVector2Array] = []
 	for line in _wall_polylines:
 		copy.append(line.duplicate())
 	return copy
-
-
-## フリッパー壁接続スナップ等が参照する、構築済みの直線壁辺一覧を返す。
-func get_straight_edges() -> Array[PlayfieldGeometry.StraightEdge]:
-	return _straight_edges.duplicate()
 
 
 ## 指定した辺の実効表面設定リソースを返す。
@@ -163,21 +134,15 @@ func can_round_vertex(vertex_index: int) -> bool:
 	)
 
 
-## 直近の構築で検出された致命エラー文言（正常時は空文字列）を返す。
-func get_fatal_error() -> String:
-	return _fatal_error
-
-
-## 直近の構築で検出された非致命警告文言（正常時は空文字列）を返す。
-func get_warning_message() -> String:
-	return _warning_message
-
-
 func _on_watched_resource_changed() -> void:
 	if not Engine.is_editor_hint() or not is_inside_tree():
 		return
 	_watch_resources()
 	_rebuild(false)
+
+
+func _get_body() -> ContactBody:
+	return get_node_or_null("Body") as ContactBody
 
 
 func _watch_resources() -> void:
@@ -207,14 +172,12 @@ func _unwatch_resources() -> void:
 
 
 func _clear_generated() -> void:
-	for owner_id in get_shape_owners():
-		remove_shape_owner(owner_id)
-	_owner_surfaces.clear()
+	var body := _get_body()
+	if is_instance_valid(body):
+		body.clear_shapes()
 	_interior_polygon = PackedVector2Array()
 	_bounds = Rect2()
-	_open_edges.clear()
 	_wall_polylines.clear()
-	_straight_edges.clear()
 	_built_valid = false
 
 
@@ -248,7 +211,7 @@ func _rebuild(log_runtime_issues: bool) -> void:
 		else:
 			if tess.clamped:
 				_warning_message = "Adjacent corner radii exceed edge length and were clamped."
-			_populate_built_data(points, tess)
+			_populate_built_data(tess)
 			_built_valid = true
 
 	if log_runtime_issues:
@@ -263,11 +226,12 @@ func _rebuild(log_runtime_issues: bool) -> void:
 
 
 func _validate_inputs() -> String:
-	var parent := get_parent()
-	if parent is Playfield and (top_level or not transform.is_equal_approx(Transform2D.IDENTITY)):
-		return "Local transform under Playfield must be identity."
-	if is_inside_tree() and not PlayfieldElement.has_rigid_transform(global_transform):
-		return "Non-uniform scale or skew is not allowed."
+	if (
+		not Engine.is_editor_hint()
+		and is_inside_tree()
+		and not PlayfieldGeometry.has_rigid_transform(global_transform)
+	):
+		return "Scale or skew is not allowed."
 	if default_surface == null:
 		return "Default surface is required."
 	if not default_surface.is_valid():
@@ -308,48 +272,9 @@ func _validate_inputs() -> String:
 	return ""
 
 
-func _populate_built_data(
-	points: PackedVector2Array,
-	tess: PlayfieldGeometry.TessellationResult,
-) -> void:
-	var raw_clockwise := Geometry2D.is_polygon_clockwise(tess.polygon)
+func _populate_built_data(tess: PlayfieldGeometry.TessellationResult) -> void:
 	_interior_polygon = PlayfieldGeometry.normalize_clockwise(tess.polygon)
 	_bounds = PlayfieldGeometry.compute_bounds(_interior_polygon)
-
-	var count := vertices.size()
-	for i in count:
-		var vertex := vertices[i]
-		var next := (i + 1) % count
-		var a := points[i]
-		var b := points[next]
-		var ortho := (b - a).orthogonal().normalized()
-		var outward := ortho if raw_clockwise else -ortho
-
-		if vertex.open:
-			_open_edges.append(OpenEdge.new(a, b, outward))
-		elif absf(vertex.bulge) < PlayfieldGeometry.ARC_EPSILON:
-			var edge_dir := a.direction_to(b)
-			var trimmed_start := a + edge_dir * tess.trims[i]
-			var trimmed_end := b - edge_dir * tess.trims[next]
-			if (trimmed_end - trimmed_start).dot(edge_dir) > PlayfieldGeometry.EPSILON:
-				(
-					_straight_edges
-					. append(
-						(
-							PlayfieldGeometry
-							. StraightEdge
-							. new(
-								trimmed_start,
-								trimmed_end,
-								outward,
-								i,
-								is_zero_approx(vertex.corner_radius),
-								is_zero_approx(vertices[next].corner_radius),
-							)
-						)
-					)
-				)
-
 	_build_wall_polylines(tess)
 	_build_collision_shapes(tess)
 
@@ -385,6 +310,10 @@ func _build_wall_polylines(tess: PlayfieldGeometry.TessellationResult) -> void:
 
 
 func _build_collision_shapes(tess: PlayfieldGeometry.TessellationResult) -> void:
+	var body := _get_body()
+	if not is_instance_valid(body):
+		return
+
 	var surface_order: Array[PlayfieldSurface] = []
 	var grouped_segments: Array[PackedVector2Array] = []
 
@@ -402,8 +331,11 @@ func _build_collision_shapes(tess: PlayfieldGeometry.TessellationResult) -> void
 		grouped_segments[group_index].append(tess.loop[k + 1])
 
 	for group_index in surface_order.size():
+		var surface := surface_order[group_index]
 		var shape := ConcavePolygonShape2D.new()
 		shape.segments = grouped_segments[group_index]
-		var owner_id := create_shape_owner(self)
-		shape_owner_add_shape(owner_id, shape)
-		_owner_surfaces[owner_id] = surface_order[group_index]
+		var response := ContactResponse.new()
+		response.mode = ContactResponse.Mode.BOUNCE
+		response.restitution = surface.restitution
+		response.min_normal_speed = surface.min_normal_speed
+		body.register_shape(shape, response)

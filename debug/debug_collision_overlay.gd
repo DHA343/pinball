@@ -8,14 +8,14 @@ const STROKE_WIDTH: float = 3.0
 
 @export var playfield_visual: Playfield
 @export var actors: CanvasItem
-@export var background_visual: CanvasLayer
+@export var background_visual: CanvasItem
 
 var _display_mode: Commands.CollisionMode = Commands.CollisionMode.NORMAL
 var _actors_visible: bool = true
 var _playfield_visible: bool = true
 var _background_visible: bool = true
-var _boundary_visual: CanvasItem
-var _boundary_alpha: float = 1.0
+var _boundary_visuals: Array[CanvasItem] = []
+var _boundary_alphas: Array[float] = []
 
 
 func _ready() -> void:
@@ -47,12 +47,11 @@ func get_display_mode() -> Commands.CollisionMode:
 
 ## 監視対象の Playfield を差し替え、現在モードの表示抑制を再適用する。
 func set_playfield(target_field: Playfield) -> void:
-	if is_instance_valid(_boundary_visual) and _display_mode != Commands.CollisionMode.NORMAL:
-		_boundary_visual.self_modulate.a = _boundary_alpha
+	if _display_mode != Commands.CollisionMode.NORMAL:
+		_restore_boundary_visuals()
 
 	playfield_visual = target_field
-	_boundary_visual = _resolve_boundary_visual(target_field)
-	_boundary_alpha = _boundary_visual.self_modulate.a if _boundary_visual != null else 1.0
+	_capture_boundary_visuals(target_field)
 	if _display_mode != Commands.CollisionMode.NORMAL:
 		if is_instance_valid(playfield_visual):
 			_playfield_visible = playfield_visual.visible
@@ -71,27 +70,39 @@ func set_display_mode(mode: Commands.CollisionMode) -> void:
 		_background_visible = (
 			background_visual.visible if is_instance_valid(background_visual) else true
 		)
-		_boundary_visual = _resolve_boundary_visual(playfield_visual)
-		_boundary_alpha = _boundary_visual.self_modulate.a if _boundary_visual != null else 1.0
+		_capture_boundary_visuals(playfield_visual)
 	_display_mode = mode
 	_apply_display_mode()
 
 
-func _resolve_boundary_visual(target_field: Playfield) -> CanvasItem:
+func _capture_boundary_visuals(target_field: Playfield) -> void:
+	_boundary_visuals.clear()
+	_boundary_alphas.clear()
 	if not is_instance_valid(target_field):
-		return null
+		return
 	for element in target_field.get_elements():
 		if element is Boundary:
-			return element.get_node_or_null("Visual") as CanvasItem
-	return null
+			var visual := element.get_node_or_null("Visual") as CanvasItem
+			if visual != null:
+				_boundary_visuals.append(visual)
+				_boundary_alphas.append(visual.self_modulate.a)
+
+
+func _restore_boundary_visuals() -> void:
+	for i in _boundary_visuals.size():
+		var visual := _boundary_visuals[i]
+		if is_instance_valid(visual):
+			visual.self_modulate.a = _boundary_alphas[i]
 
 
 func _apply_display_mode() -> void:
 	var collision_only := _display_mode == Commands.CollisionMode.COLLISION_ONLY
 	visible = _display_mode != Commands.CollisionMode.NORMAL
 	set_process(visible)
-	if is_instance_valid(_boundary_visual):
-		_boundary_visual.self_modulate.a = 0.0 if visible else _boundary_alpha
+	for i in _boundary_visuals.size():
+		var visual := _boundary_visuals[i]
+		if is_instance_valid(visual):
+			visual.self_modulate.a = 0.0 if visible else _boundary_alphas[i]
 	if is_instance_valid(playfield_visual):
 		playfield_visual.visible = _playfield_visible and not collision_only
 	if is_instance_valid(actors):

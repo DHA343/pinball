@@ -1,11 +1,16 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://gameplay/playfield/bumpers/bumper.gd" id="1_bumper"]
-[ext_resource type="Script" path="res://gameplay/playfield/bumpers/bumper_visual.gd" id="2_visual"]
+[ext_resource type="Script" path="res://gameplay/playfield/contact_body.gd" id="2_body"]
+[ext_resource type="Script" path="res://gameplay/playfield/bumpers/bumper_visual.gd" id="3_visual"]
 
-[node name="Bumper" type="StaticBody2D"]
-collision_mask = 0
+[node name="Bumper" type="Node2D"]
 script = ExtResource("1_bumper")
 
+[node name="Body" type="StaticBody2D" parent="."]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("2_body")
+
 [node name="Visual" type="Node2D" parent="."]
-script = ExtResource("2_visual")
+script = ExtResource("3_visual")

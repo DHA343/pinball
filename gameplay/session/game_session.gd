@@ -5,11 +5,11 @@ extends Node2D
 signal bumper_hit(center: Vector2)
 
 const PlayfieldBackground = preload("res://gameplay/playfield/background/playfield_background.gd")
-const ShotGuide = preload("res://gameplay/shot_guide/shot_guide.gd")
 const DebugCollisionOverlay = preload("res://debug/debug_collision_overlay.gd")
 const DEFAULT_PLAYFIELD_SCENE = preload("res://gameplay/playfield/playfield.tscn")
 const BUMPER_HIT_SOUND = preload("res://gameplay/playfield/bumpers/bumper_hit_cue.tres")
 const WAVE = preload("res://gameplay/attacks/shockwaves/shockwave.tscn")
+const OUT_OF_BOUNDS_MARGIN: float = 120.0
 
 @export var playfield_scene: PackedScene = DEFAULT_PLAYFIELD_SCENE
 @export_range(1, 8, 1) var physics_substeps: int = 2
@@ -17,7 +17,8 @@ const WAVE = preload("res://gameplay/attacks/shockwaves/shockwave.tscn")
 
 var enemies: Array[Enemy] = []
 
-var _exit: PlayfieldExitCheck = PlayfieldExitCheck.new()
+var _drains: Array[Drain] = []
+var _out_of_bounds_rect: Rect2
 var _flippers: Array[Flipper] = []
 var _bumpers: Array[Bumper] = []
 var _escaped_enemies: Array[Enemy] = []
@@ -33,7 +34,6 @@ var _respawn_remaining: float = 0.0
 @onready var _ball_combat: BallCombat = $BallCombat
 @onready var _damage_numbers: DamageNumberSpawner = $DamageNumbers/Spawner
 @onready var _shockwaves: Node2D = $Shockwaves
-@onready var _shot_guide: ShotGuide = $ShotGuide
 @onready var _collision_overlay: DebugCollisionOverlay = $CollisionOverlay
 
 
@@ -65,7 +65,7 @@ func advance(delta: float) -> void:
 	# 2. ボール・フリッパーのサブステップ分割ループ
 	var substep_count := maxi(physics_substeps, 1)
 	var sub_delta := delta / float(substep_count)
-	ball.begin_step(_flippers)
+	ball.begin_step()
 	for step_index in substep_count:
 		var start_ratio := float(step_index) / float(substep_count)
 		var end_ratio := float(step_index + 1) / float(substep_count)
@@ -91,8 +91,8 @@ func advance(delta: float) -> void:
 
 	if ball.is_active:
 		if (
-			_exit.crosses_any_waypoint(ball.get_waypoints())
-			or _exit.is_out_of_bounds(ball.global_position)
+			_crosses_any_drain_waypoint(ball.get_waypoints())
+			or _is_out_of_bounds(ball.global_position)
 		):
 			ball.drain()
 			_respawn_remaining = respawn_delay
@@ -105,7 +105,7 @@ func advance(delta: float) -> void:
 		var enemy := enemies[index]
 		if enemy in _escaped_enemies:
 			enemy.finish(Enemy.ExitReason.ESCAPED)
-		elif _exit.is_out_of_bounds(enemy.center_position):
+		elif _is_out_of_bounds(enemy.center_position):
 			enemy.finish(Enemy.ExitReason.OUT_OF_BOUNDS)
 
 	spawner.advance(delta)
@@ -115,13 +115,12 @@ func advance(delta: float) -> void:
 			if not wave.is_queued_for_deletion():
 				wave.advance(delta, hurtboxes)
 
-	_shot_guide.advance(ball, _flippers, substep_count)
-
 
 ## 現在の Playfield を破棄して playfield.tscn から再インスタンス化し、外部モジュール群を再同期する。
 func rebuild_playfield() -> void:
 	_disconnect_bumpers()
 	_flippers.clear()
+	_drains.clear()
 
 	var previous_transform := Transform2D.IDENTITY
 	var insert_index := get_child_count()
@@ -152,11 +151,6 @@ func reset_ball() -> void:
 	place_ball(_spawn_position)
 
 
-## 予測した打球の初速ベクトルをワールド座標系で返す。
-func predict_shot() -> Vector2:
-	return _shot_guide.predict_shot(ball, _flippers, maxi(physics_substeps, 1))
-
-
 func _on_enemy_spawned(enemy: Enemy) -> void:
 	enemies.append(enemy)
 	enemy.traveled.connect(_on_enemy_traveled.bind(enemy))
@@ -170,7 +164,7 @@ func _on_enemy_removed(enemy: Enemy, _reason: Enemy.ExitReason) -> void:
 
 
 func _on_enemy_traveled(start: Vector2, end: Vector2, enemy: Enemy) -> void:
-	if _exit.crosses_open_edge(start, end):
+	if _crosses_any_drain(start, end):
 		_escaped_enemies.append(enemy)
 
 
@@ -186,6 +180,7 @@ func _on_bumper_hit(point: Vector2, bumper: Bumper) -> void:
 func _setup_playfield() -> void:
 	_disconnect_bumpers()
 	_flippers.clear()
+	_drains.clear()
 
 	field.build()
 
@@ -196,11 +191,15 @@ func _setup_playfield() -> void:
 			var bumper := element as Bumper
 			_bumpers.append(bumper)
 			bumper.hit.connect(_on_bumper_hit.bind(bumper))
+		elif element is Drain:
+			_drains.append(element as Drain)
+
+	var bounds := field.get_boundary_bounds()
+	_out_of_bounds_rect = bounds.grow(OUT_OF_BOUNDS_MARGIN) if bounds.has_area() else Rect2()
 
 	_background.refresh(field)
 	routes.setup(field)
 	routes.prepare(spawner.enemy_radius)
-	_exit.setup(field)
 	_collision_overlay.set_playfield(field)
 
 
@@ -211,6 +210,27 @@ func _disconnect_bumpers() -> void:
 			if bumper.hit.is_connected(handler):
 				bumper.hit.disconnect(handler)
 	_bumpers.clear()
+
+
+func _crosses_any_drain(start: Vector2, end: Vector2) -> bool:
+	for drain in _drains:
+		if is_instance_valid(drain) and drain.crosses_segment(start, end):
+			return true
+	return false
+
+
+func _crosses_any_drain_waypoint(waypoints: Array[BallWaypoint]) -> bool:
+	for index in range(waypoints.size() - 1):
+		if _crosses_any_drain(waypoints[index].position, waypoints[index + 1].position):
+			return true
+	return false
+
+
+func _is_out_of_bounds(center: Vector2) -> bool:
+	return (
+		_out_of_bounds_rect.has_area()
+		and center != center.clamp(_out_of_bounds_rect.position, _out_of_bounds_rect.end)
+	)
 
 
 func _advance_enemies(delta: float) -> void:
@@ -229,7 +249,7 @@ func _can_spawn_enemy(point: Vector2, radius: float) -> bool:
 	var query := PhysicsShapeQueryParameters2D.new()
 	query.shape = shape
 	query.transform = Transform2D(0.0, point)
-	query.collision_mask = 1 << 0
+	query.collision_mask = (1 << 0) | (1 << 2)
 	if not ball.get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty():
 		return false
 	if ball.is_active and point.distance_to(ball.global_position) < shape.radius + ball.radius:

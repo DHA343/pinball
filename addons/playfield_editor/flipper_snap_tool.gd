@@ -1,9 +1,9 @@
 @tool
 extends RefCounted
-## Boundary と Block が公開する構築済み直線辺 API を参照し、Flipper の壁接続スナップ候補を算出する。
+## Boundary と Block の公開プロパティと PlayfieldGeometry から直線辺を算出し、Flipper の壁接続スナップ候補を求める。
 
 
-## Playfield 配下の Boundary・Block の構築済み直線辺から最短距離の接続候補を返す。
+## Playfield 配下の Boundary・Block の直線辺から最短距離の接続候補を返す。
 func find_best_candidate(
 	playfield: Playfield,
 	flipper: Flipper,
@@ -15,7 +15,7 @@ func find_best_candidate(
 		return null
 
 	var field_inv := playfield.global_transform.affine_inverse()
-	var root_radius := flipper.get_root_radius()
+	var root_radius := flipper.root_diameter * 0.5
 	var local_root_top := Vector2(0.0, -root_radius).rotated(flipper.rotation)
 	var screen_pivot := field_to_screen * raw_field_position
 	var screen_root_top := field_to_screen * (raw_field_position + local_root_top)
@@ -26,19 +26,19 @@ func find_best_candidate(
 	for child in playfield.get_children():
 		if child == flipper:
 			continue
-		var straight_edges: Array[PlayfieldGeometry.StraightEdge] = []
+		var straight_edges: Array[StraightEdge] = []
 		var source_node: Node2D = null
 
 		if child is Boundary:
 			var boundary := child as Boundary
 			if boundary.is_valid():
 				source_node = boundary
-				straight_edges = boundary.get_straight_edges()
+				straight_edges = _collect_boundary_straight_edges(boundary)
 		elif child is Block:
 			var block := child as Block
 			if block.is_valid():
 				source_node = block
-				straight_edges = block.get_straight_edges()
+				straight_edges = _collect_block_straight_edges(block)
 
 		if source_node == null or straight_edges.is_empty():
 			continue
@@ -92,6 +92,133 @@ func find_best_candidate(
 	return best
 
 
+func _collect_boundary_straight_edges(boundary: Boundary) -> Array[StraightEdge]:
+	var edges: Array[StraightEdge] = []
+	var count := boundary.vertices.size()
+	if count < 3:
+		return edges
+
+	var points := PackedVector2Array()
+	var radii := PackedFloat32Array()
+	var bulges := PackedFloat32Array()
+	var roundable: Array[bool] = []
+	points.resize(count)
+	radii.resize(count)
+	bulges.resize(count)
+	roundable.resize(count)
+
+	for i in count:
+		var vertex := boundary.vertices[i]
+		if vertex == null:
+			return edges
+		points[i] = vertex.position
+		radii[i] = vertex.corner_radius
+		bulges[i] = vertex.bulge
+		roundable[i] = boundary.can_round_vertex(i)
+
+	var tess := PlayfieldGeometry.tessellate_closed(points, radii, bulges, roundable)
+	if tess.polygon.size() < 3:
+		return edges
+	var raw_clockwise := Geometry2D.is_polygon_clockwise(tess.polygon)
+
+	for i in count:
+		var vertex := boundary.vertices[i]
+		if vertex.open or absf(vertex.bulge) >= PlayfieldGeometry.ARC_EPSILON:
+			continue
+		var next := (i + 1) % count
+		var a := points[i]
+		var b := points[next]
+		var edge_dir := a.direction_to(b)
+		var trimmed_start := a + edge_dir * tess.trims[i]
+		var trimmed_end := b - edge_dir * tess.trims[next]
+		if (trimmed_end - trimmed_start).dot(edge_dir) <= PlayfieldGeometry.EPSILON:
+			continue
+		var ortho := (b - a).orthogonal().normalized()
+		var solid_normal := ortho if raw_clockwise else -ortho
+		(
+			edges
+			. append(
+				(
+					StraightEdge
+					. new(
+						trimmed_start,
+						trimmed_end,
+						solid_normal,
+						is_zero_approx(tess.trims[i]),
+						is_zero_approx(tess.trims[next]),
+					)
+				)
+			)
+		)
+
+	return edges
+
+
+func _collect_block_straight_edges(block: Block) -> Array[StraightEdge]:
+	var edges: Array[StraightEdge] = []
+	var count := block.vertices.size()
+	if count < 3:
+		return edges
+
+	var working := PackedVector2Array()
+	working.resize(count)
+	for i in count:
+		var point := block.vertices[i]
+		working[i] = Vector2(-point.x, point.y) if block.mirrored else point
+	working = PlayfieldGeometry.normalize_clockwise(working)
+
+	var radii := PackedFloat32Array()
+	radii.resize(count)
+	radii.fill(block.corner_radius)
+
+	var bulges := PackedFloat32Array()
+	bulges.resize(count)
+	bulges.fill(0.0)
+
+	var roundable: Array[bool] = []
+	roundable.resize(count)
+	for i in count:
+		var prev := posmod(i - 1, count)
+		var next := (i + 1) % count
+		roundable[i] = (
+			block.corner_radius > 0.0
+			and PlayfieldGeometry.has_valid_corner_angle(working[prev], working[i], working[next])
+		)
+
+	var tess := PlayfieldGeometry.tessellate_closed(working, radii, bulges, roundable)
+	if tess.polygon.size() < 3:
+		return edges
+
+	for i in count:
+		var next := (i + 1) % count
+		var a := working[i]
+		var b := working[next]
+		var edge_dir := a.direction_to(b)
+		var trimmed_start := a + edge_dir * tess.trims[i]
+		var trimmed_end := b - edge_dir * tess.trims[next]
+		if (trimmed_end - trimmed_start).dot(edge_dir) <= PlayfieldGeometry.EPSILON:
+			continue
+		# 時計回りポリゴンでは -(b - a).orthogonal() が Block 内部（実体側）を向く。
+		var solid_normal := -(b - a).orthogonal().normalized()
+		(
+			edges
+			. append(
+				(
+					StraightEdge
+					. new(
+						trimmed_start,
+						trimmed_end,
+						solid_normal,
+						is_zero_approx(tess.trims[i]),
+						is_zero_approx(tess.trims[next]),
+					)
+				)
+			)
+		)
+
+	return edges
+
+
 func _make_candidate(
 	flipper: Flipper,
 	endpoint_field: Vector2,
@@ -137,6 +264,27 @@ func _candidate_screen_distance(
 		screen_pivot.distance_to(target_pivot_screen),
 		screen_root_top.distance_to(target_endpoint_screen),
 	)
+
+
+class StraightEdge:
+	var start: Vector2
+	var end: Vector2
+	var solid_normal: Vector2
+	var can_snap_start: bool
+	var can_snap_end: bool
+
+	func _init(
+		edge_start: Vector2,
+		edge_end: Vector2,
+		normal: Vector2,
+		snap_start: bool,
+		snap_end: bool,
+	) -> void:
+		start = edge_start
+		end = edge_end
+		solid_normal = normal
+		can_snap_start = snap_start
+		can_snap_end = snap_end
 
 
 class Candidate:

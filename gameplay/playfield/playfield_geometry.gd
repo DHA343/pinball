@@ -11,31 +11,19 @@ const MAX_ARC_SEGMENTS: int = 64
 const MIN_AREA: float = 1.0
 
 
-## 弦の両端と通過点から円弧の bulge（-1.0〜1.0）を算出する。
-static func bulge_through_point(a: Vector2, b: Vector2, point: Vector2) -> float:
-	var chord := b - a
-	if chord.is_zero_approx():
-		return 0.0
-	return clampf(chord.cross(point - a) * 2.0 / chord.length_squared(), -1.0, 1.0)
+## Transform2D が拡大縮小やせん断を含まない剛体変換であるかを判定する。
+static func has_rigid_transform(xform: Transform2D) -> bool:
+	return (
+		xform.is_finite()
+		and xform.x.is_normalized()
+		and xform.y.is_equal_approx(Vector2(-xform.x.y, xform.x.x))
+	)
 
 
 ## 弦の両端と bulge から円弧の中心座標を算出する。
 static func arc_center(a: Vector2, b: Vector2, bulge: float) -> Vector2:
 	var chord := b - a
 	return a.lerp(b, 0.5) - chord.orthogonal() * ((bulge * bulge - 1.0) / (4.0 * bulge))
-
-
-## 弦の両端と bulge で定義される円弧上の補間点（t: 0.0〜1.0）を返す。
-static func arc_point(a: Vector2, b: Vector2, bulge: float, t: float) -> Vector2:
-	if absf(bulge) < ARC_EPSILON or a.is_equal_approx(b) or t <= 0.0 or t >= 1.0:
-		return a.lerp(b, clampf(t, 0.0, 1.0))
-	var origin := arc_center(a, b, bulge)
-	return origin + (a - origin).rotated(-4.0 * atan(bulge) * t)
-
-
-## 円弧を比率 t で分割した部分円弧の bulge を返す。
-static func split_bulge(bulge: float, t: float) -> float:
-	return tan(atan(bulge) * t)
 
 
 ## ポリゴンの頂点巻き順を画面座標系の時計回りに正規化した複製を返す。
@@ -84,6 +72,8 @@ static func tessellate_closed(
 		if not roundable[i] or radii[i] <= 0.0:
 			continue
 		var prev := posmod(i - 1, count)
+		if absf(bulges[prev]) >= ARC_EPSILON or absf(bulges[i]) >= ARC_EPSILON:
+			continue
 		var next := (i + 1) % count
 		if not has_valid_corner_angle(points[prev], points[i], points[next]):
 			continue
@@ -255,30 +245,6 @@ static func _append_tagged_arc(
 		_append_tagged_point(loop, sources, intermediate, edge_index)
 	if include_end:
 		_append_tagged_point(loop, sources, end, edge_index)
-
-
-class StraightEdge:
-	var start: Vector2
-	var end: Vector2
-	var solid_normal: Vector2
-	var edge_index: int
-	var can_snap_start: bool
-	var can_snap_end: bool
-
-	func _init(
-		edge_start: Vector2,
-		edge_end: Vector2,
-		normal: Vector2,
-		index: int,
-		snap_start: bool = true,
-		snap_end: bool = true,
-	) -> void:
-		start = edge_start
-		end = edge_end
-		solid_normal = normal
-		edge_index = index
-		can_snap_start = snap_start
-		can_snap_end = snap_end
 
 
 class TessellationResult:

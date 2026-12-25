@@ -48,12 +48,10 @@ var _built_valid: bool = false
 var _outline_loop: PackedVector2Array
 var _outline_polygon: PackedVector2Array
 var _convex_polygons: Array[PackedVector2Array] = []
-var _straight_edges: Array[PlayfieldGeometry.StraightEdge] = []
 
 
 func _ready() -> void:
 	if Engine.is_editor_hint():
-		set_notify_local_transform(true)
 		set_notify_transform(true)
 		_connect_surface()
 		_rebuild(false)
@@ -69,46 +67,32 @@ func _notification(what: int) -> void:
 		Engine.is_editor_hint()
 		and is_node_ready()
 		and is_inside_tree()
-		and (what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED or what == NOTIFICATION_TRANSFORM_CHANGED)
+		and what == NOTIFICATION_TRANSFORM_CHANGED
 	):
-		_rebuild(false)
+		update_configuration_warnings()
 
 
 func _get_configuration_warnings() -> PackedStringArray:
+	var warnings := PackedStringArray()
 	if not _fatal_error.is_empty():
-		return PackedStringArray([_fatal_error])
-	return PackedStringArray()
+		warnings.append(_fatal_error)
+	if is_inside_tree() and not PlayfieldGeometry.has_rigid_transform(global_transform):
+		warnings.append("Scale or skew is not allowed.")
+	return warnings
 
 
-## 幾何検証を実行し、凸分割した衝突形状・描画データ・静的占有ポリゴンを構築する。
+## 幾何検証を実行し、凸分割した衝突形状・描画データを構築する。
 func build() -> void:
 	if Engine.is_editor_hint():
 		_connect_surface()
 	_rebuild(not Engine.is_editor_hint())
 
 
-## 致命的な幾何エラーがなく有効に構築されているかを返す。
+## 致命的な幾何エラーや非剛体変換がなく有効に構築されているかを返す。
 func is_valid() -> bool:
-	return _built_valid
-
-
-## ボール接触時に表面設定に基づく反発を適用する。
-func on_ball_contact(
-	ball: Ball,
-	_point: Vector2,
-	normal: Vector2,
-	_incoming_velocity: Vector2,
-	_shape_index: int,
-) -> void:
-	if _built_valid and surface != null:
-		surface.apply_to_ball(ball, normal)
-
-
-## ローカル座標系の静的占有ポリゴンを返す。
-func get_static_obstacle_polygons() -> Array[PackedVector2Array]:
-	if not _built_valid or _outline_polygon.is_empty():
-		return []
-	return [_outline_polygon.duplicate()]
+	if not _built_valid:
+		return false
+	return not is_inside_tree() or PlayfieldGeometry.has_rigid_transform(global_transform)
 
 
 ## 反転・角丸適用後の閉じた外周ループ（先頭と末尾が一致）を返す。
@@ -129,19 +113,13 @@ func get_convex_polygons() -> Array[PackedVector2Array]:
 	return copy
 
 
-## フリッパー壁接続スナップ等が参照する、角丸適用後の直線辺一覧を返す。
-func get_straight_edges() -> Array[PlayfieldGeometry.StraightEdge]:
-	return _straight_edges.duplicate()
-
-
-## 直近の構築で検出された致命エラー文言（正常時は空文字列）を返す。
-func get_fatal_error() -> String:
-	return _fatal_error
-
-
 func _on_surface_changed() -> void:
 	if Engine.is_editor_hint() and is_inside_tree():
 		_rebuild(false)
+
+
+func _get_body() -> ContactBody:
+	return get_node_or_null("Body") as ContactBody
 
 
 func _connect_surface() -> void:
@@ -155,12 +133,12 @@ func _disconnect_surface() -> void:
 
 
 func _clear_generated() -> void:
-	for owner_id in get_shape_owners():
-		remove_shape_owner(owner_id)
+	var body := _get_body()
+	if is_instance_valid(body):
+		body.clear_shapes()
 	_outline_loop = PackedVector2Array()
 	_outline_polygon = PackedVector2Array()
 	_convex_polygons.clear()
-	_straight_edges.clear()
 	_built_valid = false
 
 
@@ -177,8 +155,12 @@ func _rebuild(log_runtime_issues: bool) -> void:
 
 
 func _validate_and_build() -> String:
-	if is_inside_tree() and not PlayfieldElement.has_rigid_transform(global_transform):
-		return "Non-uniform scale or skew is not allowed."
+	if (
+		not Engine.is_editor_hint()
+		and is_inside_tree()
+		and not PlayfieldGeometry.has_rigid_transform(global_transform)
+	):
+		return "Scale or skew is not allowed."
 	if surface == null:
 		return "Surface is required."
 	if not surface.is_valid():
@@ -235,45 +217,24 @@ func _validate_and_build() -> String:
 		if part.size() < 3:
 			return "Convex polygon decomposition produced a degenerate shape."
 
-	var owner_id := create_shape_owner(self)
+	var shapes: Array[Shape2D] = []
 	for part in convex_parts:
 		var clean_part := PlayfieldGeometry.normalize_clockwise(part)
 		var shape := ConvexPolygonShape2D.new()
 		shape.points = clean_part
-		shape_owner_add_shape(owner_id, shape)
+		shapes.append(shape)
 		_convex_polygons.append(clean_part)
+
+	var body := _get_body()
+	if is_instance_valid(body):
+		var response := ContactResponse.new()
+		response.mode = ContactResponse.Mode.BOUNCE
+		response.restitution = surface.restitution
+		response.min_normal_speed = surface.min_normal_speed
+		body.register_shapes(shapes, response)
 
 	_outline_polygon = normalized_polygon
 	_outline_loop = normalized_polygon.duplicate()
 	_outline_loop.append(normalized_polygon[0])
-
-	for i in count:
-		var next := (i + 1) % count
-		var a := working[i]
-		var b := working[next]
-		var edge_dir := a.direction_to(b)
-		var trimmed_start := a + edge_dir * tess.trims[i]
-		var trimmed_end := b - edge_dir * tess.trims[next]
-		if (trimmed_end - trimmed_start).dot(edge_dir) > PlayfieldGeometry.EPSILON:
-			# 時計回りポリゴンでは -(b - a).orthogonal() が Block 内部（実体側）を向く。
-			var solid_normal := -(b - a).orthogonal().normalized()
-			(
-				_straight_edges
-				. append(
-					(
-						PlayfieldGeometry
-						. StraightEdge
-						. new(
-							trimmed_start,
-							trimmed_end,
-							solid_normal,
-							i,
-							true,
-							true,
-						)
-					)
-				)
-			)
-
 	_built_valid = true
 	return ""

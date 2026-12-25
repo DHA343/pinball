@@ -1,9 +1,9 @@
 [gd_scene format=3 uid="uid://dvdsb43n7d23u"]
 
 [ext_resource type="Script" uid="uid://bf68tj2oh7sco" path="res://gameplay/session/game_session.gd" id="1_main"]
-[ext_resource type="PackedScene" path="res://gameplay/playfield/playfield.tscn" id="2_field"]
+[ext_resource type="PackedScene" uid="uid://pmum1c8lc28c" path="res://gameplay/playfield/playfield.tscn" id="2_field"]
 [ext_resource type="PackedScene" path="res://gameplay/balls/ball.tscn" id="3_ball"]
-[ext_resource type="Script" path="res://gameplay/combat/ball_combat.gd" id="4_ball_combat"]
+[ext_resource type="Script" uid="uid://c5kwg1yvfye3h" path="res://gameplay/combat/ball_combat.gd" id="4_ball_combat"]
 [ext_resource type="Script" uid="uid://bsop2brtcjspr" path="res://audio/world_sound_output.gd" id="5_audio"]
 [ext_resource type="PackedScene" uid="uid://1cph7125gclc" path="res://rendering/post_processing/post_processing.tscn" id="6_post"]
 [ext_resource type="Resource" path="res://gameplay/balls/ball_hit_cue.tres" id="7_ball_hit_sound"]
@@ -12,7 +12,6 @@
 [ext_resource type="Script" uid="uid://chw0eypgejfm3" path="res://gameplay/enemies/enemy_spawner.gd" id="11_spawner"]
 [ext_resource type="Script" uid="uid://bawug645gica2" path="res://gameplay/enemies/enemy_routes.gd" id="12_routes"]
 [ext_resource type="Script" uid="uid://bn2q3aont3gnx" path="res://gameplay/enemies/enemy_crowd.gd" id="13_crowd"]
-[ext_resource type="Script" uid="uid://bvk5k2uiadu35" path="res://gameplay/shot_guide/shot_guide.gd" id="14_guide"]
 [ext_resource type="PackedScene" path="res://gameplay/playfield/background/playfield_background.tscn" id="27_background"]
 [ext_resource type="Script" uid="uid://bg6xcak13rp8j" path="res://rendering/camera/impact_camera.gd" id="28_camera"]
 [ext_resource type="Script" uid="uid://cnksh2shqqm2j" path="res://vfx/damage_number/damage_number_spawner.gd" id="29_numbers"]
@@ -20,11 +19,9 @@
 [ext_resource type="Script" uid="uid://b2vmsfy0r20hs" path="res://debug/debug_collision_overlay.gd" id="31_collision_overlay"]
 
 [node name="GameSession" type="Node2D" unique_id=2043606413]
-physics_interpolation_mode = 2
 script = ExtResource("1_main")
 
 [node name="Background" parent="." unique_id=521017197 node_paths=PackedStringArray("playfield") instance=ExtResource("27_background")]
-follow_viewport_enabled = true
 playfield = NodePath("../Playfield")
 
 [node name="Camera2D" type="Camera2D" parent="." unique_id=2147166883]
@@ -32,11 +29,8 @@ process_priority = -10
 anchor_mode = 0
 script = ExtResource("28_camera")
 
-[node name="Playfield" parent="." instance=ExtResource("2_field")]
+[node name="Playfield" parent="." unique_id=1204362800 instance=ExtResource("2_field")]
 position = Vector2(960, 6)
-
-[node name="ShotGuide" type="Node2D" parent="." unique_id=1909654514]
-script = ExtResource("14_guide")
 
 [node name="Actors" type="Node2D" parent="." unique_id=912429531]
 y_sort_enabled = true
@@ -65,7 +59,7 @@ script = ExtResource("12_routes")
 [node name="EnemyCrowd" type="Node" parent="." unique_id=1059045130]
 script = ExtResource("13_crowd")
 
-[node name="BallCombat" type="Node" parent="."]
+[node name="BallCombat" type="Node" parent="." unique_id=1135401356]
 script = ExtResource("4_ball_combat")
 hit_sound = ExtResource("7_ball_hit_sound")
 
@@ -82,7 +76,7 @@ follow_viewport_enabled = true
 script = ExtResource("29_numbers")
 damage_number_scene = ExtResource("30_number")
 
-[node name="CollisionOverlay" type="Node2D" parent="." node_paths=PackedStringArray("playfield_visual", "actors", "background_visual")]
+[node name="CollisionOverlay" type="Node2D" parent="." unique_id=1084714488 node_paths=PackedStringArray("playfield_visual", "actors", "background_visual")]
 visible = false
 z_index = 100
 script = ExtResource("31_collision_overlay")
