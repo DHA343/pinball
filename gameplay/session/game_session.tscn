@@ -86,7 +86,7 @@ spawn_area = NodePath("../EnemySpawnArea")
 spawn_parent = NodePath("../Actors/Enemies")
 
 [node name="EnemyTarget" type="Marker2D" parent="." unique_id=1816604570]
-position = Vector2(960, 1283)
+position = Vector2(960, 1190)
 
 [node name="Navigation" type="Node" parent="." unique_id=1098445792]
 script = ExtResource("12_navigation")

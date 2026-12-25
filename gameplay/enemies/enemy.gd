@@ -1,4 +1,3 @@
-@tool
 class_name Enemy
 extends CharacterBody2D
 
@@ -16,7 +15,7 @@ enum ExitReason { KILLED, ESCAPED }
 	set(value):
 		if is_equal_approx(radius, value):
 			return
-		if is_node_ready() and not Engine.is_editor_hint():
+		if is_node_ready():
 			global_position += global_transform.basis_xform(Vector2.DOWN * (value - radius))
 		radius = value
 		_sync_shape()
@@ -60,8 +59,6 @@ static func collect_hurtboxes(enemies: Array[Enemy]) -> Array[Hurtbox]:
 func _ready() -> void:
 	_discover_components()
 	_sync_shape()
-	if Engine.is_editor_hint():
-		return
 	if _health != null:
 		_health.reset()
 	if _motion != null:
@@ -253,7 +250,7 @@ func _sync_shape() -> void:
 		shape_owner_set_transform(_shape_owner_id, Transform2D(0.0, Vector2.UP * radius))
 		_set_body_collision_disabled(not is_active)
 
-	if not Engine.is_editor_hint() and sync_hurtbox_to_radius and _hurtboxes.size() == 1:
+	if sync_hurtbox_to_radius and _hurtboxes.size() == 1:
 		var box := _hurtboxes[0]
 		if is_instance_valid(box):
 			box.position = Vector2.UP * radius

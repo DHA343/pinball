@@ -63,12 +63,14 @@ func prepare(radius: float) -> void:
 		if lane.width <= 2.0 * navigation.agent_radius:
 			continue
 		var half := lane.width * 0.5
+		# 出口側には壁がないため、NavigationPolygon の内側収縮分を延長して通路終端まで到達可能にする。
+		var exit_y := lane.length + navigation.agent_radius
 		var local_poly := PackedVector2Array(
 			[
 				Vector2(-half, -LANE_ENTRY_OVERLAP),
 				Vector2(half, -LANE_ENTRY_OVERLAP),
-				Vector2(half, lane.length),
-				Vector2(-half, lane.length),
+				Vector2(half, exit_y),
+				Vector2(-half, exit_y),
 			]
 		)
 		var world_poly := PlayfieldGeometry.normalize_clockwise(lane.global_transform * local_poly)
