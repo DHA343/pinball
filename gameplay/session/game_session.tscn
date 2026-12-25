@@ -54,24 +54,24 @@ y_sort_enabled = true
 position = Vector2(960, 120)
 script = ExtResource("10_spawn_area")
 
-[node name="DespawnAreas" type="Node2D" parent="."]
+[node name="DespawnAreas" type="Node2D" parent="." unique_id=1480831001]
 
-[node name="BallDespawnArea" type="Area2D" parent="DespawnAreas"]
-position = Vector2(960, 1170)
+[node name="BallDespawnArea" type="Area2D" parent="DespawnAreas" unique_id=95695765]
+position = Vector2(960, 1260)
 collision_layer = 0
 collision_mask = 8
 monitorable = false
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="DespawnAreas/BallDespawnArea"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DespawnAreas/BallDespawnArea" unique_id=613209630]
 shape = SubResource("RectangleShape2D_ball_despawn")
 
-[node name="EnemyDespawnArea" type="Area2D" parent="DespawnAreas"]
-position = Vector2(960, 1170)
+[node name="EnemyDespawnArea" type="Area2D" parent="DespawnAreas" unique_id=1575778773]
+position = Vector2(960, 1260)
 collision_layer = 0
 collision_mask = 16
 monitorable = false
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="DespawnAreas/EnemyDespawnArea"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DespawnAreas/EnemyDespawnArea" unique_id=71873132]
 shape = SubResource("RectangleShape2D_enemy_despawn")
 
 [node name="EnemySpawner" type="Node" parent="." unique_id=1347142709 node_paths=PackedStringArray("spawn_area", "spawn_parent")]
@@ -80,8 +80,8 @@ enemy_scene = ExtResource("9_enemy")
 spawn_area = NodePath("../EnemySpawnArea")
 spawn_parent = NodePath("../Actors/Enemies")
 
-[node name="EnemyTarget" type="Marker2D" parent="."]
-position = Vector2(960, 1146)
+[node name="EnemyTarget" type="Marker2D" parent="." unique_id=1816604570]
+position = Vector2(960, 1283)
 
 [node name="Routes" type="Node" parent="." unique_id=1098445792 node_paths=PackedStringArray("exit_target_node")]
 script = ExtResource("12_routes")
