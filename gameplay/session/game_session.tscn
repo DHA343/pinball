@@ -10,7 +10,8 @@
 [ext_resource type="PackedScene" path="res://gameplay/enemies/enemy.tscn" id="9_enemy"]
 [ext_resource type="Script" uid="uid://b7xtycwrc5lgt" path="res://gameplay/enemies/enemy_spawn_area.gd" id="10_spawn_area"]
 [ext_resource type="Script" uid="uid://chw0eypgejfm3" path="res://gameplay/enemies/enemy_spawner.gd" id="11_spawner"]
-[ext_resource type="Script" uid="uid://bawug645gica2" path="res://gameplay/enemies/enemy_routes.gd" id="12_routes"]
+[ext_resource type="Script" path="res://gameplay/enemies/enemy_spawn_entry.gd" id="12_spawn_entry"]
+[ext_resource type="Script" path="res://gameplay/navigation/playfield_navigation.gd" id="12_navigation"]
 [ext_resource type="Script" uid="uid://bn2q3aont3gnx" path="res://gameplay/enemies/enemy_crowd.gd" id="13_crowd"]
 [ext_resource type="PackedScene" path="res://gameplay/playfield/background/playfield_background.tscn" id="27_background"]
 [ext_resource type="Script" uid="uid://bg6xcak13rp8j" path="res://rendering/camera/impact_camera.gd" id="28_camera"]
@@ -24,6 +25,10 @@ size = Vector2(240, 200)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_enemy_despawn"]
 size = Vector2(240, 200)
+
+[sub_resource type="Resource" id="Resource_default_enemy"]
+script = ExtResource("12_spawn_entry")
+enemy_scene = ExtResource("9_enemy")
 
 [node name="GameSession" type="Node2D" unique_id=2043606413]
 script = ExtResource("1_main")
@@ -76,16 +81,15 @@ shape = SubResource("RectangleShape2D_enemy_despawn")
 
 [node name="EnemySpawner" type="Node" parent="." unique_id=1347142709 node_paths=PackedStringArray("spawn_area", "spawn_parent")]
 script = ExtResource("11_spawner")
-enemy_scene = ExtResource("9_enemy")
+entries = Array[ExtResource("12_spawn_entry")]([SubResource("Resource_default_enemy")])
 spawn_area = NodePath("../EnemySpawnArea")
 spawn_parent = NodePath("../Actors/Enemies")
 
 [node name="EnemyTarget" type="Marker2D" parent="." unique_id=1816604570]
 position = Vector2(960, 1283)
 
-[node name="Routes" type="Node" parent="." unique_id=1098445792 node_paths=PackedStringArray("exit_target_node")]
-script = ExtResource("12_routes")
-exit_target_node = NodePath("../EnemyTarget")
+[node name="Navigation" type="Node" parent="." unique_id=1098445792]
+script = ExtResource("12_navigation")
 
 [node name="EnemyCrowd" type="Node" parent="." unique_id=1059045130]
 script = ExtResource("13_crowd")

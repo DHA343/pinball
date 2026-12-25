@@ -2,204 +2,277 @@
 class_name Enemy
 extends CharacterBody2D
 
+signal spawned
+signal shape_changed
+signal health_changed(current: float, maximum: float)
+signal damaged(result: HitResult)
+signal step_completed(delta: float)
 signal removed(enemy: Enemy, reason: ExitReason)
-## amount は攻撃側が算出したダメージ。
-signal damaged(amount: float, point: Vector2, knockback_velocity: Vector2)
 
 enum ExitReason { KILLED, ESCAPED }
-
-const MAX_CONTACTS: int = 8
-const EnemyVisual = preload("res://gameplay/enemies/enemy_visual.gd")
 
 @export_group("Body")
 @export_range(6.0, 72.0, 1.5, "suffix:px") var radius: float = 30.0:
 	set(value):
+		if is_equal_approx(radius, value):
+			return
 		if is_node_ready() and not Engine.is_editor_hint():
 			global_position += global_transform.basis_xform(Vector2.DOWN * (value - radius))
 		radius = value
-		_refresh_shape()
+		_sync_shape()
+## 実行時に単一 Hurtbox の円形状と位置を radius に自動同期するか。
+@export var sync_hurtbox_to_radius: bool = true
 
-@export_group("Movement")
-@export_range(0.0, 600.0, 15.0, "suffix:px/s") var move_speed: float = 120.0
-@export_range(0.0, 3000.0, 30.0, "suffix:px/s²") var acceleration: float = 540.0
-@export_range(0.1, 2.0, 0.1, "suffix:s") var repath_interval: float = 0.5
-
-@export_group("Combat")
-@export_range(1.0, 1000.0, 1.0) var max_health: float = 100.0
-## 自力で穴へ進むのを止める時間。
-@export_range(0.0, 1.0, 0.01, "suffix:s") var stagger_duration: float = 0.2
-@export_range(0.0, 1.0, 0.01) var knockback_resistance: float = 0.0
-@export_range(0.0, 15000.0, 30.0, "suffix:px/s") var max_knockback: float = 3600.0
-@export_range(0.01, 2.0, 0.01, "suffix:s") var knockback_duration: float = 0.24
-
-@export_group("Presentation")
+@export_group("Lifecycle")
+## 出現直後の無敵・追尾対象外時間。Visual の拡大演出の基準時間にもなる。
+@export_range(0.0, 1.0, 0.01, "suffix:s") var spawn_immunity_duration: float = 0.12
 @export var death_cue: SoundCue
-## 出現時の拡大演出の時間。この間は被弾および追尾の対象にならない。
-@export_range(0.01, 1.0, 0.01, "suffix:s") var grow_duration: float = 0.12
 
-## ワールド座標上の円の中心。ルート原点は接地点に置く。
+## ワールド座標上の円の中心。ルート原点は Y-sort のため接地点（足元）に置く。
 var center_position: Vector2:
 	get:
 		return to_global(Vector2.UP * radius)
 	set(value):
 		global_position = value + global_transform.basis_xform(Vector2.DOWN * radius)
 
-var active: bool = true
-var current_health: float = 100.0
-var crowd_motion: Vector2 = Vector2.ZERO
-var _routes: EnemyRoutes
-var _path: PackedVector2Array = PackedVector2Array()
-var _path_index: int = 0
-var _path_revision: int = -1
-var _repath_remaining: float = 0.0
-var _movement_velocity: Vector2 = Vector2.ZERO
-var _stagger_remaining: float = 0.0
-var _knockback_initial: Vector2 = Vector2.ZERO
-var _knockback_elapsed: float = 0.0
+var is_active: bool = true
+
+var _health: Health
+var _steering: EnemySteering
+var _motion: EnemyMotion
+var _hurtboxes: Array[Hurtbox] = []
+var _shape_owner_id: int = -1
+var _circle_shape: CircleShape2D
 var _spawn_elapsed: float = 0.0
 
-@onready var hurtbox: Hurtbox = $Hurtbox
-@onready var _collision: CollisionShape2D = $CollisionShape2D
-@onready var _shadow: DropShadow = $DropShadow
-@onready var _visual: EnemyVisual = get_node_or_null("Visual") as EnemyVisual
 
-
-static func hurtboxes(enemies: Array[Enemy]) -> Array[Hurtbox]:
+static func collect_hurtboxes(enemies: Array[Enemy]) -> Array[Hurtbox]:
 	var shapes: Array[Hurtbox] = []
 	for enemy: Enemy in enemies:
-		if is_instance_valid(enemy) and enemy.active:
-			shapes.append(enemy.hurtbox)
+		if not is_instance_valid(enemy) or not enemy.is_active:
+			continue
+		for box: Hurtbox in enemy.get_hurtboxes():
+			if is_instance_valid(box):
+				shapes.append(box)
 	return shapes
 
 
 func _ready() -> void:
-	hurtbox.receiver = _receive_hit
-	current_health = max_health
-	if _visual != null:
-		_visual.health_ratio = 1.0
-		_visual.reset(Engine.is_editor_hint())
-	_refresh_shape()
+	_discover_components()
+	_sync_shape()
+	if Engine.is_editor_hint():
+		return
+	if _health != null:
+		_health.reset()
+	if _motion != null:
+		_motion.configure(self)
+	for box: Hurtbox in _hurtboxes:
+		box.receiver = _receive_hit
+	_sync_hurtbox_states()
 
 
-func start(routes: EnemyRoutes) -> void:
-	_routes = routes
-	_repath_remaining = 0.0
+func _exit_tree() -> void:
+	_disconnect_health()
+	_clear_body_shape()
+
+
+func place_at(world_center: Vector2) -> void:
+	center_position = world_center
+	force_update_transform()
+
+
+func start(context: EnemyContext) -> void:
+	is_active = true
+	_spawn_elapsed = 0.0
+	if _motion != null:
+		_motion.reset()
+	if _steering != null:
+		_steering.configure(self, context)
+	_sync_hurtbox_states()
+	spawned.emit()
 
 
 func prepare(delta: float) -> void:
-	if not active:
+	if not is_active or delta <= 0.0:
 		return
 	_spawn_elapsed += delta
-	if _visual != null:
-		_visual.advance(delta, _spawn_elapsed, grow_duration)
-	if _stagger_remaining > 0.0:
-		_stagger_remaining = maxf(0.0, _stagger_remaining - delta)
-		return
-	var desired := _route_velocity(delta)
-	_movement_velocity = _movement_velocity.move_toward(desired, acceleration * delta)
+	_sync_hurtbox_states()
+	var desired := Vector2.ZERO
+	if _steering != null and (_motion == null or not _motion.is_staggered()):
+		desired = _steering.compute_desired_velocity(delta)
+	if _motion != null:
+		_motion.update_desired_velocity(desired, delta)
 
 
 func advance(delta: float) -> void:
-	if not active:
+	if not is_active or delta <= 0.0:
 		return
-	var before := global_position
-	var motion := (_movement_velocity + knockback_velocity()) * delta + crowd_motion
-	for _contact in MAX_CONTACTS:
-		var collision := move_and_collide(motion, false, 0.03, true)
-		if collision == null:
-			break
-		var normal := collision.get_normal()
-		motion = collision.get_remainder().slide(normal)
-		if _movement_velocity.dot(normal) < 0.0:
-			_movement_velocity = _movement_velocity.slide(normal)
-		if _knockback_initial.dot(normal) < 0.0:
-			_knockback_initial = _knockback_initial.slide(normal)
-		if motion.length_squared() < 0.000001:
-			break
-	velocity = (global_position - before) / delta
-	_knockback_elapsed += delta
-	if _knockback_elapsed >= knockback_duration:
-		_knockback_initial = Vector2.ZERO
-	crowd_motion = Vector2.ZERO
+	if _motion != null:
+		_motion.move(delta)
+	step_completed.emit(delta)
 
 
-func knockback_velocity() -> Vector2:
-	var ratio := 1.0 - clampf(_knockback_elapsed / knockback_duration, 0.0, 1.0)
-	return _knockback_initial * ratio * ratio
-
-
-func can_receive_hit() -> bool:
-	return active and _spawn_elapsed >= grow_duration
-
-
-func can_be_tracked() -> bool:
-	return active and _spawn_elapsed >= grow_duration
-
-
-func _receive_hit(hit: HitData) -> bool:
-	if not can_receive_hit():
-		return false
-	current_health = maxf(0.0, current_health - maxf(hit.damage, 0.0))
-	var staggers := hit.reaction == HitData.Reaction.STAGGER
-	var applies_knockback := (
-		not staggers and (hit.reaction == HitData.Reaction.DAMAGE or hit.impulse != Vector2.ZERO)
-	)
-	if applies_knockback:
-		var impulse_velocity := hit.impulse * (1.0 - knockback_resistance)
-		_knockback_initial = (knockback_velocity() + impulse_velocity).limit_length(max_knockback)
-		_knockback_elapsed = 0.0
-	_spawn_elapsed = grow_duration
-	if _visual != null:
-		_visual.health_ratio = current_health / max_health
-		_visual.play_hit()
-	damaged.emit(hit.damage, hit.point, _knockback_initial if applies_knockback else Vector2.ZERO)
-	if current_health <= 0.0:
-		if death_cue != null:
-			Sound.request(SoundRequest.new(death_cue, center_position, self))
-		finish(ExitReason.KILLED)
-	if hit.reaction != HitData.Reaction.DAMAGE:
-		_stagger_remaining = stagger_duration if staggers else 0.0
-		if _stagger_remaining > 0.0:
-			_movement_velocity = Vector2.ZERO
-			_repath_remaining = 0.0
-	return true
-
-
-func finish(reason: ExitReason) -> void:
-	if not active:
+func despawn(reason: ExitReason = ExitReason.ESCAPED) -> void:
+	if not is_active:
 		return
-	active = false
-	hurtbox.active = false
-	hurtbox.collision.set_deferred("disabled", true)
+	is_active = false
+	_set_body_collision_disabled(true)
+	for box: Hurtbox in _hurtboxes:
+		if is_instance_valid(box):
+			box.active = false
+			box.trackable = false
+			box.set_collision_disabled(true)
 	visible = false
 	removed.emit(self, reason)
 	queue_free()
 
 
-func _route_velocity(delta: float) -> Vector2:
-	_repath_remaining -= delta
-	var center := center_position
-	if _routes != null and (_repath_remaining <= 0.0 or _path_revision != _routes.revision):
-		_path = _routes.path_from(center, radius)
-		_path_index = 0
-		_path_revision = _routes.revision
-		_repath_remaining = repath_interval
-	while _path_index < _path.size() and center.distance_to(_path[_path_index]) < 3.0:
-		_path_index += 1
-	if _path_index < _path.size():
-		return center.direction_to(_path[_path_index]) * move_speed
-	return Vector2.ZERO
+func get_hurtboxes() -> Array[Hurtbox]:
+	return _hurtboxes.duplicate()
 
 
-func _refresh_shape() -> void:
-	if is_node_ready():
-		var circle := CircleShape2D.new()
-		circle.radius = radius
-		_collision.shape = circle
-		hurtbox.collision.shape = circle
-		var local_center := Vector2.UP * radius
-		_collision.position = local_center
-		hurtbox.position = local_center
-		_shadow.size = Vector2(1.5, 0.6) * radius
-		if _visual != null:
-			_visual.radius = radius
+func get_health_ratio() -> float:
+	return _health.get_ratio() if _health != null else 1.0
+
+
+func get_spawn_elapsed() -> float:
+	return _spawn_elapsed
+
+
+func get_move_speed() -> float:
+	return _steering.get_max_speed() if _steering != null else 0.0
+
+
+func set_crowd_motion(motion: Vector2) -> void:
+	if _motion != null:
+		_motion.crowd_motion = motion
+
+
+func add_crowd_motion(motion: Vector2) -> void:
+	if _motion != null:
+		_motion.crowd_motion += motion
+
+
+func get_crowd_motion() -> Vector2:
+	return _motion.crowd_motion if _motion != null else Vector2.ZERO
+
+
+func can_receive_hit() -> bool:
+	return is_active and _spawn_elapsed >= spawn_immunity_duration
+
+
+func can_be_tracked() -> bool:
+	return is_active and _spawn_elapsed >= spawn_immunity_duration
+
+
+func _on_health_changed(current: float, maximum: float) -> void:
+	health_changed.emit(current, maximum)
+
+
+func _receive_hit(hit: HitData) -> bool:
+	if not can_receive_hit():
+		return false
+
+	var resolved_damage := maxf(hit.damage, 0.0)
+	var health_loss := 0.0
+	var killed := false
+	if _health != null:
+		health_loss = _health.apply_damage(resolved_damage)
+		killed = _health.is_depleted()
+
+	var knockback_velocity := Vector2.ZERO
+	var staggered := false
+	if _motion != null:
+		var outcome := _motion.apply_hit_reaction(hit, killed)
+		knockback_velocity = outcome.knockback_velocity
+		staggered = outcome.staggered
+
+	var result := (
+		HitResult
+		. new(
+			hit,
+			resolved_damage,
+			health_loss,
+			knockback_velocity,
+			staggered,
+			killed,
+		)
+	)
+	damaged.emit(result)
+
+	if killed:
+		despawn(ExitReason.KILLED)
+		return true
+
+	if staggered and _steering != null:
+		_steering.on_staggered()
+	return true
+
+
+func _discover_components() -> void:
+	_disconnect_health()
+	_health = null
+	_steering = null
+	_motion = null
+	_hurtboxes.clear()
+
+	for child in get_children():
+		if child is Health and _health == null:
+			_health = child as Health
+		elif child is EnemySteering and _steering == null:
+			_steering = child as EnemySteering
+		elif child is EnemyMotion and _motion == null:
+			_motion = child as EnemyMotion
+		elif child is Hurtbox:
+			_hurtboxes.append(child as Hurtbox)
+
+	if _health != null and not _health.health_changed.is_connected(_on_health_changed):
+		_health.health_changed.connect(_on_health_changed)
+
+
+func _disconnect_health() -> void:
+	if is_instance_valid(_health) and _health.health_changed.is_connected(_on_health_changed):
+		_health.health_changed.disconnect(_on_health_changed)
+
+
+func _sync_hurtbox_states() -> void:
+	var trackable := can_be_tracked()
+	for box: Hurtbox in _hurtboxes:
+		if is_instance_valid(box):
+			box.active = is_active
+			box.trackable = trackable
+
+
+func _sync_shape() -> void:
+	if is_inside_tree():
+		if _shape_owner_id == -1 or _shape_owner_id not in get_shape_owners():
+			_shape_owner_id = create_shape_owner(self)
+			_circle_shape = CircleShape2D.new()
+			shape_owner_add_shape(_shape_owner_id, _circle_shape)
+		_circle_shape.radius = radius
+		shape_owner_set_transform(_shape_owner_id, Transform2D(0.0, Vector2.UP * radius))
+		_set_body_collision_disabled(not is_active)
+
+	if not Engine.is_editor_hint() and sync_hurtbox_to_radius and _hurtboxes.size() == 1:
+		var box := _hurtboxes[0]
+		if is_instance_valid(box):
+			box.position = Vector2.UP * radius
+			if is_instance_valid(box.collision):
+				var circle := CircleShape2D.new()
+				circle.radius = radius
+				box.collision.shape = circle
+
+	shape_changed.emit()
+
+
+func _set_body_collision_disabled(disabled: bool) -> void:
+	if _shape_owner_id != -1 and _shape_owner_id in get_shape_owners():
+		shape_owner_set_disabled(_shape_owner_id, disabled)
+
+
+func _clear_body_shape() -> void:
+	if _shape_owner_id != -1:
+		if _shape_owner_id in get_shape_owners():
+			remove_shape_owner(_shape_owner_id)
+		_shape_owner_id = -1
+	_circle_shape = null

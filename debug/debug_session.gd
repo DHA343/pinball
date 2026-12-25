@@ -26,7 +26,7 @@ func _exit_tree() -> void:
 func _get_state() -> Dictionary:
 	return {
 		"can_show_collision": _overlay != null,
-		"can_spawn_enemy": _placement.spawner != null,
+		"can_spawn_enemy": _placement.spawner != null and _placement.spawner.has_enabled_entries(),
 		"collision_mode":
 		_overlay.get_display_mode() if _overlay else Commands.CollisionMode.NORMAL,
 		"placing_enemy": _placement.is_placing_enemy(),

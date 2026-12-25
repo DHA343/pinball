@@ -25,14 +25,14 @@ var state: State = State.STRAIGHT
 var active: bool = false
 
 var _visual_seed: float = 0.0
-var _target: Enemy
+var _target: Hurtbox
 var _velocity: Vector2 = Vector2.ZERO
 var _contact_normal: Vector2
 var _age: float = 0.0
 
 var _sweep := CircleSweep.new()
 var _hit_count: int = 0
-var _candidates: Array[Enemy] = []
+var _candidates: Array[Hurtbox] = []
 
 @onready var _visuals: Visuals = $Visuals
 
@@ -47,17 +47,17 @@ func spawn(origin: Vector2, initial_velocity: Vector2, seed_value: float) -> voi
 	_start_visuals()
 
 
-func advance(delta: float, enemies: Array[Enemy] = []) -> void:
+func advance(delta: float, hurtboxes: Array[Hurtbox] = []) -> void:
 	if not active or delta <= 0.0:
 		return
 
-	_candidates = enemies
+	_candidates = hurtboxes
 	var previous_position := global_position
 	var flight_delta := minf(delta, maxf(0.0, lifetime - _age))
 	if flight_delta > 0.0:
 		_move(flight_delta)
 		var end_age := _age + flight_delta
-		_check_hits(previous_position, flight_delta, enemies)
+		_check_hits(previous_position, flight_delta, hurtboxes)
 		if active:
 			_age = end_age
 	if active and _age >= lifetime:
@@ -65,8 +65,8 @@ func advance(delta: float, enemies: Array[Enemy] = []) -> void:
 	_candidates = []
 
 
-func get_target() -> Enemy:
-	return _target if is_instance_valid(_target) and _target.can_be_tracked() else null
+func get_target() -> Hurtbox:
+	return _target if is_instance_valid(_target) and _target.is_trackable() else null
 
 
 func get_velocity() -> Vector2:
@@ -113,31 +113,35 @@ func _move(delta: float) -> void:
 
 
 func _get_target_position() -> Vector2:
-	var center := _target.center_position
+	var center := _target.get_target_position()
 	var space := get_parent() as Node2D
 	return space.to_local(center) if space != null else center
 
 
-func _find_target(search_range: float) -> Enemy:
-	var closest: Enemy
+func _find_target(search_range: float) -> Hurtbox:
+	var closest: Hurtbox
 	var minimum := search_range * search_range
-	for enemy: Enemy in _candidates:
-		if not enemy.can_be_tracked() or not _can_rehit(enemy.hurtbox):
+	for hurtbox: Hurtbox in _candidates:
+		if not is_instance_valid(hurtbox) or not hurtbox.is_trackable() or not _can_rehit(hurtbox):
 			continue
-		var distance := global_position.distance_squared_to(enemy.center_position)
+		var distance := global_position.distance_squared_to(hurtbox.get_target_position())
 		if distance < minimum:
 			minimum = distance
-			closest = enemy
+			closest = hurtbox
 	return closest
 
 
-func _check_hits(previous_position: Vector2, duration: float, enemies: Array[Enemy]) -> void:
-	var candidates := enemies
+func _check_hits(
+	previous_position: Vector2,
+	duration: float,
+	hurtboxes: Array[Hurtbox],
+) -> void:
+	var candidates := hurtboxes
 	if candidates.is_empty() and is_instance_valid(_target):
 		candidates = [_target]
 	var end := global_position
 	var start_age := _age
-	var contacts := _sweep.detect(previous_position, end, hit_radius, Enemy.hurtboxes(candidates))
+	var contacts := _sweep.detect(previous_position, end, hit_radius, candidates)
 	for contact: CircleSweep.Contact in contacts:
 		if not is_instance_valid(contact.hurtbox):
 			continue

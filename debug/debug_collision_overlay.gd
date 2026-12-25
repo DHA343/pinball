@@ -116,7 +116,7 @@ func _draw_collisions(node: Node, to_overlay: Transform2D) -> void:
 	if node is CollisionObject2D:
 		if node is Ball and not (node as Ball).is_active:
 			return
-		if node is Enemy and not (node as Enemy).active:
+		if node is Enemy and not (node as Enemy).is_active:
 			return
 		var body := node as CollisionObject2D
 		var transform_to_overlay: Transform2D = to_overlay * body.global_transform

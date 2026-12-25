@@ -24,8 +24,9 @@ var _respawn_remaining: float = 0.0
 @onready var ball: Ball = $Actors/Ball
 @onready var field: Playfield = $Playfield
 @onready var spawner: EnemySpawner = $EnemySpawner
-@onready var routes: EnemyRoutes = $Routes
+@onready var navigation: PlayfieldNavigation = $Navigation
 @onready var crowd: EnemyCrowd = $EnemyCrowd
+@onready var _enemy_target: Marker2D = get_node_or_null("EnemyTarget") as Marker2D
 @onready var _background: PlayfieldBackground = $Background
 @onready var _despawn_areas: Node2D = $DespawnAreas
 @onready var _ball_combat: BallCombat = $BallCombat
@@ -83,7 +84,7 @@ func advance(delta: float) -> void:
 		flipper.commit_step()
 
 	# 4. 確定後の姿勢・移動経路を参照する外部処理
-	_ball_combat.resolve_step(delta, Enemy.hurtboxes(enemies))
+	_ball_combat.resolve_step(delta, Enemy.collect_hurtboxes(enemies))
 
 	if not ball.is_active:
 		_respawn_remaining -= delta
@@ -92,7 +93,7 @@ func advance(delta: float) -> void:
 
 	spawner.advance(delta)
 	if _shockwaves.get_child_count() > 0:
-		var hurtboxes := Enemy.hurtboxes(enemies)
+		var hurtboxes := Enemy.collect_hurtboxes(enemies)
 		for wave: Shockwave in _shockwaves.get_children():
 			if not wave.is_queued_for_deletion():
 				wave.advance(delta, hurtboxes)
@@ -135,11 +136,17 @@ func reset_ball() -> void:
 func _on_enemy_spawned(enemy: Enemy) -> void:
 	enemies.append(enemy)
 	enemy.removed.connect(_on_enemy_removed)
-	enemy.damaged.connect(_damage_numbers.spawn)
-	enemy.start(routes)
+	enemy.damaged.connect(_on_enemy_damaged)
+	enemy.start(_create_enemy_context())
 
 
-func _on_enemy_removed(enemy: Enemy, _reason: Enemy.ExitReason) -> void:
+func _on_enemy_damaged(result: HitResult) -> void:
+	_damage_numbers.spawn(result.damage, result.hit.point, result.knockback_velocity)
+
+
+func _on_enemy_removed(enemy: Enemy, reason: Enemy.ExitReason) -> void:
+	if reason == Enemy.ExitReason.KILLED and enemy.death_cue != null:
+		Sound.request(SoundRequest.new(enemy.death_cue, enemy.center_position, enemy))
 	enemies.erase(enemy)
 
 
@@ -150,8 +157,8 @@ func _on_despawn_area_body_entered(body: Node2D) -> void:
 			_respawn_remaining = respawn_delay
 		return
 	var enemy := body as Enemy
-	if enemy != null and enemy.active:
-		enemy.finish(Enemy.ExitReason.ESCAPED)
+	if enemy != null and enemy.is_active:
+		enemy.despawn(Enemy.ExitReason.ESCAPED)
 
 
 func _on_bumper_hit(point: Vector2, bumper: Bumper) -> void:
@@ -185,8 +192,8 @@ func _setup_playfield() -> void:
 			bumper.hit.connect(_on_bumper_hit.bind(bumper))
 
 	_background.refresh(field)
-	routes.setup(field)
-	routes.prepare(spawner.enemy_radius)
+	navigation.setup(field)
+	navigation.prepare_radii(spawner.get_registered_radii())
 	_collision_overlay.set_playfield(field)
 
 
@@ -199,28 +206,53 @@ func _disconnect_bumpers() -> void:
 	_bumpers.clear()
 
 
+func _has_enemy_exit() -> bool:
+	return is_instance_valid(_enemy_target)
+
+
+func _get_enemy_exit_target() -> Vector2:
+	return _enemy_target.global_position if _has_enemy_exit() else Vector2.ZERO
+
+
+func _create_enemy_context() -> EnemyContext:
+	return EnemyContext.new(navigation, _has_enemy_exit(), _get_enemy_exit_target())
+
+
 func _advance_enemies(delta: float) -> void:
-	for enemy: Enemy in enemies:
-		enemy.prepare(delta)
-	crowd.calculate(enemies, delta, routes.exit_target, routes.has_exit)
-	for enemy: Enemy in enemies:
-		enemy.advance(delta)
+	for enemy: Enemy in enemies.duplicate():
+		if is_instance_valid(enemy) and enemy.is_active:
+			enemy.prepare(delta)
+	crowd.calculate(enemies, delta, _get_enemy_exit_target(), _has_enemy_exit())
+	for enemy: Enemy in enemies.duplicate():
+		if is_instance_valid(enemy) and enemy.is_active:
+			enemy.advance(delta)
 
 
 func _can_spawn_enemy(point: Vector2, radius: float) -> bool:
-	if not routes.is_spawn_point(point, radius):
+	if _has_enemy_exit():
+		if not navigation.can_reach(point, _get_enemy_exit_target(), radius):
+			return false
+	elif not navigation.is_walkable(point, radius):
 		return false
-	var shape := CircleShape2D.new()
-	shape.radius = radius + 1.5
-	var query := PhysicsShapeQueryParameters2D.new()
-	query.shape = shape
-	query.transform = Transform2D(0.0, point)
-	query.collision_mask = (1 << 0) | (1 << 1)
-	if not ball.get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty():
+
+	var clearance_radius := radius + PlayfieldNavigation.AGENT_CLEARANCE
+	if not (
+		PhysicsQuery
+		. is_circle_clear(
+			get_world_2d(),
+			point,
+			clearance_radius,
+			PhysicsLayers.PLAYFIELD | PhysicsLayers.FLIPPER,
+		)
+	):
 		return false
-	if ball.is_active and point.distance_to(ball.global_position) < shape.radius + ball.radius:
+	if ball.is_active and point.distance_to(ball.global_position) < clearance_radius + ball.radius:
 		return false
 	for enemy: Enemy in enemies:
-		if point.distance_to(enemy.center_position) < shape.radius + enemy.radius:
+		if (
+			is_instance_valid(enemy)
+			and enemy.is_active
+			and point.distance_to(enemy.center_position) < clearance_radius + enemy.radius
+		):
 			return false
 	return true

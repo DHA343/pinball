@@ -1,25 +1,32 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://gameplay/enemies/enemy.gd" id="1"]
-[ext_resource type="Resource" path="res://gameplay/enemies/enemy_death_cue.tres" id="2"]
-[ext_resource type="Script" path="res://gameplay/combat/hurtbox.gd" id="3"]
+[ext_resource type="Script" path="res://gameplay/enemies/enemy.gd" id="1_enemy"]
+[ext_resource type="Resource" path="res://gameplay/enemies/enemy_death_cue.tres" id="2_death_cue"]
+[ext_resource type="Script" path="res://gameplay/combat/health.gd" id="3_health"]
+[ext_resource type="Script" path="res://gameplay/enemies/route_steering.gd" id="4_steering"]
+[ext_resource type="Script" path="res://gameplay/enemies/enemy_motion.gd" id="5_motion"]
+[ext_resource type="Script" path="res://gameplay/combat/hurtbox.gd" id="6_hurtbox"]
+[ext_resource type="Script" path="res://gameplay/enemies/enemy_visual.gd" id="7_visual"]
+[ext_resource type="PackedScene" path="res://rendering/drop_shadow/drop_shadow.tscn" id="8_shadow"]
 
-[ext_resource type="PackedScene" path="res://rendering/drop_shadow/drop_shadow.tscn" id="4_shadow"]
-[ext_resource type="Script" path="res://gameplay/enemies/enemy_visual.gd" id="5_visual"]
-
-[sub_resource type="CircleShape2D" id="Body"]
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurtbox"]
 radius = 30.0
 
-[node name="Enemy" type="CharacterBody2D" groups=["enemies"]]
+[node name="Enemy" type="CharacterBody2D"]
 collision_layer = 16
 collision_mask = 3
-script = ExtResource("1")
-move_speed = 30.0
-death_cue = ExtResource("2")
+script = ExtResource("1_enemy")
+death_cue = ExtResource("2_death_cue")
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
-position = Vector2(0, -30)
-shape = SubResource("Body")
+[node name="Health" type="Node" parent="."]
+script = ExtResource("3_health")
+
+[node name="Steering" type="Node" parent="."]
+script = ExtResource("4_steering")
+move_speed = 30.0
+
+[node name="Motion" type="Node" parent="."]
+script = ExtResource("5_motion")
 
 [node name="Hurtbox" type="Area2D" parent="."]
 position = Vector2(0, -30)
@@ -27,14 +34,14 @@ collision_layer = 4
 collision_mask = 0
 monitoring = false
 monitorable = false
-script = ExtResource("3")
+script = ExtResource("6_hurtbox")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Hurtbox"]
-shape = SubResource("Body")
-
-[node name="DropShadow" parent="." instance=ExtResource("4_shadow")]
-position = Vector2(0, 4)
-size = Vector2(45, 18)
+shape = SubResource("CircleShape2D_hurtbox")
 
 [node name="Visual" type="Node2D" parent="."]
-script = ExtResource("5_visual")
+script = ExtResource("7_visual")
+
+[node name="DropShadow" parent="Visual" instance=ExtResource("8_shadow")]
+position = Vector2(0, 4)
+size = Vector2(45, 18)

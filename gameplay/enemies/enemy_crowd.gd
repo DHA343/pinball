@@ -10,7 +10,6 @@ extends Node
 var _grid: Dictionary[Vector2i, Array] = {}
 
 
-## 各 Enemy の crowd_motion に群衆分離ベクトルを設定する。
 func calculate(
 	enemies: Array[Enemy],
 	delta: float,
@@ -18,33 +17,43 @@ func calculate(
 	has_goal: bool = true,
 ) -> void:
 	_grid.clear()
+	var active_enemies: Array[Enemy] = []
 	var largest_radius := 1.0
 	for enemy: Enemy in enemies:
-		enemy.crowd_motion = Vector2.ZERO
+		if not is_instance_valid(enemy) or not enemy.is_active:
+			continue
+		enemy.set_crowd_motion(Vector2.ZERO)
+		active_enemies.append(enemy)
 		largest_radius = maxf(largest_radius, enemy.radius)
+	if active_enemies.size() <= 1:
+		return
+
 	var cell_size := largest_radius * 2.0 + avoidance_gap
-	for index in enemies.size():
-		var cell := _cell(enemies[index].center_position, cell_size)
+	for index in active_enemies.size():
+		var cell := _cell(active_enemies[index].center_position, cell_size)
 		if not _grid.has(cell):
 			_grid[cell] = []
 		_grid[cell].append(index)
-	for index in enemies.size():
-		var cell := _cell(enemies[index].center_position, cell_size)
+
+	for index in active_enemies.size():
+		var cell := _cell(active_enemies[index].center_position, cell_size)
 		for x in range(cell.x - 1, cell.x + 2):
 			for y in range(cell.y - 1, cell.y + 2):
 				for other: int in _grid.get(Vector2i(x, y), []):
 					if other > index:
 						_separate(
-							enemies[index],
-							enemies[other],
+							active_enemies[index],
+							active_enemies[other],
 							index,
 							other,
 							delta,
 							goal,
 							has_goal,
 						)
-	for enemy: Enemy in enemies:
-		enemy.crowd_motion = enemy.crowd_motion.limit_length(max_correction_speed * delta)
+
+	var max_step := max_correction_speed * delta
+	for enemy: Enemy in active_enemies:
+		enemy.set_crowd_motion(enemy.get_crowd_motion().limit_length(max_step))
 
 
 func _separate(
@@ -67,11 +76,12 @@ func _separate(
 		if distance > 0.0001
 		else Vector2.RIGHT.rotated(deg_to_rad(float((index_a * 73 + index_b * 151) % 360)))
 	)
-	var proximity := clampf((avoid - distance) / maxf(avoidance_gap, 0.001), 0.0, 1.0)
-	var correction := separation_speed * proximity * proximity * delta
-	correction += maxf(0.0, minimum - distance) * stiffness
+	var correction := maxf(0.0, minimum - distance) * stiffness
+	if avoidance_gap > 0.0:
+		var proximity := clampf((avoid - distance) / avoidance_gap, 0.0, 1.0)
+		correction += separation_speed * proximity * proximity * delta
 	var weight_a := 0.5
-	if has_goal and a.move_speed > 0.0 and b.move_speed > 0.0:
+	if has_goal and a.get_move_speed() > 0.0 and b.get_move_speed() > 0.0:
 		var distance_a := a.center_position.distance_squared_to(goal)
 		var distance_b := b.center_position.distance_squared_to(goal)
 		var a_first := (
@@ -83,8 +93,8 @@ func _separate(
 		)
 		weight_a = 0.0 if a_first else 1.0
 	var motion := normal * correction
-	a.crowd_motion -= motion * weight_a
-	b.crowd_motion += motion * (1.0 - weight_a)
+	a.add_crowd_motion(-motion * weight_a)
+	b.add_crowd_motion(motion * (1.0 - weight_a))
 
 
 func _cell(point: Vector2, cell_size: float) -> Vector2i:

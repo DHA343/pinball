@@ -6,9 +6,13 @@
 - 0009-PlayfieldEditorの最小補助スコープと全面暗幕ガイド.md
 - 0014-デスポーンエリア分離・Lane導入と物理レイヤー再編成.md
 
+## gameplay/
+- 0015-敵のコンポジション分離とナビゲーション・被弾APIの汎用化.md
+
 ## gameplay/attacks/
 - 0001-物理衝突と被弾判定の分離.md
 - 0002-攻撃コンテンツの集約とバンパーからの責務分離.md
+- 0015-敵のコンポジション分離とナビゲーション・被弾APIの汎用化.md
 
 ## gameplay/attacks/projectiles/
 - 0003-追尾弾の連続ヒット抑制と軌道調整の方式.md
@@ -22,10 +26,15 @@
 ## gameplay/combat/
 - 0001-物理衝突と被弾判定の分離.md
 - 0011-ContactResponseによるボール接触応答の分離とFlipperレイヤー独立.md
+- 0015-敵のコンポジション分離とナビゲーション・被弾APIの汎用化.md
 
 ## gameplay/enemies/
 - 0001-物理衝突と被弾判定の分離.md
 - 0014-デスポーンエリア分離・Lane導入と物理レイヤー再編成.md
+- 0015-敵のコンポジション分離とナビゲーション・被弾APIの汎用化.md
+
+## gameplay/navigation/
+- 0015-敵のコンポジション分離とナビゲーション・被弾APIの汎用化.md
 
 ## gameplay/playfield/
 - 0009-PlayfieldEditorの最小補助スコープと全面暗幕ガイド.md
@@ -63,6 +72,7 @@
 - 0011-ContactResponseによるボール接触応答の分離とFlipperレイヤー独立.md
 - 0012-2D盤面の拡張SubViewportと3D平面板による斜め投影.md
 - 0014-デスポーンエリア分離・Lane導入と物理レイヤー再編成.md
+- 0015-敵のコンポジション分離とナビゲーション・被弾APIの汎用化.md
 
 ## rendering/perspective/
 - 0012-2D盤面の拡張SubViewportと3D平面板による斜め投影.md
