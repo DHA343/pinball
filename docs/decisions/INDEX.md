@@ -28,19 +28,23 @@
 - 0009-PlayfieldEditorの最小補助スコープと全面暗幕ガイド.md
 - 0010-盤面要素の物理ボディ子分離と複数Boundary・Drain導入.md
 - 0011-ContactResponseによるボール接触応答の分離とFlipperレイヤー独立.md
+- 0013-盤面要素の擬似立体化と3D空間描画の見送り.md
 
 ## gameplay/playfield/background/
 - 0010-盤面要素の物理ボディ子分離と複数Boundary・Drain導入.md
 
 ## gameplay/playfield/blocks/
 - 0010-盤面要素の物理ボディ子分離と複数Boundary・Drain導入.md
+- 0013-盤面要素の擬似立体化と3D空間描画の見送り.md
 
 ## gameplay/playfield/boundary/
 - 0010-盤面要素の物理ボディ子分離と複数Boundary・Drain導入.md
+- 0013-盤面要素の擬似立体化と3D空間描画の見送り.md
 
 ## gameplay/playfield/bumpers/
 - 0002-攻撃コンテンツの集約とバンパーからの責務分離.md
 - 0010-盤面要素の物理ボディ子分離と複数Boundary・Drain導入.md
+- 0013-盤面要素の擬似立体化と3D空間描画の見送り.md
 
 ## gameplay/playfield/drains/
 - 0010-盤面要素の物理ボディ子分離と複数Boundary・Drain導入.md
@@ -49,6 +53,7 @@
 - 0004-指定打球直後のフリッパー衝突除外と解除条件.md
 - 0010-盤面要素の物理ボディ子分離と複数Boundary・Drain導入.md
 - 0011-ContactResponseによるボール接触応答の分離とFlipperレイヤー独立.md
+- 0013-盤面要素の擬似立体化と3D空間描画の見送り.md
 
 ## gameplay/session/
 - 0011-ContactResponseによるボール接触応答の分離とFlipperレイヤー独立.md
@@ -56,6 +61,7 @@
 
 ## rendering/perspective/
 - 0012-2D盤面の拡張SubViewportと3D平面板による斜め投影.md
+- 0013-盤面要素の擬似立体化と3D空間描画の見送り.md
 
 ## rendering/post_processing/
 - 0005-拡大後のCRT適用とBloomの同フレーム再描画.md
