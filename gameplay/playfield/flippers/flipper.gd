@@ -255,7 +255,7 @@ func sweep_swing(
 		var gap: float = nearest.distance - ball_radius
 		var normal: Vector2 = nearest.normal
 		if gap <= CONTACT_EPSILON:
-			return _build_contact(nearest, pose, origin, ball_radius, omega, swing.raising, time)
+			return _build_contact(nearest, gap, pose, origin, omega, swing.raising, time)
 		if time >= duration:
 			break
 		var relative := velocity - (origin - position_at_time).orthogonal() * omega
@@ -496,16 +496,13 @@ func _nearest_on_hull(center: Vector2, pose: Transform2D) -> Dictionary:
 
 func _build_contact(
 	nearest: Dictionary,
+	gap: float,
 	pose: Transform2D,
 	origin: Vector2,
-	ball_radius: float,
 	omega: float,
 	raising: bool,
 	time: float,
 ) -> Dictionary:
-	var gap: float = nearest.distance - ball_radius
-	if gap > CONTACT_EPSILON:
-		return {}
 	var local_point: Vector2 = nearest.point
 	var world_point := pose * local_point
 	var along := -local_point.x if mirrored else local_point.x

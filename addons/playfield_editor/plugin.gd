@@ -1,6 +1,6 @@
 @tool
 extends EditorPlugin
-## Playfield 要素の頂点編集・フリッパー壁接続スナップ・左右対称スナップ・暗幕ガイドを提供するプラグイン。
+## Playfield 要素の頂点編集・フリッパー壁接続スナップ・レーン開口スナップ・左右対称スナップ・暗幕ガイドを提供するプラグイン。
 
 const Settings = preload("res://addons/playfield_editor/editor_settings.gd")
 const BoundaryEditPanel = preload("res://addons/playfield_editor/boundary_edit_panel.gd")
@@ -139,7 +139,7 @@ func _forward_canvas_gui_input(event: InputEvent) -> bool:
 		update_overlays()
 		return true
 
-	# 2. Playfield 直下ノードの標準ドラッグ監視（Edge Snap / Symmetry Snap）
+	# 2. Playfield 直下ノードの標準ドラッグ監視（Edge Snap / Lane Snap / Symmetry Snap）
 	_observe_native_node_drag(event, viewport_to_screen)
 	return false
 

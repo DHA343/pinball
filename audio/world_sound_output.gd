@@ -27,8 +27,7 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
-	max_voices = maxi(max_voices, 1)
-	initial_pool_size = clampi(initial_pool_size, 1, max_voices)
+	initial_pool_size = mini(initial_pool_size, max_voices)
 
 	for _index in initial_pool_size:
 		_create_player()
@@ -81,7 +80,7 @@ func request(sound_request: SoundRequest) -> bool:
 	if pending == null:
 		var window := 0.0
 		if cue.playback_mode == SoundCue.PlaybackMode.AGGREGATE_WINDOW:
-			window = maxf(cue.aggregation_window, 0.01)
+			window = cue.aggregation_window
 		pending = PendingAggregation.new(
 			cue, sound_request.world_position, current_frame, current_time_usec, window
 		)
@@ -140,10 +139,7 @@ func _should_flush_pending(
 
 
 func _flush_pending_aggregation(aggregation_key: StringName) -> void:
-	var pending: PendingAggregation = _pending_aggregations.get(aggregation_key)
-	if pending == null:
-		return
-
+	var pending: PendingAggregation = _pending_aggregations[aggregation_key]
 	_pending_aggregations.erase(aggregation_key)
 	_play(pending.cue, pending.get_average_position())
 
@@ -159,10 +155,6 @@ func _play(cue: SoundCue, world_position: Vector2) -> bool:
 		return false
 
 	var player := _acquire_player()
-	if player == null:
-		push_error("WorldSoundOutput could not acquire a voice from its pool.")
-		return false
-
 	player.stream = cue.stream
 	player.volume_db = cue.volume_db
 	player.pitch_scale = cue.roll_pitch_scale()
@@ -176,13 +168,9 @@ func _play(cue: SoundCue, world_position: Vector2) -> bool:
 
 
 func _acquire_player() -> AudioStreamPlayer2D:
-	if not _available_players.is_empty():
-		return _available_players.pop_back()
-	elif _players.size() >= max_voices:
-		return null
-	else:
+	if _available_players.is_empty():
 		_create_player()
-		return _available_players.pop_back()
+	return _available_players.pop_back()
 
 
 func _create_player() -> AudioStreamPlayer2D:
@@ -198,16 +186,12 @@ func _create_player() -> AudioStreamPlayer2D:
 
 
 func _on_player_finished(player: AudioStreamPlayer2D) -> void:
-	if not _player_cues.has(player):
-		return
-
 	var cue: SoundCue = _player_cues[player]
 	_player_cues.erase(player)
 	_set_cue_active_count(cue, _get_cue_active_count(cue) - 1)
 
 	player.stream = null
-	if not _available_players.has(player):
-		_available_players.append(player)
+	_available_players.append(player)
 
 
 func _get_aggregation_key(cue: SoundCue, source_id: int) -> StringName:

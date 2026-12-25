@@ -40,16 +40,11 @@ func _enter_tree() -> void:
 	_enemy = get_parent() as Enemy
 	if _enemy == null:
 		return
-	if not _enemy.shape_changed.is_connected(_on_enemy_shape_changed):
-		_enemy.shape_changed.connect(_on_enemy_shape_changed)
-	if not _enemy.spawned.is_connected(_on_enemy_spawned):
-		_enemy.spawned.connect(_on_enemy_spawned)
-	if not _enemy.health_changed.is_connected(_on_enemy_health_changed):
-		_enemy.health_changed.connect(_on_enemy_health_changed)
-	if not _enemy.damaged.is_connected(_on_enemy_damaged):
-		_enemy.damaged.connect(_on_enemy_damaged)
-	if not _enemy.step_completed.is_connected(_on_enemy_step_completed):
-		_enemy.step_completed.connect(_on_enemy_step_completed)
+	_enemy.shape_changed.connect(_on_enemy_shape_changed)
+	_enemy.spawned.connect(_on_enemy_spawned)
+	_enemy.health_changed.connect(_on_enemy_health_changed)
+	_enemy.damaged.connect(_on_enemy_damaged)
+	_enemy.step_completed.connect(_on_enemy_step_completed)
 
 
 func _ready() -> void:
@@ -62,17 +57,12 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(_enemy):
-		if _enemy.shape_changed.is_connected(_on_enemy_shape_changed):
-			_enemy.shape_changed.disconnect(_on_enemy_shape_changed)
-		if _enemy.spawned.is_connected(_on_enemy_spawned):
-			_enemy.spawned.disconnect(_on_enemy_spawned)
-		if _enemy.health_changed.is_connected(_on_enemy_health_changed):
-			_enemy.health_changed.disconnect(_on_enemy_health_changed)
-		if _enemy.damaged.is_connected(_on_enemy_damaged):
-			_enemy.damaged.disconnect(_on_enemy_damaged)
-		if _enemy.step_completed.is_connected(_on_enemy_step_completed):
-			_enemy.step_completed.disconnect(_on_enemy_step_completed)
+	if _enemy != null:
+		_enemy.shape_changed.disconnect(_on_enemy_shape_changed)
+		_enemy.spawned.disconnect(_on_enemy_spawned)
+		_enemy.health_changed.disconnect(_on_enemy_health_changed)
+		_enemy.damaged.disconnect(_on_enemy_damaged)
+		_enemy.step_completed.disconnect(_on_enemy_step_completed)
 	_enemy = null
 
 
@@ -106,7 +96,7 @@ func _on_enemy_damaged(_result: HitResult) -> void:
 
 
 func _on_enemy_step_completed(delta: float) -> void:
-	if _enemy == null or not _animating:
+	if not _animating:
 		return
 	var grow_duration := _enemy.spawn_immunity_duration
 	var spawn_elapsed := _enemy.get_spawn_elapsed()

@@ -117,25 +117,23 @@ func _validate_effect(
 	registered_effects: Dictionary[int, bool],
 ) -> bool:
 	if effect == null:
-		push_warning("PostProcessing ignored a null effect at %s[%d]." % [layer_name, index])
+		push_warning("Ignored a null effect at %s[%d]." % [layer_name, index])
 		return false
 
 	var instance_id := effect.get_instance_id()
 
 	if registered_effects.has(instance_id):
-		push_warning("PostProcessing ignored a duplicate Resource at %s[%d]." % [layer_name, index])
+		push_warning("Ignored a duplicate Resource at %s[%d]." % [layer_name, index])
 		return false
 
 	if effect.get_pass_count() < 1:
-		push_warning(
-			"PostProcessing ignored an effect without passes at %s[%d]." % [layer_name, index]
-		)
+		push_warning("Ignored an effect without passes at %s[%d]." % [layer_name, index])
 		return false
 	for pass_index in effect.get_pass_count():
 		if effect.get_pass_shader(pass_index) == null:
 			push_warning(
 				(
-					"PostProcessing ignored an effect without a Shader at %s[%d], pass %d."
+					"Ignored an effect without a Shader at %s[%d], pass %d."
 					% [layer_name, index, pass_index]
 				)
 			)

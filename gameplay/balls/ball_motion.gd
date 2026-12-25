@@ -75,14 +75,16 @@ static func first_flipper_contact(
 
 ## 指定座標への再配置に伴い、除外状態と経由点列を単一座標へリセットする。
 func reset_at(world_position: Vector2) -> void:
-	for item in _ignored_flippers:
-		if is_instance_valid(item):
-			var handler := _on_ignored_flipper_exiting.bind(item)
-			if item.tree_exiting.is_connected(handler):
-				item.tree_exiting.disconnect(handler)
-	_ignored_flippers.clear()
+	clear_ignored_flippers()
 	_waypoints.clear()
 	_waypoints.append(BallWaypoint.new(world_position, 0.0))
+
+
+## フリッパー衝突除外と終了監視の接続をすべて解除する。
+func clear_ignored_flippers() -> void:
+	for item in _ignored_flippers:
+		item.tree_exiting.disconnect(_on_ignored_flipper_exiting.bind(item))
+	_ignored_flippers.clear()
 
 
 ## 物理フレーム開始時に経由点列の始点を記録する。

@@ -91,12 +91,13 @@ func advance(delta: float) -> void:
 		if _respawn_remaining <= 0.0:
 			reset_ball()
 
-	spawner.advance(delta)
 	if _shockwaves.get_child_count() > 0:
 		var hurtboxes := Enemy.collect_hurtboxes(enemies)
 		for wave: Shockwave in _shockwaves.get_children():
 			if not wave.is_queued_for_deletion():
 				wave.advance(delta, hurtboxes)
+
+	spawner.advance(delta)
 
 
 ## 現在の Playfield を破棄して playfield.tscn から再インスタンス化し、外部モジュール群を再同期する。
@@ -203,8 +204,7 @@ func _setup_playfield() -> void:
 	navigation.setup(field)
 	var radii := spawner.get_registered_radii()
 	for enemy: Enemy in enemies:
-		if is_instance_valid(enemy) and enemy.is_active:
-			radii.append(enemy.radius)
+		radii.append(enemy.radius)
 	navigation.prepare_radii(radii)
 	_collision_overlay.set_playfield(field)
 
@@ -231,13 +231,11 @@ func _create_enemy_context() -> EnemyContext:
 
 
 func _advance_enemies(delta: float) -> void:
-	for enemy: Enemy in enemies.duplicate():
-		if is_instance_valid(enemy) and enemy.is_active:
-			enemy.prepare(delta)
+	for enemy: Enemy in enemies:
+		enemy.prepare(delta)
 	crowd.calculate(enemies, delta, _get_enemy_exit_target(), _has_enemy_exit())
-	for enemy: Enemy in enemies.duplicate():
-		if is_instance_valid(enemy) and enemy.is_active:
-			enemy.advance(delta)
+	for enemy: Enemy in enemies:
+		enemy.advance(delta)
 
 
 func _can_spawn_enemy(point: Vector2, radius: float) -> bool:
@@ -263,10 +261,6 @@ func _can_spawn_enemy(point: Vector2, radius: float) -> bool:
 	if ball.is_active and point.distance_to(ball.global_position) < clearance_radius + ball.radius:
 		return false
 	for enemy: Enemy in enemies:
-		if (
-			is_instance_valid(enemy)
-			and enemy.is_active
-			and point.distance_to(enemy.center_position) < clearance_radius + enemy.radius
-		):
+		if point.distance_to(enemy.center_position) < clearance_radius + enemy.radius:
 			return false
 	return true

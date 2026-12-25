@@ -102,11 +102,11 @@ func _sync_shape(log_runtime_issues: bool) -> void:
 			body.register_shape(circle, response)
 	elif log_runtime_issues:
 		if is_inside_tree() and not PlayfieldGeometry.has_rigid_transform(global_transform):
-			push_error("Scale or skew is not allowed on Bumper.")
+			push_error("Scale or skew is not allowed.")
 		if not is_finite(radius) or radius <= 0.0:
-			push_error("Bumper radius must be positive.")
+			push_error("Radius must be positive.")
 		if not is_finite(min_rebound_speed) or min_rebound_speed < 0.0:
-			push_error("Bumper min_rebound_speed must be non-negative.")
+			push_error("min_rebound_speed must be non-negative.")
 
 	if Engine.is_editor_hint():
 		update_configuration_warnings()

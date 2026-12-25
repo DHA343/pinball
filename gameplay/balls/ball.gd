@@ -40,6 +40,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_motion.clear_ignored_flippers()
 	_clear_collision()
 
 
@@ -62,6 +63,7 @@ func despawn() -> void:
 		return
 	is_active = false
 	velocity = Vector2.ZERO
+	_motion.clear_ignored_flippers()
 	despawned.emit()
 
 
@@ -139,7 +141,7 @@ func _on_motion_contact_resolved(contact: BallContact) -> void:
 
 func _validate_transform() -> void:
 	if is_inside_tree() and not PlayfieldGeometry.has_rigid_transform(global_transform):
-		push_error("Scale or skew is not allowed on Ball.")
+		push_error("Scale or skew is not allowed.")
 
 
 func _sync_motion_parameters() -> void:

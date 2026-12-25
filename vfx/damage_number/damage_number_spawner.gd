@@ -16,18 +16,13 @@ var _next_warning_msec: int = 0
 
 func _ready() -> void:
 	set_process(false)
-	if damage_number_scene == null:
-		push_error("damage_number_scene is not assigned.")
-		return
+	assert(damage_number_scene != null, "damage_number_scene must be assigned.")
 
-	for _index in CAPACITY:
+	for index in CAPACITY:
 		var instance := damage_number_scene.instantiate()
+		if index == 0:
+			assert(instance is DamageNumber, "damage_number_scene must have a DamageNumber root.")
 		var number := instance as DamageNumber
-		if number == null:
-			push_error("damage_number_scene must have a DamageNumber root node.")
-			if instance != null:
-				instance.free()
-			return
 		number.finished.connect(_on_number_finished.bind(number))
 		add_child(number)
 		_available.append(number)
@@ -40,7 +35,7 @@ func _process(_delta: float) -> void:
 
 
 func spawn(damage: float, hit_position: Vector2, knockback_velocity: Vector2) -> void:
-	if damage <= 0.0 or (_available.is_empty() and _active.is_empty()):
+	if damage <= 0.0:
 		return
 
 	var replaces_oldest := _available.is_empty()

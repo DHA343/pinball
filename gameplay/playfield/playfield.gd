@@ -41,7 +41,7 @@ func build() -> void:
 
 	if not PlayfieldGeometry.has_rigid_transform(global_transform):
 		if not Engine.is_editor_hint():
-			push_error("Scale or skew is not allowed on Playfield.")
+			push_error("Scale or skew is not allowed.")
 		return
 
 	var has_bounds := false

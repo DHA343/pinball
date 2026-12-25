@@ -614,7 +614,7 @@ func _handle_boundary_left_press(
 			selection_changed.emit()
 		return true
 
-	# 頂点・辺以外をクリックしたときは選択解除のみ行い、本体ドラッグは標準エディタへ委ねる。
+	# 頂点・辺の選択中は1クリック目を解除のみに使い、未選択時のみ本体ドラッグを標準エディタへ委ねる。
 	if selected_vertex != -1 or selected_edge != -1:
 		selected_vertex = -1
 		selected_edge = -1
