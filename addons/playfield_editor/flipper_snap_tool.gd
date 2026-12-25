@@ -11,11 +11,11 @@ func find_best_candidate(
 	field_to_screen: Transform2D,
 	max_screen_distance: float,
 ) -> Candidate:
-	if playfield == null or flipper == null:
+	if playfield == null or flipper == null or flipper.config == null:
 		return null
 
 	var field_inv := playfield.global_transform.affine_inverse()
-	var root_radius := flipper.root_diameter * 0.5
+	var root_radius := flipper.config.root_diameter * 0.5
 	var local_root_top := Vector2(0.0, -root_radius).rotated(flipper.rotation)
 	var screen_pivot := field_to_screen * raw_field_position
 	var screen_root_top := field_to_screen * (raw_field_position + local_root_top)

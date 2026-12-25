@@ -10,39 +10,19 @@ enum InputSide {
 	RIGHT,
 }
 
-enum ShotMode {
-	PHYSICS,
-	CUSTOM,
-}
-
 const CONTACT_EPSILON: float = 0.0001
 const TIME_EPSILON: float = 1.0e-12
 const CIRCLE_SAMPLES: int = 32
 const TOP_SAMPLE_INDEX: int = 24
 
-@export_group("Shape")
-@export_range(24.0, 320.0, 1.0, "suffix:px") var length: float = 96.0:
+@export var config: FlipperConfig:
 	set(value):
-		if is_equal_approx(length, value):
+		if config == value:
 			return
-		length = value
+		_disconnect_config()
+		config = value
 		if Engine.is_editor_hint() and is_node_ready():
-			_rebuild_hull(false)
-
-@export_range(4.0, 80.0, 1.0, "suffix:px") var root_diameter: float = 36.0:
-	set(value):
-		if is_equal_approx(root_diameter, value):
-			return
-		root_diameter = value
-		if Engine.is_editor_hint() and is_node_ready():
-			_rebuild_hull(false)
-
-@export_range(4.0, 64.0, 1.0, "suffix:px") var tip_diameter: float = 18.0:
-	set(value):
-		if is_equal_approx(tip_diameter, value):
-			return
-		tip_diameter = value
-		if Engine.is_editor_hint() and is_node_ready():
+			_connect_config()
 			_rebuild_hull(false)
 
 @export var mirrored: bool = false:
@@ -53,24 +33,7 @@ const TOP_SAMPLE_INDEX: int = 24
 		if Engine.is_editor_hint() and is_node_ready():
 			_rebuild_hull(false)
 
-@export_group("Motion")
 @export var input_side: InputSide = InputSide.LEFT
-@export_range(0.0, 110.0, 1.0, "suffix:°") var travel: float = 45.0
-@export_range(90.0, 1440.0, 10.0, "suffix:°/s") var raise_speed: float = 720.0
-@export_range(90.0, 1440.0, 10.0, "suffix:°/s") var return_speed: float = 420.0
-
-@export_group("Physics")
-@export_range(0.0, 1.0, 0.01) var restitution: float = 0.5
-
-@export_group("Shot")
-## CUSTOM では上昇打球時の速度と打ち出し角度を根元〜先端の比率で補間して上書きする。
-@export var shot_mode: ShotMode = ShotMode.PHYSICS
-@export_range(0.0, 4800.0, 10.0, "suffix:px/s") var root_speed: float = 1400.0
-@export_range(0.0, 4800.0, 10.0, "suffix:px/s") var tip_speed: float = 2600.0
-## 打面法線からの角度補正。正の値で先端側へ傾ける。
-@export_range(-180.0, 180.0, 0.1, "suffix:°") var root_offset: float = -12.0
-## 打面法線からの角度補正。正の値で先端側へ傾ける。
-@export_range(-180.0, 180.0, 0.1, "suffix:°") var tip_offset: float = 12.0
 
 var angular_velocity: float = 0.0
 
@@ -105,10 +68,12 @@ static func _safe_step(gap: float, closing: float, acceleration: float) -> float
 func _ready() -> void:
 	if Engine.is_editor_hint():
 		set_notify_transform(true)
+		_connect_config()
 		_rebuild_hull(false)
 
 
 func _exit_tree() -> void:
+	_disconnect_config()
 	_clear_collision()
 
 
@@ -126,32 +91,25 @@ func _get_configuration_warnings() -> PackedStringArray:
 	var warnings := PackedStringArray()
 	if is_inside_tree() and not PlayfieldGeometry.has_rigid_transform(global_transform):
 		warnings.append("Scale or skew is not allowed.")
-	if not is_finite(length) or length <= 0.0:
-		warnings.append("Length must be positive.")
-	if not is_finite(root_diameter) or root_diameter <= 0.0:
-		warnings.append("Root diameter must be positive.")
-	if not is_finite(tip_diameter) or tip_diameter <= 0.0:
-		warnings.append("Tip diameter must be positive.")
+	if config == null:
+		warnings.append("Config is required.")
+	elif not config.is_valid():
+		warnings.append("Config has invalid values.")
 	return warnings
 
 
 ## 衝突形状と静止基準姿勢を確定し、補間状態を初期化する。
 func build() -> void:
+	if Engine.is_editor_hint():
+		_connect_config()
 	_rebuild_hull(not Engine.is_editor_hint())
 	if not Engine.is_editor_hint() and is_valid():
 		reset_pose()
 
 
-## パラメータ・凸包・剛体変換が有効であるかを返す。
+## 設定リソース・凸包・剛体変換が有効であるかを返す。
 func is_valid() -> bool:
-	if (
-		not is_finite(length)
-		or length <= 0.0
-		or not is_finite(root_diameter)
-		or root_diameter <= 0.0
-		or not is_finite(tip_diameter)
-		or tip_diameter <= 0.0
-	):
+	if config == null or not config.is_valid():
 		return false
 	if _hull.size() < 3:
 		return false
@@ -315,10 +273,15 @@ func sweep_swing(
 ## 接触辞書と入射速度から、ボールへ適用する ContactResponse を生成して返す。
 func create_contact_response(incoming_velocity: Vector2, contact: Dictionary) -> ContactResponse:
 	var response := ContactResponse.new()
-	if shot_mode == ShotMode.CUSTOM and _is_flip_strike(contact, incoming_velocity):
+	if config == null:
+		return response
+	if (
+		config.shot_mode == FlipperConfig.ShotMode.CUSTOM
+		and _is_flip_strike(contact, incoming_velocity)
+	):
 		var ratio: float = contact.ratio
-		var speed := lerpf(root_speed, tip_speed, ratio)
-		var offset_rad := deg_to_rad(lerpf(root_offset, tip_offset, ratio))
+		var speed := lerpf(config.root_speed, config.tip_speed, ratio)
+		var offset_rad := deg_to_rad(lerpf(config.root_offset, config.tip_offset, ratio))
 		var sign_to_tip := -1.0 if mirrored else 1.0
 		var dir := (contact.normal as Vector2).rotated(offset_rad * sign_to_tip)
 		response.mode = ContactResponse.Mode.LAUNCH
@@ -327,7 +290,7 @@ func create_contact_response(incoming_velocity: Vector2, contact: Dictionary) ->
 		return response
 
 	response.mode = ContactResponse.Mode.BOUNCE
-	response.restitution = restitution
+	response.restitution = config.restitution
 	response.surface_velocity = contact.surface_velocity
 	response.ignore_after_contact = false
 	return response
@@ -363,6 +326,21 @@ func commit_step() -> void:
 		body.force_update_transform()
 
 
+func _on_config_changed() -> void:
+	if Engine.is_editor_hint() and is_inside_tree():
+		_rebuild_hull(false)
+
+
+func _connect_config() -> void:
+	if config != null and not config.changed.is_connected(_on_config_changed):
+		config.changed.connect(_on_config_changed)
+
+
+func _disconnect_config() -> void:
+	if is_instance_valid(config) and config.changed.is_connected(_on_config_changed):
+		config.changed.disconnect(_on_config_changed)
+
+
 func _get_body() -> AnimatableBody2D:
 	return get_node_or_null("Body") as AnimatableBody2D
 
@@ -375,10 +353,10 @@ func _is_flip_strike(contact: Dictionary, incoming_velocity: Vector2) -> bool:
 
 
 func _target_offset(pressed: bool) -> float:
-	if not pressed:
+	if not pressed or config == null:
 		return 0.0
 	var swing_sign := 1.0 if mirrored else -1.0
-	return swing_sign * deg_to_rad(travel)
+	return swing_sign * deg_to_rad(config.travel)
 
 
 func _make_swing(start_offset: float, pressed: bool, duration: float) -> Swing:
@@ -388,7 +366,11 @@ func _make_swing(start_offset: float, pressed: bool, duration: float) -> Swing:
 	swing.target = _target_offset(pressed)
 	swing.raising = pressed
 	swing.duration = duration
-	var speed := deg_to_rad(raise_speed if pressed else return_speed)
+	var speed := (
+		deg_to_rad(config.raise_speed if pressed else config.return_speed)
+		if config != null
+		else 0.0
+	)
 	var diff := swing.target - start_offset
 	if is_zero_approx(diff) or speed <= 0.0:
 		swing.omega = 0.0
@@ -424,29 +406,24 @@ func _rebuild_hull(log_runtime_issues: bool) -> void:
 	_hull = PackedVector2Array()
 	_reach = 0.0
 
-	var params_valid := (
-		is_finite(length)
-		and length > 0.0
-		and is_finite(root_diameter)
-		and root_diameter > 0.0
-		and is_finite(tip_diameter)
-		and tip_diameter > 0.0
-	)
+	var config_valid := config != null and config.is_valid()
 	var rigid_ok := not is_inside_tree() or PlayfieldGeometry.has_rigid_transform(global_transform)
 
-	if params_valid:
+	if config_valid:
 		_hull = _compute_hull()
 		for point in _hull:
 			_reach = maxf(_reach, point.length())
 
 	if log_runtime_issues:
 		if not rigid_ok:
-			push_error("Scale or skew is not allowed on Flipper.")
-		if not params_valid or _hull.size() < 3:
-			push_error("Flipper shape parameters are invalid.")
+			push_error("Scale or skew is not allowed.")
+		if config == null:
+			push_error("Config is required.")
+		elif not config_valid or _hull.size() < 3:
+			push_error("Config has invalid values.")
 
 	var body := _get_body()
-	if params_valid and rigid_ok and _hull.size() >= 3 and is_instance_valid(body):
+	if config_valid and rigid_ok and _hull.size() >= 3 and is_instance_valid(body):
 		_shape_owner_id = body.create_shape_owner(body)
 		_hull_shape = ConvexPolygonShape2D.new()
 		_hull_shape.points = _hull
@@ -458,10 +435,10 @@ func _rebuild_hull(log_runtime_issues: bool) -> void:
 
 
 func _compute_hull() -> PackedVector2Array:
-	var root_radius := root_diameter * 0.5
-	var tip_radius := tip_diameter * 0.5
+	var root_radius := config.root_diameter * 0.5
+	var tip_radius := config.tip_diameter * 0.5
 	var dir_x := -1.0 if mirrored else 1.0
-	var tip_x := dir_x * length
+	var tip_x := dir_x * config.length
 	var tip_center := Vector2(tip_x, tip_radius - root_radius)
 
 	# 静止時上面の2端点を厳密に y = -root_radius に置き、両端円のサンプル点と凸包を取る。
@@ -530,6 +507,7 @@ func _build_contact(
 	var local_point: Vector2 = nearest.point
 	var world_point := pose * local_point
 	var along := -local_point.x if mirrored else local_point.x
+	var length := config.length if config != null else 1.0
 	return {
 		"flipper": self,
 		"raising": raising,

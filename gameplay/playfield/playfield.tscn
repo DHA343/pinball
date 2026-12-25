@@ -1,12 +1,13 @@
-[gd_scene load_steps=15 format=3 uid="uid://pmum1c8lc28c"]
+[gd_scene format=3 uid="uid://pmum1c8lc28c"]
 
 [ext_resource type="Script" uid="uid://bt6yaequyn22l" path="res://gameplay/playfield/playfield.gd" id="1_playfield"]
 [ext_resource type="PackedScene" path="res://gameplay/playfield/boundary/boundary.tscn" id="2_boundary"]
-[ext_resource type="Script" path="res://gameplay/playfield/boundary/boundary_vertex.gd" id="3_vertex"]
+[ext_resource type="Script" uid="uid://c133mcwir3h7w" path="res://gameplay/playfield/boundary/boundary_vertex.gd" id="3_vertex"]
 [ext_resource type="PackedScene" path="res://gameplay/playfield/flippers/flipper.tscn" id="4_flipper"]
 [ext_resource type="PackedScene" path="res://gameplay/playfield/bumpers/bumper.tscn" id="5_bumper"]
 [ext_resource type="PackedScene" path="res://gameplay/playfield/drains/drain.tscn" id="6_drain"]
 [ext_resource type="Resource" path="res://gameplay/playfield/low_bounce_surface.tres" id="7_low_bounce"]
+[ext_resource type="Resource" uid="uid://d4e5b03yqutn3" path="res://gameplay/playfield/flippers/default_flipper_config.tres" id="7_w1sm7"]
 
 [sub_resource type="Resource" id="Vertex_0"]
 script = ExtResource("3_vertex")
@@ -53,34 +54,20 @@ script = ExtResource("1_playfield")
 [node name="Boundary" parent="." unique_id=438221068 instance=ExtResource("2_boundary")]
 vertices = Array[ExtResource("3_vertex")]([SubResource("Vertex_0"), SubResource("Vertex_1"), SubResource("Vertex_2"), SubResource("Vertex_3"), SubResource("Vertex_4"), SubResource("Vertex_5"), SubResource("Vertex_6"), SubResource("Vertex_7")])
 
-[node name="Drain" parent="." instance=ExtResource("6_drain")]
+[node name="Drain" parent="." unique_id=689062758 instance=ExtResource("6_drain")]
 position = Vector2(0, 1044)
-width = 84.0
 
-[node name="LeftFlipper" parent="." instance=ExtResource("4_flipper")]
+[node name="LeftFlipper" parent="." unique_id=2130602357 instance=ExtResource("4_flipper")]
 position = Vector2(-301.78024, 1014.1591)
-rotation = 0.18325957
-length = 260.8682
-root_diameter = 36.0
-tip_diameter = 18.0
-input_side = 0
-travel = 18.0
-raise_speed = 600.0
-return_speed = 420.0
-restitution = 0.1
+rotation = 0.18325958
+config = ExtResource("7_w1sm7")
 
-[node name="RightFlipper" parent="." instance=ExtResource("4_flipper")]
+[node name="RightFlipper" parent="." unique_id=75771180 instance=ExtResource("4_flipper")]
 position = Vector2(301.78024, 1014.1591)
-rotation = -0.18325957
-length = 260.8682
-root_diameter = 36.0
-tip_diameter = 18.0
+rotation = -0.18325958
+config = ExtResource("7_w1sm7")
 mirrored = true
 input_side = 1
-travel = 18.0
-raise_speed = 600.0
-return_speed = 420.0
-restitution = 0.1
 
 [node name="Bumper" parent="." unique_id=883842341 instance=ExtResource("5_bumper")]
 position = Vector2(-255, 282)

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="FlipperConfig" format=3 uid="uid://d4e5b03yqutn3"]
+
+[ext_resource type="Script" uid="uid://c6ara1pyp8s4q" path="res://gameplay/playfield/flippers/flipper_config.gd" id="1_config"]
+
+[resource]
+script = ExtResource("1_config")
+length = 250.0
+root_diameter = 40.0
+travel = 18.0
+raise_speed = 600.0
+restitution = 0.1
+shot_mode = 1
+root_offset = -20.0
+tip_offset = 20.0

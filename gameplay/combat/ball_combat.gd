@@ -133,9 +133,9 @@ func _apply_contact_event(record: RecordedContact, frame_delta: float) -> void:
 	var contact := record.contact
 	var flipper := contact.collider as Flipper
 	var passive_rebound := 0.0
-	if flipper != null:
+	if flipper != null and flipper.config != null:
 		passive_rebound = (
-			maxf(0.0, -contact.velocity_before.dot(contact.normal)) * flipper.restitution
+			maxf(0.0, -contact.velocity_before.dot(contact.normal)) * flipper.config.restitution
 		)
 	var is_flip_shot := (
 		flipper != null

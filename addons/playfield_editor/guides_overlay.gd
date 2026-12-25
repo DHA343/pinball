@@ -223,9 +223,9 @@ func _draw_flipper_guide(
 		screen_hull.append(screen_hull[0])
 		overlay.draw_polyline(screen_hull, color, 2.0 * scale, true)
 
-		if is_selected and flipper.travel > 0.0:
+		if is_selected and flipper.config != null and flipper.config.travel > 0.0:
 			var swing_sign := 1.0 if flipper.mirrored else -1.0
-			var swing_angle := swing_sign * deg_to_rad(flipper.travel)
+			var swing_angle := swing_sign * deg_to_rad(flipper.config.travel)
 			var raised_hull := PackedVector2Array()
 			for pt in hull:
 				raised_hull.append(view * pt.rotated(swing_angle))
