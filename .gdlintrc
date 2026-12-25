@@ -3,3 +3,5 @@ disable:
   - max-public-methods
   - max-file-lines
   - function-arguments-number
+  - no-else-return
+  - no-elif-return
