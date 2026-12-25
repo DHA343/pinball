@@ -1,0 +1,54 @@
+[gd_scene format=3 uid="uid://dnefu5dgrglyh"]
+
+[ext_resource type="Script" uid="uid://btyondkxjbsmk" path="res://rendering/perspective/perspective_view.gd" id="1_perspective_view"]
+
+[sub_resource type="Environment" id="Environment_stage"]
+resource_local_to_scene = true
+background_mode = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_board"]
+resource_local_to_scene = true
+cull_mode = 2
+shading_mode = 0
+texture_filter = 5
+texture_repeat = false
+
+[sub_resource type="QuadMesh" id="QuadMesh_board"]
+resource_local_to_scene = true
+
+[node name="PerspectiveView" type="Node" unique_id=1544464609]
+script = ExtResource("1_perspective_view")
+tilt_angle_deg = 12.0
+overscan_scale = 1.2
+
+[node name="BoardViewport" type="SubViewport" parent="." unique_id=1925459288]
+disable_3d = true
+use_hdr_2d = true
+render_target_update_mode = 0
+
+[node name="StageViewport" type="SubViewport" parent="." unique_id=243183408]
+own_world_3d = true
+use_hdr_2d = true
+render_target_update_mode = 0
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="StageViewport" unique_id=529047049]
+environment = SubResource("Environment_stage")
+
+[node name="BoardMesh" type="MeshInstance3D" parent="StageViewport" unique_id=1919479302]
+material_override = SubResource("StandardMaterial3D_board")
+mesh = SubResource("QuadMesh_board")
+
+[node name="Camera3D" type="Camera3D" parent="StageViewport" unique_id=273227808]
+far = 100.0
+
+[node name="OutputLayer" type="CanvasLayer" parent="." unique_id=1687709632]
+visible = false
+
+[node name="OutputRect" type="TextureRect" parent="OutputLayer" unique_id=1371318732]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1

@@ -5,7 +5,6 @@
 [resource]
 script = ExtResource("1_config")
 length = 250.0
-root_diameter = 40.0
 travel = 18.0
 raise_speed = 600.0
 restitution = 0.1

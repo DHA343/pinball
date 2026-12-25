@@ -52,6 +52,10 @@
 
 ## gameplay/session/
 - 0011-ContactResponseによるボール接触応答の分離とFlipperレイヤー独立.md
+- 0012-2D盤面の拡張SubViewportと3D平面板による斜め投影.md
+
+## rendering/perspective/
+- 0012-2D盤面の拡張SubViewportと3D平面板による斜め投影.md
 
 ## rendering/post_processing/
 - 0005-拡大後のCRT適用とBloomの同フレーム再描画.md

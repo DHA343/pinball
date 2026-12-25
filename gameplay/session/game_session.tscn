@@ -6,6 +6,7 @@
 [ext_resource type="Script" uid="uid://c5kwg1yvfye3h" path="res://gameplay/combat/ball_combat.gd" id="4_ball_combat"]
 [ext_resource type="Script" uid="uid://bsop2brtcjspr" path="res://audio/world_sound_output.gd" id="5_audio"]
 [ext_resource type="PackedScene" uid="uid://1cph7125gclc" path="res://rendering/post_processing/post_processing.tscn" id="6_post"]
+[ext_resource type="PackedScene" path="res://rendering/perspective/perspective_view.tscn" id="32_perspective"]
 [ext_resource type="Resource" path="res://gameplay/balls/ball_hit_cue.tres" id="7_ball_hit_sound"]
 [ext_resource type="PackedScene" path="res://gameplay/enemies/enemy.tscn" id="9_enemy"]
 [ext_resource type="Script" uid="uid://b7xtycwrc5lgt" path="res://gameplay/enemies/enemy_spawn_area.gd" id="10_spawn_area"]
@@ -66,11 +67,12 @@ hit_sound = ExtResource("7_ball_hit_sound")
 [node name="WorldSoundOutput" type="Node2D" parent="." unique_id=850030289]
 script = ExtResource("5_audio")
 
+[node name="PerspectiveView" parent="." instance=ExtResource("32_perspective")]
+
 [node name="PostProcessing" parent="." unique_id=83329764 instance=ExtResource("6_post")]
 
-[node name="DamageNumbers" type="CanvasLayer" parent="." unique_id=62790579]
-layer = 199
-follow_viewport_enabled = true
+[node name="DamageNumbers" type="Node2D" parent="." unique_id=62790579]
+z_index = 50
 
 [node name="Spawner" type="Node2D" parent="DamageNumbers" unique_id=1047220906]
 script = ExtResource("29_numbers")

@@ -37,3 +37,4 @@
 - 基準解像度は 1920×1080、ストレッチモードは `canvas_items`、デフォルトのテクスチャフィルタは Nearest。
 - 2D HDR は有効。
 - 論理上の描画順は `rendering/render_layers.gd` の `RenderLayers` 定数で管理する。
+- 実行時は Layer 0 の 2D 盤面を `PerspectiveView`（拡張 `SubViewport` ＋ 3D 平面板）で斜め視点へ投影して Layer 1 へ出力し、その後段で `PostProcessing` を適用する。エディタ上は真上の 2D 表示を維持する。
