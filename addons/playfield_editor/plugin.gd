@@ -3,7 +3,7 @@ extends EditorPlugin
 ## Playfield 要素の頂点編集・フリッパー壁接続スナップ・左右対称スナップ・暗幕ガイドを提供するプラグイン。
 
 const Settings = preload("res://addons/playfield_editor/editor_settings.gd")
-const BoundaryBottomBar = preload("res://addons/playfield_editor/boundary_bottom_bar.gd")
+const BoundaryEditPanel = preload("res://addons/playfield_editor/boundary_edit_panel.gd")
 const VertexEditTool = preload("res://addons/playfield_editor/vertex_edit_tool.gd")
 const FlipperSnapTool = preload("res://addons/playfield_editor/flipper_snap_tool.gd")
 const SymmetrySnapTool = preload("res://addons/playfield_editor/symmetry_snap_tool.gd")
@@ -16,13 +16,13 @@ var _symmetry_snap: SymmetrySnapTool = SymmetrySnapTool.new()
 var _guides_overlay: GuidesOverlay = GuidesOverlay.new()
 
 var _guides_button: Button
-var _bottom_bar: BoundaryBottomBar
+var _floating_panel: BoundaryEditPanel
 
 var _scene_root: Node
 var _playfield: Playfield
 var _selected_target: Node2D
 var _canvas_active: bool = true
-var _guides_toggled_on: bool = false
+var _guides_toggled_on: bool = true
 
 var _watching_node_drag: bool = false
 var _dragged_node: Node2D
@@ -51,18 +51,14 @@ func _enter_tree() -> void:
 	_guides_button = Button.new()
 	_guides_button.text = "Guides"
 	_guides_button.toggle_mode = true
-	_guides_button.tooltip_text = "Always show Playfield Editor dim veil and guides."
+	_guides_button.button_pressed = _guides_toggled_on
+	_guides_button.theme_type_variation = &"FlatMenuButton"
+	var base_control := EditorInterface.get_base_control()
+	if base_control != null:
+		_guides_button.icon = base_control.get_theme_icon(&"GuiVisibilityVisible", &"EditorIcons")
+	_guides_button.tooltip_text = "Toggle Playfield Editor dim veil and guides."
 	_guides_button.toggled.connect(_on_guides_toggled)
 	add_control_to_container(EditorPlugin.CONTAINER_CANVAS_EDITOR_MENU, _guides_button)
-
-	_bottom_bar = BoundaryBottomBar.new()
-	_bottom_bar.visible = false
-	_bottom_bar.corner_radius_committed.connect(_vertex_tool.commit_boundary_corner_radius)
-	_bottom_bar.remove_vertex_requested.connect(_vertex_tool.remove_boundary_vertex)
-	_bottom_bar.edge_bulge_committed.connect(_vertex_tool.commit_boundary_edge_bulge)
-	_bottom_bar.edge_open_committed.connect(_vertex_tool.commit_boundary_edge_open)
-	_bottom_bar.edge_surface_committed.connect(_vertex_tool.commit_boundary_edge_surface)
-	add_control_to_container(EditorPlugin.CONTAINER_CANVAS_EDITOR_BOTTOM, _bottom_bar)
 
 	set_force_draw_over_forwarding_enabled()
 	scene_changed.connect(_on_scene_changed)
@@ -108,10 +104,9 @@ func _exit_tree() -> void:
 		_guides_button.free()
 		_guides_button = null
 
-	if _bottom_bar != null:
-		remove_control_from_container(EditorPlugin.CONTAINER_CANVAS_EDITOR_BOTTOM, _bottom_bar)
-		_bottom_bar.free()
-		_bottom_bar = null
+	if is_instance_valid(_floating_panel):
+		_floating_panel.queue_free()
+	_floating_panel = null
 
 
 func _handles(object: Object) -> bool:
@@ -120,6 +115,14 @@ func _handles(object: Object) -> bool:
 
 func _forward_canvas_gui_input(event: InputEvent) -> bool:
 	if not _canvas_active or not _has_editable_scene():
+		return false
+
+	if (
+		event is InputEventMouse
+		and is_instance_valid(_floating_panel)
+		and _floating_panel.visible
+		and _floating_panel.get_rect().has_point((event as InputEventMouse).position)
+	):
 		return false
 
 	var viewport_to_screen := EditorInterface.get_editor_viewport_2d().global_canvas_transform
@@ -136,39 +139,43 @@ func _forward_canvas_gui_input(event: InputEvent) -> bool:
 
 
 func _forward_canvas_force_draw_over_viewport(overlay: Control) -> void:
+	_ensure_floating_panel(overlay)
 	if not _canvas_active or not _has_editable_scene():
 		return
-	if not _should_draw_guides():
-		return
 
-	var symmetry_markers := PackedVector2Array()
-	var has_sym_snap := false
-	var sym_snap_pos := Vector2.ZERO
+	if _should_draw_guides():
+		var symmetry_markers := PackedVector2Array()
+		var has_sym_snap := false
+		var sym_snap_pos := Vector2.ZERO
 
-	if _vertex_tool.is_dragging():
-		symmetry_markers = _vertex_tool.symmetry_markers_field
-		has_sym_snap = _vertex_tool.active_symmetry_snap
-		sym_snap_pos = _vertex_tool.active_symmetry_target
-	elif _node_drag_moved and _active_node_symmetry != null:
-		symmetry_markers = _active_node_symmetry.markers_field
-		has_sym_snap = _active_edge_snap == null and _active_node_symmetry.has_snap
-		sym_snap_pos = _active_node_symmetry.snapped_field_position
+		if _vertex_tool.is_dragging():
+			symmetry_markers = _vertex_tool.symmetry_markers_field
+			has_sym_snap = _vertex_tool.active_symmetry_snap
+			sym_snap_pos = _vertex_tool.active_symmetry_target
+		elif _node_drag_moved and _active_node_symmetry != null:
+			symmetry_markers = _active_node_symmetry.markers_field
+			has_sym_snap = _active_edge_snap == null and _active_node_symmetry.has_snap
+			sym_snap_pos = _active_node_symmetry.snapped_field_position
 
-	(
-		_guides_overlay
-		. draw(
-			overlay,
-			_settings.dim_opacity,
-			_playfield,
-			_collect_targets(),
-			_selected_target,
-			_vertex_tool,
-			_active_edge_snap if _node_drag_moved else null,
-			symmetry_markers,
-			has_sym_snap,
-			sym_snap_pos,
+		(
+			_guides_overlay
+			. draw(
+				overlay,
+				_settings.dim_opacity,
+				_playfield,
+				_collect_targets(),
+				_selected_target,
+				_vertex_tool,
+				_active_edge_snap if _node_drag_moved else null,
+				symmetry_markers,
+				has_sym_snap,
+				sym_snap_pos,
+			)
 		)
-	)
+
+	var drag_coord := _resolve_drag_coordinate_info()
+	if not drag_coord.is_empty():
+		_guides_overlay.draw_drag_coordinates(overlay, drag_coord.position as Vector2)
 
 
 func _on_editor_settings_changed() -> void:
@@ -196,7 +203,7 @@ func _on_main_screen_changed(screen_name: String) -> void:
 		_clear_node_drag_watch()
 		_vertex_tool.cancel_drag()
 	_update_toolbar_visibility()
-	_sync_bottom_bar()
+	_sync_boundary_ui()
 	update_overlays()
 
 
@@ -214,23 +221,23 @@ func _on_selection_changed() -> void:
 	else:
 		_vertex_tool.set_target(null)
 
-	_sync_bottom_bar()
+	_sync_boundary_ui()
 	update_overlays()
 
 
 func _on_undo_redo_version_changed() -> void:
 	_vertex_tool.validate_selection()
-	_sync_bottom_bar()
+	_sync_boundary_ui()
 	update_overlays()
 
 
 func _on_vertex_selection_changed() -> void:
-	_sync_bottom_bar()
+	_sync_boundary_ui()
 	update_overlays()
 
 
 func _on_vertex_edit_committed() -> void:
-	_sync_bottom_bar()
+	_sync_boundary_ui()
 	update_overlays()
 
 
@@ -267,9 +274,20 @@ func _collect_targets() -> Array[Node2D]:
 
 
 func _should_draw_guides() -> bool:
-	if _guides_toggled_on:
-		return true
-	return _selected_target != null
+	return _guides_toggled_on
+
+
+func _resolve_drag_coordinate_info() -> Dictionary:
+	if _vertex_tool.is_dragging():
+		return _vertex_tool.get_dragged_vertex_info(_playfield)
+	if _node_drag_moved and is_instance_valid(_dragged_node) and _playfield != null:
+		var pos := _dragged_node.position
+		if _active_edge_snap != null:
+			pos = _active_edge_snap.position
+		elif _active_node_symmetry != null and _active_node_symmetry.has_snap:
+			pos = _active_node_symmetry.snapped_field_position
+		return {"position": pos}
+	return {}
 
 
 func _update_toolbar_visibility() -> void:
@@ -277,20 +295,34 @@ func _update_toolbar_visibility() -> void:
 		_guides_button.visible = _canvas_active and _has_editable_scene()
 
 
-func _sync_bottom_bar() -> void:
-	if _bottom_bar == null:
+func _ensure_floating_panel(overlay: Control) -> void:
+	if is_instance_valid(_floating_panel) or overlay == null:
 		return
-	if _canvas_active and _selected_target is Boundary:
-		(
-			_bottom_bar
-			. sync_state(
-				_selected_target as Boundary,
-				_vertex_tool.selected_vertex,
-				_vertex_tool.selected_edge,
-			)
-		)
-	else:
-		_bottom_bar.sync_state(null, -1, -1)
+	var margin := roundi(12.0 * EditorInterface.get_editor_scale())
+	_floating_panel = BoundaryEditPanel.new()
+	_floating_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_floating_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_floating_panel.grow_vertical = Control.GROW_DIRECTION_END
+	_floating_panel.offset_right = -margin
+	_floating_panel.offset_top = margin
+	_connect_boundary_panel(_floating_panel)
+	overlay.add_child(_floating_panel)
+	_sync_boundary_ui()
+
+
+func _connect_boundary_panel(panel: BoundaryEditPanel) -> void:
+	panel.corner_radius_committed.connect(_vertex_tool.commit_boundary_corner_radius)
+	panel.remove_vertex_requested.connect(_vertex_tool.remove_boundary_vertex)
+	panel.edge_bulge_committed.connect(_vertex_tool.commit_boundary_edge_bulge)
+	panel.edge_open_committed.connect(_vertex_tool.commit_boundary_edge_open)
+	panel.edge_surface_committed.connect(_vertex_tool.commit_boundary_edge_surface)
+
+
+func _sync_boundary_ui() -> void:
+	if not is_instance_valid(_floating_panel):
+		return
+	var boundary := _selected_target as Boundary if _canvas_active else null
+	_floating_panel.sync_state(boundary, _vertex_tool.selected_vertex, _vertex_tool.selected_edge)
 
 
 func _observe_native_node_drag(event: InputEvent, viewport_to_screen: Transform2D) -> void:

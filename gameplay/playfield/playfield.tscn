@@ -7,43 +7,43 @@
 [ext_resource type="PackedScene" path="res://gameplay/playfield/bumpers/bumper.tscn" id="5_bumper"]
 [ext_resource type="PackedScene" path="res://gameplay/playfield/drains/drain.tscn" id="6_drain"]
 [ext_resource type="Resource" path="res://gameplay/playfield/low_bounce_surface.tres" id="7_low_bounce"]
-[ext_resource type="Resource" uid="uid://d4e5b03yqutn3" path="res://gameplay/playfield/flippers/default_flipper_config.tres" id="7_w1sm7"]
+[ext_resource type="PackedScene" path="res://gameplay/playfield/blocks/block.tscn" id="8_w1sm7"]
 
-[sub_resource type="Resource" id="Vertex_0"]
+[sub_resource type="Resource" id="Resource_w1sm7"]
 script = ExtResource("3_vertex")
 position = Vector2(-42, 1044)
 open = true
 
-[sub_resource type="Resource" id="Vertex_1"]
+[sub_resource type="Resource" id="Resource_68xyd"]
 script = ExtResource("3_vertex")
 position = Vector2(-298.5, 996.4605)
 surface = ExtResource("7_low_bounce")
 
-[sub_resource type="Resource" id="Vertex_2"]
+[sub_resource type="Resource" id="Resource_jr1va"]
 script = ExtResource("3_vertex")
 position = Vector2(-478.5, 963.0995)
 
-[sub_resource type="Resource" id="Vertex_3"]
+[sub_resource type="Resource" id="Resource_pmlrs"]
 script = ExtResource("3_vertex")
 position = Vector2(-478.5, 0)
 corner_radius = 63.0
 
-[sub_resource type="Resource" id="Vertex_4"]
+[sub_resource type="Resource" id="Resource_yrdbx"]
 script = ExtResource("3_vertex")
 position = Vector2(478.5, 0)
 corner_radius = 63.0
 
-[sub_resource type="Resource" id="Vertex_5"]
+[sub_resource type="Resource" id="Resource_gmxs7"]
 script = ExtResource("3_vertex")
 position = Vector2(478.5, 963.0995)
 surface = ExtResource("7_low_bounce")
 
-[sub_resource type="Resource" id="Vertex_6"]
+[sub_resource type="Resource" id="Resource_cfp5j"]
 script = ExtResource("3_vertex")
 position = Vector2(298.5, 996.4605)
 open = true
 
-[sub_resource type="Resource" id="Vertex_7"]
+[sub_resource type="Resource" id="Resource_01n48"]
 script = ExtResource("3_vertex")
 position = Vector2(42, 1044)
 open = true
@@ -52,7 +52,7 @@ open = true
 script = ExtResource("1_playfield")
 
 [node name="Boundary" parent="." unique_id=438221068 instance=ExtResource("2_boundary")]
-vertices = Array[ExtResource("3_vertex")]([SubResource("Vertex_0"), SubResource("Vertex_1"), SubResource("Vertex_2"), SubResource("Vertex_3"), SubResource("Vertex_4"), SubResource("Vertex_5"), SubResource("Vertex_6"), SubResource("Vertex_7")])
+vertices = Array[ExtResource("3_vertex")]([SubResource("Resource_w1sm7"), SubResource("Resource_68xyd"), SubResource("Resource_jr1va"), SubResource("Resource_pmlrs"), SubResource("Resource_yrdbx"), SubResource("Resource_gmxs7"), SubResource("Resource_cfp5j"), SubResource("Resource_01n48")])
 
 [node name="Drain" parent="." unique_id=689062758 instance=ExtResource("6_drain")]
 position = Vector2(0, 1044)
@@ -60,12 +60,10 @@ position = Vector2(0, 1044)
 [node name="LeftFlipper" parent="." unique_id=2130602357 instance=ExtResource("4_flipper")]
 position = Vector2(-301.78024, 1014.1591)
 rotation = 0.18325958
-config = ExtResource("7_w1sm7")
 
 [node name="RightFlipper" parent="." unique_id=75771180 instance=ExtResource("4_flipper")]
 position = Vector2(301.78024, 1014.1591)
 rotation = -0.18325958
-config = ExtResource("7_w1sm7")
 mirrored = true
 input_side = 1
 
@@ -80,3 +78,7 @@ radius = 54.0
 [node name="Bumper3" parent="." unique_id=1694713747 instance=ExtResource("5_bumper")]
 position = Vector2(0, 468)
 radius = 60.0
+
+[node name="Block" parent="." unique_id=782867780 instance=ExtResource("8_w1sm7")]
+position = Vector2(0, 16)
+vertices = PackedVector2Array(-64, -16, 64, -16, 0, 112)

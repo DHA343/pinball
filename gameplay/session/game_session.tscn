@@ -6,7 +6,6 @@
 [ext_resource type="Script" uid="uid://c5kwg1yvfye3h" path="res://gameplay/combat/ball_combat.gd" id="4_ball_combat"]
 [ext_resource type="Script" uid="uid://bsop2brtcjspr" path="res://audio/world_sound_output.gd" id="5_audio"]
 [ext_resource type="PackedScene" uid="uid://1cph7125gclc" path="res://rendering/post_processing/post_processing.tscn" id="6_post"]
-[ext_resource type="PackedScene" path="res://rendering/perspective/perspective_view.tscn" id="32_perspective"]
 [ext_resource type="Resource" path="res://gameplay/balls/ball_hit_cue.tres" id="7_ball_hit_sound"]
 [ext_resource type="PackedScene" path="res://gameplay/enemies/enemy.tscn" id="9_enemy"]
 [ext_resource type="Script" uid="uid://b7xtycwrc5lgt" path="res://gameplay/enemies/enemy_spawn_area.gd" id="10_spawn_area"]
@@ -18,6 +17,7 @@
 [ext_resource type="Script" uid="uid://cnksh2shqqm2j" path="res://vfx/damage_number/damage_number_spawner.gd" id="29_numbers"]
 [ext_resource type="PackedScene" path="res://vfx/damage_number/damage_number.tscn" id="30_number"]
 [ext_resource type="Script" uid="uid://b2vmsfy0r20hs" path="res://debug/debug_collision_overlay.gd" id="31_collision_overlay"]
+[ext_resource type="PackedScene" uid="uid://dnefu5dgrglyh" path="res://rendering/perspective/perspective_view.tscn" id="32_perspective"]
 
 [node name="GameSession" type="Node2D" unique_id=2043606413]
 script = ExtResource("1_main")
@@ -67,7 +67,7 @@ hit_sound = ExtResource("7_ball_hit_sound")
 [node name="WorldSoundOutput" type="Node2D" parent="." unique_id=850030289]
 script = ExtResource("5_audio")
 
-[node name="PerspectiveView" parent="." instance=ExtResource("32_perspective")]
+[node name="PerspectiveView" parent="." unique_id=1516164276 instance=ExtResource("32_perspective")]
 
 [node name="PostProcessing" parent="." unique_id=83329764 instance=ExtResource("6_post")]
 

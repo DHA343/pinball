@@ -41,6 +41,35 @@ var _drag_start_block_vertices: PackedVector2Array
 var _drag_modified: bool = false
 
 
+## ドラッグ中の頂点（Boundary / Block）の表示用座標を返す。非ドラッグ時は空辞書を返す。
+func get_dragged_vertex_info(playfield: Playfield) -> Dictionary:
+	if not is_instance_valid(target_node) or selected_vertex < 0:
+		return {}
+	if _drag_mode == DragMode.BOUNDARY_VERTEX and target_node is Boundary:
+		var boundary := target_node as Boundary
+		if selected_vertex >= boundary.vertices.size():
+			return {}
+		var vertex := boundary.vertices[selected_vertex]
+		if vertex == null:
+			return {}
+		var current_pos := (
+			playfield.to_local(boundary.to_global(vertex.position))
+			if playfield != null
+			else vertex.position
+		)
+		return {"position": current_pos}
+	if _drag_mode == DragMode.BLOCK_VERTEX and target_node is Block:
+		var block := target_node as Block
+		if selected_vertex >= block.vertices.size():
+			return {}
+		var local_pt := block_display_local_point(block, selected_vertex)
+		var current_pos := (
+			playfield.to_local(block.to_global(local_pt)) if playfield != null else local_pt
+		)
+		return {"position": current_pos}
+	return {}
+
+
 ## 編集対象ノード（Boundary または Block、対象外なら null）を切り替える。
 func set_target(node: Node2D) -> void:
 	if target_node == node:

@@ -7,6 +7,7 @@ const VertexEditTool = preload("res://addons/playfield_editor/vertex_edit_tool.g
 const FlipperSnapTool = preload("res://addons/playfield_editor/flipper_snap_tool.gd")
 
 const COLOR_AXIS: Color = Color(0.75, 0.84, 0.92, 0.35)
+const COLOR_AXIS_TEXT: Color = Color(0.75, 0.84, 0.92, 0.65)
 const COLOR_WALL: Color = Color("#78c5d6")
 const COLOR_OPEN_EDGE: Color = Color("#64e4a4")
 const COLOR_BLOCK: Color = Color("#86b8d8")
@@ -18,6 +19,8 @@ const COLOR_SNAP_PREVIEW: Color = Color("#54f0c4")
 const COLOR_SYMMETRY: Color = Color(0.95, 0.72, 1.0, 0.85)
 const COLOR_HANDLE_FILL: Color = Color("#f5f6f7")
 const COLOR_HANDLE_BORDER: Color = Color("#171a20")
+const COLOR_COORD_TEXT: Color = Color("#f2f5f9")
+const COLOR_COORD_SHADOW: Color = Color(0.0, 0.0, 0.0, 0.7)
 
 
 ## オーバーレイ全面の暗幕と対象要素群・選択ハンドル・スナッププレビューを描画する。
@@ -46,7 +49,7 @@ func draw(
 	var scale := EditorInterface.get_editor_scale()
 
 	if playfield != null:
-		_draw_symmetry_axis(overlay, playfield, viewport_to_screen, scale)
+		_draw_axes_and_ticks(overlay, playfield, viewport_to_screen, scale)
 
 	for item in targets:
 		if not is_instance_valid(item) or not item.is_visible_in_tree():
@@ -86,7 +89,43 @@ func draw(
 			_draw_edge_snap_preview(overlay, field_to_screen, edge_snap_candidate, scale)
 
 
-func _draw_symmetry_axis(
+## ドラッグ中の現在座標をビューポート右下（スクロールバー内側）へ透明テキストで描画する。
+func draw_drag_coordinates(overlay: Control, position_coord: Vector2) -> void:
+	var scale := EditorInterface.get_editor_scale()
+	var font := overlay.get_theme_font(&"main", &"EditorFonts")
+	if font == null:
+		font = overlay.get_theme_font(&"font", &"Label")
+	if font == null:
+		font = ThemeDB.fallback_font
+	var font_size := overlay.get_theme_font_size(&"main_size", &"EditorFonts")
+	if font_size <= 0:
+		font_size = overlay.get_theme_font_size(&"font_size", &"Label")
+
+	var right_inset := 0.0
+	var bottom_inset := 0.0
+	for child in overlay.get_children():
+		if child is VScrollBar and (child as VScrollBar).visible:
+			right_inset = maxf(right_inset, (child as VScrollBar).size.x)
+		elif child is HScrollBar and (child as HScrollBar).visible:
+			bottom_inset = maxf(bottom_inset, (child as HScrollBar).size.y)
+
+	var text := (
+		"位置: (%s, %s) px"
+		% [_format_coord_value(position_coord.x), _format_coord_value(position_coord.y)]
+	)
+	var text_width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var margin := 10.0 * scale
+	var baseline := Vector2(
+		maxf(margin, overlay.size.x - right_inset - margin - text_width),
+		maxf(
+			margin + font.get_ascent(font_size),
+			overlay.size.y - bottom_inset - margin - font.get_descent(font_size),
+		),
+	)
+	_draw_overlay_text(overlay, baseline, font, font_size, text)
+
+
+func _draw_axes_and_ticks(
 	overlay: Control,
 	playfield: Playfield,
 	viewport_to_screen: Transform2D,
@@ -102,11 +141,16 @@ func _draw_symmetry_axis(
 		inv * Vector2(0.0, overlay.size.y),
 		inv * overlay.size,
 	]
+	var min_x := INF
+	var max_x := -INF
 	var min_y := INF
 	var max_y := -INF
 	for pt: Vector2 in corners:
+		min_x = minf(min_x, pt.x)
+		max_x = maxf(max_x, pt.x)
 		min_y = minf(min_y, pt.y)
 		max_y = maxf(max_y, pt.y)
+
 	(
 		overlay
 		. draw_dashed_line(
@@ -115,6 +159,96 @@ func _draw_symmetry_axis(
 			COLOR_AXIS,
 			1.2 * scale,
 			8.0 * scale,
+		)
+	)
+	(
+		overlay
+		. draw_dashed_line(
+			field_to_screen * Vector2(min_x, 0.0),
+			field_to_screen * Vector2(max_x, 0.0),
+			COLOR_AXIS,
+			1.2 * scale,
+			8.0 * scale,
+		)
+	)
+
+	var step := _choose_axis_tick_step(field_to_screen, scale)
+	var font := overlay.get_theme_font(&"font", &"Label")
+	if font == null:
+		font = ThemeDB.fallback_font
+	var font_size := maxi(10, roundi(10.5 * scale))
+	var tick_half := 4.0 * scale
+	var label_gap := 6.0 * scale
+	var ascent := font.get_ascent(font_size)
+
+	var tick_x := Vector2(tick_half, 0.0)
+	var tick_y := Vector2(0.0, tick_half)
+
+	var start_y := int(floor(min_y / float(step))) * step
+	var end_y := int(ceil(max_y / float(step))) * step
+	var y_val := start_y
+	while y_val <= end_y:
+		var pt := field_to_screen * Vector2(0.0, float(y_val))
+		if pt.y >= -20.0 * scale and pt.y <= overlay.size.y + 20.0 * scale:
+			overlay.draw_line(pt - tick_x, pt + tick_x, COLOR_AXIS_TEXT, 1.2 * scale)
+			var text := str(y_val)
+			var baseline := Vector2(pt.x + label_gap, pt.y + ascent * 0.35)
+			_draw_axis_label(overlay, baseline, font, font_size, text)
+		y_val += step
+
+	var start_x := int(floor(min_x / float(step))) * step
+	var end_x := int(ceil(max_x / float(step))) * step
+	var x_val := start_x
+	while x_val <= end_x:
+		if x_val != 0:
+			var pt := field_to_screen * Vector2(float(x_val), 0.0)
+			if pt.x >= -40.0 * scale and pt.x <= overlay.size.x + 40.0 * scale:
+				overlay.draw_line(pt - tick_y, pt + tick_y, COLOR_AXIS_TEXT, 1.2 * scale)
+				var text := str(x_val)
+				var text_w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+				var baseline := Vector2(pt.x - text_w * 0.5, pt.y - label_gap)
+				_draw_axis_label(overlay, baseline, font, font_size, text)
+		x_val += step
+
+
+func _choose_axis_tick_step(field_to_screen: Transform2D, scale: float) -> int:
+	var px_per_unit := field_to_screen.x.length()
+	var min_screen_gap := 42.0 * scale
+	for candidate in [50, 100, 200, 500, 1000]:
+		if float(candidate) * px_per_unit >= min_screen_gap:
+			return candidate
+	return 1000
+
+
+func _draw_axis_label(
+	overlay: Control,
+	baseline: Vector2,
+	font: Font,
+	font_size: int,
+	text: String,
+) -> void:
+	(
+		overlay
+		. draw_string(
+			font,
+			baseline + Vector2(1.0, 1.0),
+			text,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			font_size,
+			COLOR_COORD_SHADOW,
+		)
+	)
+	(
+		overlay
+		. draw_string(
+			font,
+			baseline,
+			text,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			font_size,
+			COLOR_AXIS_TEXT,
 		)
 	)
 
@@ -519,3 +653,49 @@ func _draw_diamond_handle(
 	else:
 		overlay.draw_colored_polygon(diamond, COLOR_HANDLE_BORDER)
 		overlay.draw_polyline(closed, COLOR_SELECTED, 1.6 * scale, true)
+
+
+func _draw_overlay_text(
+	overlay: Control,
+	baseline: Vector2,
+	font: Font,
+	font_size: int,
+	text: String,
+) -> void:
+	(
+		overlay
+		. draw_string(
+			font,
+			baseline + Vector2(1.0, 1.0),
+			text,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			font_size,
+			COLOR_COORD_SHADOW,
+		)
+	)
+	(
+		overlay
+		. draw_string(
+			font,
+			baseline,
+			text,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			font_size,
+			COLOR_COORD_TEXT,
+		)
+	)
+
+
+static func _format_coord_value(value: float) -> String:
+	var clean := 0.0 if absf(value) < 0.005 else value
+	var rounded := roundf(clean)
+	if absf(clean - rounded) < 0.005:
+		return str(int(rounded))
+	var formatted := "%.2f" % clean
+	while formatted.ends_with("0"):
+		formatted = formatted.left(formatted.length() - 1)
+	if formatted.ends_with("."):
+		formatted = formatted.left(formatted.length() - 1)
+	return formatted

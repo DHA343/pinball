@@ -16,18 +16,31 @@ const KEY_VERTEX_GRID_STEP: String = "playfield_editor/snapping/vertex_grid_step
 const DEFAULT_DIM_OPACITY: float = 0.45
 const DEFAULT_SNAP_DISTANCE: float = 14.0
 const DEFAULT_SNAP_BYPASS_KEY: int = BypassKey.ALT
-const DEFAULT_VERTEX_GRID_STEP: float = 8.0
+const DEFAULT_VERTEX_GRID_STEP: int = 8
+
+const LEGACY_KEYS: Array[String] = [
+	"playfield_editor/display/major_grid_opacity",
+	"playfield_editor/display/minor_grid_opacity_ratio",
+	"playfield_editor/display/minimum_grid_spacing",
+	"playfield_workbench/display/major_grid_opacity",
+	"playfield_workbench/display/minor_grid_opacity_ratio",
+	"playfield_workbench/display/minimum_grid_spacing",
+	"playfield_editor/ui/boundary_editor_location",
+]
 
 var dim_opacity: float = DEFAULT_DIM_OPACITY
 var snap_distance: float = DEFAULT_SNAP_DISTANCE
 var snap_bypass_key: BypassKey = BypassKey.ALT
-var vertex_grid_step: float = DEFAULT_VERTEX_GRID_STEP
+var vertex_grid_step: int = DEFAULT_VERTEX_GRID_STEP
 
 
 ## EditorSettings へ4つの設定項目を登録し、現在値を読み込む。
 func register(settings: EditorSettings) -> void:
 	if settings == null:
 		return
+	for legacy_key in LEGACY_KEYS:
+		if settings.has_setting(legacy_key):
+			settings.erase(legacy_key)
 	_register_setting(
 		settings,
 		KEY_DIM_OPACITY,
@@ -56,9 +69,9 @@ func register(settings: EditorSettings) -> void:
 		settings,
 		KEY_VERTEX_GRID_STEP,
 		DEFAULT_VERTEX_GRID_STEP,
-		TYPE_FLOAT,
+		TYPE_INT,
 		PROPERTY_HINT_RANGE,
-		"0.0,128.0,1.0,suffix:px",
+		"0,128,1,suffix:px",
 	)
 	read(settings)
 
@@ -85,7 +98,7 @@ func read(settings: EditorSettings) -> void:
 			var index := clampi(int(raw), BypassKey.ALT, BypassKey.CTRL)
 			snap_bypass_key = index as BypassKey
 	if settings.has_setting(KEY_VERTEX_GRID_STEP):
-		vertex_grid_step = maxf(0.0, float(settings.get_setting(KEY_VERTEX_GRID_STEP)))
+		vertex_grid_step = maxi(0, int(roundi(float(settings.get_setting(KEY_VERTEX_GRID_STEP)))))
 
 
 ## スナップ一時無効キーが現在押下されているかを返す。
@@ -114,11 +127,11 @@ func get_scaled_snap_distance() -> float:
 	return snap_distance * EditorInterface.get_editor_scale()
 
 
-## 頂点用グリッド間隔が有効な場合に座標をグリッドへ丸めて返す。
+## 頂点用グリッド間隔（整数 px）が有効な場合に座標をグリッドへ丸めて返す。
 func snap_vertex_to_grid(point: Vector2, bypass: bool) -> Vector2:
-	if bypass or vertex_grid_step <= 0.0:
+	if bypass or vertex_grid_step <= 0:
 		return point
-	return point.snapped(Vector2.ONE * vertex_grid_step)
+	return point.snapped(Vector2.ONE * float(vertex_grid_step))
 
 
 func _register_setting(
