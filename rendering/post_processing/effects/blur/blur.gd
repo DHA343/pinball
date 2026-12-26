@@ -21,10 +21,10 @@ const EFFECT_SHADER: Shader = preload("./blur.gdshader")
 		emit_changed()
 
 
-func get_shader() -> Shader:
+func get_pass_shader(_pass_index: int) -> Shader:
 	return EFFECT_SHADER
 
 
-func _update_shader_parameters() -> void:
-	_shader_parameters[&"radius"] = radius
-	_shader_parameters[&"strength"] = strength
+func apply_to_pass(material: ShaderMaterial, _pass_index: int) -> void:
+	material.set_shader_parameter(&"radius", radius)
+	material.set_shader_parameter(&"strength", strength)

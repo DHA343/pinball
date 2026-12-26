@@ -45,13 +45,13 @@ const EFFECT_SHADER: Shader = preload("./color_grading.gdshader")
 		emit_changed()
 
 
-func get_shader() -> Shader:
+func get_pass_shader(_pass_index: int) -> Shader:
 	return EFFECT_SHADER
 
 
-func _update_shader_parameters() -> void:
-	_shader_parameters[&"brightness"] = brightness
-	_shader_parameters[&"contrast"] = contrast
-	_shader_parameters[&"saturation"] = saturation
-	_shader_parameters[&"hue"] = hue
-	_shader_parameters[&"gamma"] = gamma
+func apply_to_pass(material: ShaderMaterial, _pass_index: int) -> void:
+	material.set_shader_parameter(&"brightness", brightness)
+	material.set_shader_parameter(&"contrast", contrast)
+	material.set_shader_parameter(&"saturation", saturation)
+	material.set_shader_parameter(&"hue", hue)
+	material.set_shader_parameter(&"gamma", gamma)

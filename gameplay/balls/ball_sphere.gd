@@ -58,10 +58,6 @@ func reset_roll() -> void:
 
 
 func set_highlight_active(active: bool) -> void:
-	if _surface == null:
-		_surface = material as ShaderMaterial
-	if _surface == null:
-		return
 	var show_highlight := active and highlight_color.a > 0.0
 	if show_highlight == _highlight_active:
 		return
@@ -78,7 +74,4 @@ func set_highlight_active(active: bool) -> void:
 
 
 func _update_surface_basis() -> void:
-	if _surface == null:
-		_surface = material as ShaderMaterial
-	if _surface != null:
-		_surface.set_shader_parameter(&"surface_basis", Basis(_orientation).transposed())
+	_surface.set_shader_parameter(&"surface_basis", Basis(_orientation).transposed())

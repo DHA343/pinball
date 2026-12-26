@@ -10,28 +10,14 @@ extends Resource
 		enabled = value
 		emit_changed()
 
-var _shader_parameters: Dictionary[StringName, Variant] = {}
-
-@abstract func get_shader() -> Shader
-
 
 func get_pass_count() -> int:
 	return 1
 
 
-func get_pass_shader(_pass_index: int) -> Shader:
-	return get_shader()
+@abstract func get_pass_shader(pass_index: int) -> Shader
 
-
-func apply_to(material: ShaderMaterial) -> void:
-	_shader_parameters.clear()
-	_update_shader_parameters()
-	for parameter_name in _shader_parameters:
-		material.set_shader_parameter(parameter_name, _shader_parameters[parameter_name])
-
-
-func apply_to_pass(material: ShaderMaterial, _pass_index: int) -> void:
-	apply_to(material)
+@abstract func apply_to_pass(material: ShaderMaterial, pass_index: int) -> void
 
 
 func is_pass_enabled(_pass_index: int) -> bool:
@@ -46,4 +32,5 @@ func create_pass_source(
 	return null
 
 
-@abstract func _update_shader_parameters() -> void
+func update_pass_source(_pass_index: int, _source: Node) -> void:
+	pass

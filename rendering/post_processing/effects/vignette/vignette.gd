@@ -74,16 +74,16 @@ const EFFECT_SHADER: Shader = preload("./vignette.gdshader")
 		emit_changed()
 
 
-func get_shader() -> Shader:
+func get_pass_shader(_pass_index: int) -> Shader:
 	return EFFECT_SHADER
 
 
-func _update_shader_parameters() -> void:
-	_shader_parameters[&"strength"] = strength
-	_shader_parameters[&"radius"] = radius
-	_shader_parameters[&"softness"] = softness
-	_shader_parameters[&"falloff"] = falloff
-	_shader_parameters[&"shape_mode"] = shape_mode
-	_shader_parameters[&"center_x"] = center_x
-	_shader_parameters[&"center_y"] = center_y
-	_shader_parameters[&"vignette_color"] = vignette_color
+func apply_to_pass(material: ShaderMaterial, _pass_index: int) -> void:
+	material.set_shader_parameter(&"strength", strength)
+	material.set_shader_parameter(&"radius", radius)
+	material.set_shader_parameter(&"softness", softness)
+	material.set_shader_parameter(&"falloff", falloff)
+	material.set_shader_parameter(&"shape_mode", shape_mode)
+	material.set_shader_parameter(&"center_x", center_x)
+	material.set_shader_parameter(&"center_y", center_y)
+	material.set_shader_parameter(&"vignette_color", vignette_color)

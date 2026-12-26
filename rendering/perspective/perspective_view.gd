@@ -55,7 +55,6 @@ extends Node
 
 var _main_viewport: Viewport
 var _quad_mesh: QuadMesh
-var _board_material: StandardMaterial3D
 
 @onready var _board_viewport: SubViewport = $BoardViewport
 @onready var _stage_viewport: SubViewport = $StageViewport
@@ -81,7 +80,8 @@ func _process(_delta: float) -> void:
 	if not enabled:
 		return
 
-	_sync_viewports()
+	if _sync_viewports():
+		_update_projection_rig()
 	_sync_board_transform()
 
 
@@ -129,10 +129,10 @@ func _bind_stage_resources() -> void:
 	_quad_mesh = _board_mesh.mesh as QuadMesh
 	assert(_quad_mesh != null, "BoardMesh must use a QuadMesh.")
 
-	_board_material = _board_mesh.material_override as StandardMaterial3D
-	assert(_board_material != null, "BoardMesh must have a StandardMaterial3D override.")
+	var board_material := _board_mesh.material_override as StandardMaterial3D
+	assert(board_material != null, "BoardMesh must have a StandardMaterial3D override.")
 
-	_board_material.albedo_texture = _board_viewport.get_texture()
+	board_material.albedo_texture = _board_viewport.get_texture()
 	_output_rect.texture = _stage_viewport.get_texture()
 
 
@@ -143,10 +143,10 @@ func _apply_enabled_state() -> void:
 	_output_layer.visible = enabled
 
 
-func _sync_viewports() -> void:
+func _sync_viewports() -> bool:
 	var output_size := _output_size()
 	if output_size.x <= 0 or output_size.y <= 0:
-		return
+		return false
 
 	var board_size := Vector2i((Vector2(output_size) * overscan_scale).round())
 	board_size = Vector2i(maxi(board_size.x, 1), maxi(board_size.y, 1))
@@ -159,8 +159,7 @@ func _sync_viewports() -> void:
 		_board_viewport.size = board_size
 		resized = true
 
-	if resized:
-		_update_projection_rig()
+	return resized
 
 
 func _sync_board_transform() -> void:
@@ -176,9 +175,6 @@ func _sync_board_transform() -> void:
 
 
 func _update_projection_rig() -> void:
-	if _quad_mesh == null:
-		return
-
 	var visible_size := _main_viewport.get_visible_rect().size
 	var aspect := visible_size.x / maxf(visible_size.y, 1.0)
 	_quad_mesh.size = Vector2(2.0 * aspect * overscan_scale, 2.0 * overscan_scale)

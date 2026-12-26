@@ -37,12 +37,12 @@ const EFFECT_SHADER: Shader = preload("./glow.gdshader")
 		emit_changed()
 
 
-func get_shader() -> Shader:
+func get_pass_shader(_pass_index: int) -> Shader:
 	return EFFECT_SHADER
 
 
-func _update_shader_parameters() -> void:
-	_shader_parameters[&"threshold"] = threshold
-	_shader_parameters[&"softness"] = softness
-	_shader_parameters[&"strength"] = strength
-	_shader_parameters[&"radius"] = radius
+func apply_to_pass(material: ShaderMaterial, _pass_index: int) -> void:
+	material.set_shader_parameter(&"threshold", threshold)
+	material.set_shader_parameter(&"softness", softness)
+	material.set_shader_parameter(&"strength", strength)
+	material.set_shader_parameter(&"radius", radius)

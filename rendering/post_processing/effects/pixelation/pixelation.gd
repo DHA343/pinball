@@ -22,10 +22,10 @@ const EFFECT_SHADER: Shader = preload("./pixelation.gdshader")
 		emit_changed()
 
 
-func get_shader() -> Shader:
+func get_pass_shader(_pass_index: int) -> Shader:
 	return EFFECT_SHADER
 
 
-func _update_shader_parameters() -> void:
-	_shader_parameters[&"pixel_size"] = pixel_size
-	_shader_parameters[&"reference_resolution"] = reference_resolution
+func apply_to_pass(material: ShaderMaterial, _pass_index: int) -> void:
+	material.set_shader_parameter(&"pixel_size", pixel_size)
+	material.set_shader_parameter(&"reference_resolution", reference_resolution)

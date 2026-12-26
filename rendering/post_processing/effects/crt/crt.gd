@@ -2,6 +2,15 @@
 class_name CRT
 extends PostProcessEffect
 
+enum Pass {
+	IMAGE_OFFSETS,
+	CORE,
+	PHOSPHOR_CELLS,
+	TEXTURE,
+	OPTICAL_SPREAD,
+	PHOSPHOR_BLOOM,
+}
+
 enum ChromaticMode {
 	FIXED,
 	RADIAL,
@@ -164,7 +173,6 @@ var mask_model: int = MaskModel.REDISTRIBUTION:
 			return
 
 		mask_model = value
-		notify_property_list_changed()
 		emit_changed()
 
 ## Staggered RGB は帯ごとに半周期ずれ、ストライプはずれない。どちらのモデルも全パターンに対応する。
@@ -314,79 +322,94 @@ func _validate_property(property: Dictionary) -> void:
 		property.usage |= PROPERTY_USAGE_READ_ONLY
 
 
-func get_shader() -> Shader:
-	return EFFECT_SHADER
-
-
 func get_pass_count() -> int:
-	return 6
+	return Pass.size()
 
 
 func get_pass_shader(pass_index: int) -> Shader:
-	if pass_index == 0:
-		return OFFSETS_SHADER
-	elif pass_index == 1:
-		return EFFECT_SHADER
-	elif pass_index == 2:
-		return CELL_SHADER
-	elif pass_index == 3:
-		return TEXTURE_SHADER
-	elif pass_index == 4:
-		return SPREAD_SHADER
-	else:
-		return BLOOM_SHADER
+	match pass_index:
+		Pass.IMAGE_OFFSETS:
+			return OFFSETS_SHADER
+		Pass.CORE:
+			return EFFECT_SHADER
+		Pass.PHOSPHOR_CELLS:
+			return CELL_SHADER
+		Pass.TEXTURE:
+			return TEXTURE_SHADER
+		Pass.OPTICAL_SPREAD:
+			return SPREAD_SHADER
+		Pass.PHOSPHOR_BLOOM:
+			return BLOOM_SHADER
+		_:
+			return null
 
 
 func apply_to_pass(material: ShaderMaterial, pass_index: int) -> void:
-	if pass_index == 0:
-		material.set_shader_parameter(&"rgb_mode", rgb_mode)
-		material.set_shader_parameter(&"rgb_red_offset", rgb_red_offset)
-		material.set_shader_parameter(&"rgb_blue_offset", rgb_blue_offset)
-		material.set_shader_parameter(&"rgb_red_radial", rgb_red_radial)
-		material.set_shader_parameter(&"rgb_blue_radial", rgb_blue_radial)
-		material.set_shader_parameter(&"rgb_strength", rgb_strength)
-	elif pass_index == 1:
-		apply_to(material)
-	elif pass_index == 2:
-		material.set_shader_parameter(&"mask_pitch", float(mask_pitch))
-		material.set_shader_parameter(&"row_height", row_height)
-		material.set_shader_parameter(&"mask_pattern", mask_pattern)
-		material.set_shader_parameter(&"mask_strength", mask_strength)
-	elif pass_index == 3:
-		material.set_shader_parameter(&"texture_strength", texture_strength)
-		material.set_shader_parameter(&"texture_size", texture_size)
-	elif pass_index == 4:
-		material.set_shader_parameter(&"spread_strength", optical_spread_strength)
-		material.set_shader_parameter(&"spread_width", optical_spread_width)
-	elif pass_index == 5:
-		material.set_shader_parameter(&"bloom_hdr_limit", phosphor_bloom_hdr_limit)
-		material.set_shader_parameter(&"near_strength", phosphor_bloom_near_strength)
-		material.set_shader_parameter(&"far_strength", phosphor_bloom_far_strength)
+	match pass_index:
+		Pass.IMAGE_OFFSETS:
+			material.set_shader_parameter(&"rgb_mode", rgb_mode)
+			material.set_shader_parameter(&"rgb_red_offset", rgb_red_offset)
+			material.set_shader_parameter(&"rgb_blue_offset", rgb_blue_offset)
+			material.set_shader_parameter(&"rgb_red_radial", rgb_red_radial)
+			material.set_shader_parameter(&"rgb_blue_radial", rgb_blue_radial)
+			material.set_shader_parameter(&"rgb_strength", rgb_strength)
+		Pass.CORE:
+			material.set_shader_parameter(&"signal_enabled", signal_enabled)
+			material.set_shader_parameter(&"signal_prefilter_enabled", signal_prefilter_enabled)
+			material.set_shader_parameter(&"scanline_count", scanline_count)
+			material.set_shader_parameter(&"sharpness", sharpness)
+			material.set_shader_parameter(&"signal_pitch", signal_pitch)
+			material.set_shader_parameter(&"vertical_blur", vertical_blur)
+			material.set_shader_parameter(&"scanline_strength", scanline_strength)
+			material.set_shader_parameter(&"beam_width", beam_width)
+			material.set_shader_parameter(&"mask_model", mask_model)
+			material.set_shader_parameter(&"mask_pattern", mask_pattern)
+			material.set_shader_parameter(&"mask_pitch", float(mask_pitch))
+			material.set_shader_parameter(&"row_height", row_height)
+			material.set_shader_parameter(&"mask_strength", mask_strength)
+		Pass.PHOSPHOR_CELLS:
+			material.set_shader_parameter(&"mask_pitch", float(mask_pitch))
+			material.set_shader_parameter(&"row_height", row_height)
+			material.set_shader_parameter(&"mask_pattern", mask_pattern)
+			material.set_shader_parameter(&"mask_strength", mask_strength)
+		Pass.TEXTURE:
+			material.set_shader_parameter(&"texture_strength", texture_strength)
+			material.set_shader_parameter(&"texture_size", texture_size)
+		Pass.OPTICAL_SPREAD:
+			material.set_shader_parameter(&"spread_strength", optical_spread_strength)
+			material.set_shader_parameter(&"spread_width", optical_spread_width)
+		Pass.PHOSPHOR_BLOOM:
+			material.set_shader_parameter(&"bloom_hdr_limit", phosphor_bloom_hdr_limit)
+			material.set_shader_parameter(&"near_strength", phosphor_bloom_near_strength)
+			material.set_shader_parameter(&"far_strength", phosphor_bloom_far_strength)
 
 
 func is_pass_enabled(pass_index: int) -> bool:
-	if pass_index == 0:
-		var has_chromatic_offset: bool
-		if rgb_mode == ChromaticMode.FIXED:
-			has_chromatic_offset = rgb_red_offset != Vector2.ZERO or rgb_blue_offset != Vector2.ZERO
-		else:
-			has_chromatic_offset = rgb_red_radial != 0.0 or rgb_blue_radial != 0.0
-		return rgb_strength > 0.0 and has_chromatic_offset
-	elif pass_index == 1:
-		return true
-	elif pass_index == 2:
-		return _is_cell_emission() and mask_strength > 0.0
-	elif pass_index == 3:
-		return texture_enabled and texture_strength > 0.0
-	elif pass_index == 4:
-		return optical_spread_strength > 0.0 and optical_spread_width > 0.0
-	elif pass_index == 5:
-		return (
-			phosphor_bloom_enabled
-			and (phosphor_bloom_near_strength > 0.0 or phosphor_bloom_far_strength > 0.0)
-		)
-	else:
-		return false
+	match pass_index:
+		Pass.IMAGE_OFFSETS:
+			var has_chromatic_offset: bool
+			if rgb_mode == ChromaticMode.FIXED:
+				has_chromatic_offset = (
+					rgb_red_offset != Vector2.ZERO or rgb_blue_offset != Vector2.ZERO
+				)
+			else:
+				has_chromatic_offset = rgb_red_radial != 0.0 or rgb_blue_radial != 0.0
+			return rgb_strength > 0.0 and has_chromatic_offset
+		Pass.CORE:
+			return true
+		Pass.PHOSPHOR_CELLS:
+			return _is_cell_emission() and mask_strength > 0.0
+		Pass.TEXTURE:
+			return texture_enabled and texture_strength > 0.0
+		Pass.OPTICAL_SPREAD:
+			return optical_spread_strength > 0.0 and optical_spread_width > 0.0
+		Pass.PHOSPHOR_BLOOM:
+			return (
+				phosphor_bloom_enabled
+				and (phosphor_bloom_near_strength > 0.0 or phosphor_bloom_far_strength > 0.0)
+			)
+		_:
+			return false
 
 
 func create_pass_source(
@@ -394,28 +417,28 @@ func create_pass_source(
 	context: PassSourceContext,
 	material: ShaderMaterial,
 ) -> Node:
-	if pass_index != 5:
+	if pass_index != Pass.PHOSPHOR_BLOOM:
 		return null
 
 	var bloom := CRTPhosphorBloom.new()
-	bloom.initialize(self, context, material, pass_index)
+	bloom.initialize(context, material)
 	return bloom
 
 
-func _update_shader_parameters() -> void:
-	_shader_parameters[&"signal_enabled"] = signal_enabled
-	_shader_parameters[&"signal_prefilter_enabled"] = signal_prefilter_enabled
-	_shader_parameters[&"scanline_count"] = scanline_count
-	_shader_parameters[&"sharpness"] = sharpness
-	_shader_parameters[&"signal_pitch"] = signal_pitch
-	_shader_parameters[&"vertical_blur"] = vertical_blur
-	_shader_parameters[&"scanline_strength"] = scanline_strength
-	_shader_parameters[&"beam_width"] = beam_width
-	_shader_parameters[&"mask_model"] = mask_model
-	_shader_parameters[&"mask_pattern"] = mask_pattern
-	_shader_parameters[&"mask_pitch"] = float(mask_pitch)
-	_shader_parameters[&"row_height"] = row_height
-	_shader_parameters[&"mask_strength"] = mask_strength
+func update_pass_source(pass_index: int, source: Node) -> void:
+	if pass_index != Pass.PHOSPHOR_BLOOM:
+		return
+
+	var bloom := source as CRTPhosphorBloom
+	(
+		bloom
+		. set_parameters(
+			phosphor_bloom_hdr_limit,
+			phosphor_bloom_near_width,
+			phosphor_bloom_far_width,
+		)
+	)
+	bloom.sync_state()
 
 
 func _is_cell_emission() -> bool:

@@ -61,14 +61,14 @@ const EFFECT_SHADER: Shader = preload("./display_texture.gdshader")
 		emit_changed()
 
 
-func get_shader() -> Shader:
+func get_pass_shader(_pass_index: int) -> Shader:
 	return EFFECT_SHADER
 
 
-func _update_shader_parameters() -> void:
-	_shader_parameters[&"scanline_strength"] = scanline_strength
-	_shader_parameters[&"scanline_size"] = scanline_size
-	_shader_parameters[&"luminance_influence"] = scanline_luminance_influence
-	_shader_parameters[&"mask_style"] = mask_style
-	_shader_parameters[&"mask_strength"] = mask_strength
-	_shader_parameters[&"brightness_compensation"] = brightness_compensation
+func apply_to_pass(material: ShaderMaterial, _pass_index: int) -> void:
+	material.set_shader_parameter(&"scanline_strength", scanline_strength)
+	material.set_shader_parameter(&"scanline_size", scanline_size)
+	material.set_shader_parameter(&"luminance_influence", scanline_luminance_influence)
+	material.set_shader_parameter(&"mask_style", mask_style)
+	material.set_shader_parameter(&"mask_strength", mask_strength)
+	material.set_shader_parameter(&"brightness_compensation", brightness_compensation)

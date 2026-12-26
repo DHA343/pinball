@@ -18,7 +18,7 @@ const EFFECT_SHADER: Shader = preload("./chromatic_aberration.gdshader")
 		direction = value
 		emit_changed()
 
-@export_range(0.0, 32.0, 0.1) var amount: float = 2.0:
+@export_range(0.0, 32.0, 0.1, "suffix:px") var amount: float = 2.0:
 	set(value):
 		if is_equal_approx(amount, value):
 			return
@@ -27,10 +27,10 @@ const EFFECT_SHADER: Shader = preload("./chromatic_aberration.gdshader")
 		emit_changed()
 
 
-func get_shader() -> Shader:
+func get_pass_shader(_pass_index: int) -> Shader:
 	return EFFECT_SHADER
 
 
-func _update_shader_parameters() -> void:
-	_shader_parameters[&"direction"] = direction
-	_shader_parameters[&"amount"] = amount
+func apply_to_pass(material: ShaderMaterial, _pass_index: int) -> void:
+	material.set_shader_parameter(&"direction", direction)
+	material.set_shader_parameter(&"amount", amount)
