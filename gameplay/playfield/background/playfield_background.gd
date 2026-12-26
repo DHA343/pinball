@@ -1,14 +1,35 @@
 @tool
+class_name PlayfieldBackground
 extends Node2D
 ## Playfield が公開する内側ポリゴン群と境界外接矩形を参照して盤面内外の背景を描画する。
 
 const OUTSIDE_MARGIN: float = 2400.0
 
-@export var playfield: Playfield
+@export var playfield: Playfield:
+	set(value):
+		if playfield == value:
+			return
+		playfield = value
+		if is_node_ready():
+			refresh()
 
 @export_group("Appearance")
-@export var checker_material: ShaderMaterial
-@export var outside_material: ShaderMaterial
+@export var checker_material: ShaderMaterial:
+	set(value):
+		if checker_material == value:
+			return
+		checker_material = value
+		if is_node_ready():
+			for poly_node in _inside_polygons:
+				poly_node.material = checker_material
+
+@export var outside_material: ShaderMaterial:
+	set(value):
+		if outside_material == value:
+			return
+		outside_material = value
+		if is_node_ready():
+			_outside.material = outside_material
 
 var _inside_polygons: Array[Polygon2D] = []
 
@@ -25,9 +46,12 @@ func _ready() -> void:
 
 ## 指定した構築済み Playfield の空間データを読み取って背景表示を更新する。
 func refresh(target_field: Playfield = playfield) -> void:
-	playfield = target_field
+	if playfield != target_field:
+		playfield = target_field
+		return
 	if not is_node_ready():
 		return
+	_outside.material = outside_material
 	if playfield == null:
 		_clear_inside_polygons()
 		_outside.polygon = PackedVector2Array()
@@ -41,8 +65,6 @@ func refresh(target_field: Playfield = playfield) -> void:
 func _sync_inside_polygons(world_polygons: Array[PackedVector2Array]) -> void:
 	var valid_count := 0
 	for world_poly in world_polygons:
-		if world_poly.size() < 3:
-			continue
 		var poly_node: Polygon2D
 		if valid_count < _inside_polygons.size():
 			poly_node = _inside_polygons[valid_count]
@@ -67,9 +89,8 @@ func _sync_inside_polygons(world_polygons: Array[PackedVector2Array]) -> void:
 
 func _clear_inside_polygons() -> void:
 	for poly_node in _inside_polygons:
-		if is_instance_valid(poly_node):
-			poly_node.polygon = PackedVector2Array()
-			poly_node.visible = false
+		poly_node.polygon = PackedVector2Array()
+		poly_node.visible = false
 
 
 func _update_outside(world_bounds: Rect2) -> void:

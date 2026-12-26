@@ -3,8 +3,6 @@ class_name Flipper
 extends PlayfieldElement
 ## 回転軸原点・上面平行の座標設計を持ち、自前掃引判定と2区間角度補間を提供する可動打球要素。
 
-signal shape_changed
-
 enum InputSide {
 	LEFT,
 	RIGHT,
@@ -19,28 +17,21 @@ const TOP_SAMPLE_INDEX: int = 24
 	set(value):
 		if config == value:
 			return
-		_disconnect_config()
 		config = value
-		if Engine.is_editor_hint() and is_node_ready():
-			_connect_config()
-			_rebuild_hull(false)
+		_request_editor_rebuild(true)
 
 @export var mirrored: bool = false:
 	set(value):
 		if mirrored == value:
 			return
 		mirrored = value
-		if Engine.is_editor_hint() and is_node_ready():
-			_rebuild_hull(false)
+		_request_editor_rebuild()
 
 @export var input_side: InputSide = InputSide.LEFT
-
-var angular_velocity: float = 0.0
 
 var _hull: PackedVector2Array
 var _reach: float = 0.0
 var _shape_owner_id: int = -1
-var _hull_shape: ConvexPolygonShape2D
 var _rest_rotation: float = 0.0
 var _world_rest_transform: Transform2D = Transform2D.IDENTITY
 var _has_runtime_rest: bool = false
@@ -54,6 +45,8 @@ var _interp_start_offset: float = 0.0
 var _interp_end_offset: float = 0.0
 var _interp_stop_ratio: float = 0.0
 
+@onready var _body: AnimatableBody2D = $Body
+
 
 # gap = closing * t + acceleration * t^2 / 2 の正の解を桁落ちを避けて求める。
 static func _safe_step(gap: float, closing: float, acceleration: float) -> float:
@@ -66,62 +59,17 @@ static func _safe_step(gap: float, closing: float, acceleration: float) -> float
 		return 2.0 * gap / (root + closing)
 
 
-func _ready() -> void:
-	if Engine.is_editor_hint():
-		set_notify_transform(true)
-		_connect_config()
-		_rebuild_hull(false)
-
-
-func _exit_tree() -> void:
-	_disconnect_config()
-	_clear_collision()
-
-
-func _notification(what: int) -> void:
-	if (
-		Engine.is_editor_hint()
-		and is_node_ready()
-		and is_inside_tree()
-		and what == NOTIFICATION_TRANSFORM_CHANGED
-	):
-		update_configuration_warnings()
-
-
-func _get_configuration_warnings() -> PackedStringArray:
-	var warnings := PackedStringArray()
-	if is_inside_tree() and not PlayfieldGeometry.has_rigid_transform(global_transform):
-		warnings.append("Scale or skew is not allowed.")
-	if config == null:
-		warnings.append("Config is required.")
-	elif not config.is_valid():
-		warnings.append("Config has invalid values.")
-	return warnings
-
-
 ## 衝突形状と静止基準姿勢を確定し、補間状態を初期化する。
 func build() -> void:
-	if Engine.is_editor_hint():
-		_connect_config()
-	_rebuild_hull(not Engine.is_editor_hint())
+	super.build()
 	if not Engine.is_editor_hint() and is_valid():
 		reset_pose()
-
-
-## 設定リソース・凸包・剛体変換が有効であるかを返す。
-func is_valid() -> bool:
-	if config == null or not config.is_valid():
-		return false
-	if _hull.size() < 3:
-		return false
-	return not is_inside_tree() or PlayfieldGeometry.has_rigid_transform(global_transform)
 
 
 ## 再配置後などに現在の姿勢を静止基準角として取り込み、補間履歴を現在角へリセットする。
 func reset_pose() -> void:
 	_rest_rotation = rotation
 	_current_offset = 0.0
-	angular_velocity = 0.0
 	_planned_swing = null
 	_frame_in_progress = false
 	_capture_world_rest_transform()
@@ -142,11 +90,6 @@ func reset_interpolation() -> void:
 ## ローカル座標系の正規化済み凸包ポリゴンを返す。
 func get_hull_polygon() -> PackedVector2Array:
 	return _hull.duplicate()
-
-
-## 静止時のローカル回転角を返す。
-func get_rest_rotation() -> float:
-	return rotation if Engine.is_editor_hint() or not _has_runtime_rest else _rest_rotation
 
 
 ## 現在進行中の移動計画が上昇方向へ回転中であるかを返す。
@@ -303,7 +246,6 @@ func apply_substep() -> void:
 	var dt := _planned_swing.duration
 	if not is_finite(dt) or dt <= 0.0:
 		return
-	angular_velocity = _planned_swing.velocity_at(dt)
 	if _planned_swing.omega != 0.0:
 		_current_offset = _planned_swing.angle_at(dt)
 		rotation = _rest_rotation + _current_offset
@@ -321,28 +263,40 @@ func commit_step() -> void:
 		else:
 			_interp_stop_ratio = 0.0
 		_frame_in_progress = false
-	var body := _get_body()
-	if is_instance_valid(body):
-		body.force_update_transform()
+	_body.force_update_transform()
 
 
-func _on_config_changed() -> void:
-	if Engine.is_editor_hint() and is_inside_tree():
-		_rebuild_hull(false)
+func _build_element() -> String:
+	if config == null:
+		return "Config is required."
+	if not config.is_valid():
+		return "Config has invalid values."
+
+	var hull := _compute_hull()
+	if hull.size() < 3:
+		return "Config has invalid values."
+
+	_hull = hull
+	for point in _hull:
+		_reach = maxf(_reach, point.length())
+
+	_shape_owner_id = _body.create_shape_owner(_body)
+	var shape := ConvexPolygonShape2D.new()
+	shape.points = _hull
+	_body.shape_owner_add_shape(_shape_owner_id, shape)
+	return ""
 
 
-func _connect_config() -> void:
-	if config != null and not config.changed.is_connected(_on_config_changed):
-		config.changed.connect(_on_config_changed)
+func _clear_generated() -> void:
+	if _shape_owner_id != -1:
+		_body.remove_shape_owner(_shape_owner_id)
+		_shape_owner_id = -1
+	_hull = PackedVector2Array()
+	_reach = 0.0
 
 
-func _disconnect_config() -> void:
-	if is_instance_valid(config) and config.changed.is_connected(_on_config_changed):
-		config.changed.disconnect(_on_config_changed)
-
-
-func _get_body() -> AnimatableBody2D:
-	return get_node_or_null("Body") as AnimatableBody2D
+func _get_watched_resources() -> Array[Resource]:
+	return [config]
 
 
 func _is_flip_strike(contact: Dictionary, incoming_velocity: Vector2) -> bool:
@@ -361,7 +315,6 @@ func _target_offset(pressed: bool) -> float:
 
 func _make_swing(start_offset: float, pressed: bool, duration: float) -> Swing:
 	var swing := Swing.new()
-	swing.flipper = self
 	swing.start = start_offset
 	swing.target = _target_offset(pressed)
 	swing.raising = pressed
@@ -392,48 +345,6 @@ func _get_world_rest_transform() -> Transform2D:
 		if Engine.is_editor_hint() or not _has_runtime_rest
 		else _world_rest_transform
 	)
-
-
-func _clear_collision() -> void:
-	var body := _get_body()
-	if is_instance_valid(body) and _shape_owner_id != -1:
-		if _shape_owner_id in body.get_shape_owners():
-			body.remove_shape_owner(_shape_owner_id)
-	_shape_owner_id = -1
-	_hull_shape = null
-
-
-func _rebuild_hull(log_runtime_issues: bool) -> void:
-	_clear_collision()
-	_hull = PackedVector2Array()
-	_reach = 0.0
-
-	var config_valid := config != null and config.is_valid()
-	var rigid_ok := not is_inside_tree() or PlayfieldGeometry.has_rigid_transform(global_transform)
-
-	if config_valid:
-		_hull = _compute_hull()
-		for point in _hull:
-			_reach = maxf(_reach, point.length())
-
-	if log_runtime_issues:
-		if not rigid_ok:
-			push_error("Scale or skew is not allowed.")
-		if config == null:
-			push_error("Config is required.")
-		elif not config_valid or _hull.size() < 3:
-			push_error("Config has invalid values.")
-
-	var body := _get_body()
-	if config_valid and rigid_ok and _hull.size() >= 3 and is_instance_valid(body):
-		_shape_owner_id = body.create_shape_owner(body)
-		_hull_shape = ConvexPolygonShape2D.new()
-		_hull_shape.points = _hull
-		body.shape_owner_add_shape(_shape_owner_id, _hull_shape)
-
-	if Engine.is_editor_hint():
-		update_configuration_warnings()
-	shape_changed.emit()
 
 
 func _compute_hull() -> PackedVector2Array:
@@ -521,7 +432,6 @@ func _build_contact(
 
 
 class Swing:
-	var flipper: Flipper
 	var start: float
 	var target: float
 	var omega: float

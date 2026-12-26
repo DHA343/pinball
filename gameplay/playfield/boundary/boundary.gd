@@ -3,88 +3,31 @@ class_name Boundary
 extends PlayfieldElement
 ## 閉じた輪郭から連続壁の衝突形状と盤面内側領域を構築する境界要素。
 
-signal geometry_changed
-
 @export var default_surface: PlayfieldSurface:
 	set(value):
 		if default_surface == value:
 			return
 		default_surface = value
-		if Engine.is_editor_hint() and is_node_ready():
-			_watch_resources()
-			_rebuild(false)
+		_request_editor_rebuild(true)
 
 @export var vertices: Array[BoundaryVertex] = []:
 	set(value):
 		vertices = value
-		if Engine.is_editor_hint() and is_node_ready():
-			_watch_resources()
-			_rebuild(false)
+		_request_editor_rebuild(true)
 
-var _fatal_error: String = ""
-var _warning_message: String = ""
-var _built_valid: bool = false
 var _interior_polygon: PackedVector2Array
-var _bounds: Rect2
 var _wall_polylines: Array[PackedVector2Array] = []
-var _watched_resources: Array[Resource] = []
+
+@onready var _body: ContactBody = $Body
 
 
-func _ready() -> void:
-	if Engine.is_editor_hint():
-		set_notify_transform(true)
-		_watch_resources()
-		_rebuild(false)
-
-
-func _exit_tree() -> void:
-	_unwatch_resources()
-	_clear_generated()
-
-
-func _notification(what: int) -> void:
-	if (
-		Engine.is_editor_hint()
-		and is_node_ready()
-		and is_inside_tree()
-		and what == NOTIFICATION_TRANSFORM_CHANGED
-	):
-		update_configuration_warnings()
-
-
-func _get_configuration_warnings() -> PackedStringArray:
-	var warnings := PackedStringArray()
-	if not _fatal_error.is_empty():
-		warnings.append(_fatal_error)
-	if not _warning_message.is_empty():
-		warnings.append(_warning_message)
-	if is_inside_tree() and not PlayfieldGeometry.has_rigid_transform(global_transform):
-		warnings.append("Scale or skew is not allowed.")
-	return warnings
-
-
-## 幾何検証を実行し、衝突形状・空間データ・描画用データを構築する。
-func build() -> void:
-	if Engine.is_editor_hint():
-		_watch_resources()
-	_rebuild(not Engine.is_editor_hint())
-
-
-## 致命的な幾何エラーや非剛体変換がなく有効に構築されているかを返す。
-func is_valid() -> bool:
-	if not _built_valid:
-		return false
-	return not is_inside_tree() or PlayfieldGeometry.has_rigid_transform(global_transform)
+func get_contact_body() -> ContactBody:
+	return _body
 
 
 ## ローカル座標系の盤面内側ポリゴンを返す。
 func get_interior_polygon() -> PackedVector2Array:
 	return _interior_polygon.duplicate()
-
-
-## ローカル座標系の境界外接矩形を返す。
-func get_bounds() -> Rect2:
-	return _bounds
 
 
 ## Visual やガイド描画が参照する、壁あり区間の連続ポリライン配列を返す。
@@ -134,104 +77,55 @@ func can_round_vertex(vertex_index: int) -> bool:
 	)
 
 
-func _on_watched_resource_changed() -> void:
-	if not Engine.is_editor_hint() or not is_inside_tree():
-		return
-	_watch_resources()
-	_rebuild(false)
+func _build_element() -> String:
+	var input_error := _validate_inputs()
+	if not input_error.is_empty():
+		return input_error
 
+	var count := vertices.size()
+	var points := PackedVector2Array()
+	var radii := PackedFloat32Array()
+	var bulges := PackedFloat32Array()
+	var roundable: Array[bool] = []
+	points.resize(count)
+	radii.resize(count)
+	bulges.resize(count)
+	roundable.resize(count)
 
-func _get_body() -> ContactBody:
-	return get_node_or_null("Body") as ContactBody
+	for i in count:
+		var vertex := vertices[i]
+		points[i] = vertex.position
+		radii[i] = vertex.corner_radius
+		bulges[i] = vertex.bulge
+		roundable[i] = can_round_vertex(i)
 
+	var tess := PlayfieldGeometry.tessellate_closed(points, radii, bulges, roundable)
+	var loop_error := PlayfieldGeometry.validate_closed_loop(tess.loop)
+	if not loop_error.is_empty():
+		return loop_error
 
-func _watch_resources() -> void:
-	_unwatch_resources()
-	_connect_resource(default_surface)
-	for vertex in vertices:
-		if vertex != null:
-			_connect_resource(vertex)
-			_connect_resource(vertex.surface)
-
-
-func _connect_resource(resource: Resource) -> void:
-	if resource == null or resource in _watched_resources:
-		return
-	resource.changed.connect(_on_watched_resource_changed)
-	_watched_resources.append(resource)
-
-
-func _unwatch_resources() -> void:
-	for resource in _watched_resources:
-		if (
-			is_instance_valid(resource)
-			and resource.changed.is_connected(_on_watched_resource_changed)
-		):
-			resource.changed.disconnect(_on_watched_resource_changed)
-	_watched_resources.clear()
+	if tess.clamped:
+		_warning_message = "Adjacent corner radii exceed edge length and were clamped."
+	_populate_built_data(tess)
+	return ""
 
 
 func _clear_generated() -> void:
-	var body := _get_body()
-	if is_instance_valid(body):
-		body.clear_shapes()
+	_body.clear_shapes()
 	_interior_polygon = PackedVector2Array()
-	_bounds = Rect2()
 	_wall_polylines.clear()
-	_built_valid = false
 
 
-func _rebuild(log_runtime_issues: bool) -> void:
-	_clear_generated()
-	_fatal_error = _validate_inputs()
-	_warning_message = ""
-
-	if _fatal_error.is_empty():
-		var count := vertices.size()
-		var points := PackedVector2Array()
-		var radii := PackedFloat32Array()
-		var bulges := PackedFloat32Array()
-		var roundable: Array[bool] = []
-		points.resize(count)
-		radii.resize(count)
-		bulges.resize(count)
-		roundable.resize(count)
-
-		for i in count:
-			var vertex := vertices[i]
-			points[i] = vertex.position
-			radii[i] = vertex.corner_radius
-			bulges[i] = vertex.bulge
-			roundable[i] = can_round_vertex(i)
-
-		var tess := PlayfieldGeometry.tessellate_closed(points, radii, bulges, roundable)
-		var loop_error := PlayfieldGeometry.validate_closed_loop(tess.loop)
-		if not loop_error.is_empty():
-			_fatal_error = loop_error
-		else:
-			if tess.clamped:
-				_warning_message = "Adjacent corner radii exceed edge length and were clamped."
-			_populate_built_data(tess)
-			_built_valid = true
-
-	if log_runtime_issues:
-		if not _fatal_error.is_empty():
-			push_error(_fatal_error)
-		elif not _warning_message.is_empty():
-			push_warning(_warning_message)
-
-	if Engine.is_editor_hint():
-		update_configuration_warnings()
-	geometry_changed.emit()
+func _get_watched_resources() -> Array[Resource]:
+	var resources: Array[Resource] = [default_surface]
+	for vertex in vertices:
+		if vertex != null:
+			resources.append(vertex)
+			resources.append(vertex.surface)
+	return resources
 
 
 func _validate_inputs() -> String:
-	if (
-		not Engine.is_editor_hint()
-		and is_inside_tree()
-		and not PlayfieldGeometry.has_rigid_transform(global_transform)
-	):
-		return "Scale or skew is not allowed."
 	if default_surface == null:
 		return "Default surface is required."
 	if not default_surface.is_valid():
@@ -274,7 +168,6 @@ func _validate_inputs() -> String:
 
 func _populate_built_data(tess: PlayfieldGeometry.TessellationResult) -> void:
 	_interior_polygon = PlayfieldGeometry.normalize_clockwise(tess.polygon)
-	_bounds = PlayfieldGeometry.compute_bounds(_interior_polygon)
 	_build_wall_polylines(tess)
 	_build_collision_shapes(tess)
 
@@ -310,10 +203,6 @@ func _build_wall_polylines(tess: PlayfieldGeometry.TessellationResult) -> void:
 
 
 func _build_collision_shapes(tess: PlayfieldGeometry.TessellationResult) -> void:
-	var body := _get_body()
-	if not is_instance_valid(body):
-		return
-
 	var surface_order: Array[PlayfieldSurface] = []
 	var grouped_segments: Array[PackedVector2Array] = []
 
@@ -334,8 +223,4 @@ func _build_collision_shapes(tess: PlayfieldGeometry.TessellationResult) -> void
 		var surface := surface_order[group_index]
 		var shape := ConcavePolygonShape2D.new()
 		shape.segments = grouped_segments[group_index]
-		var response := ContactResponse.new()
-		response.mode = ContactResponse.Mode.BOUNCE
-		response.restitution = surface.restitution
-		response.min_normal_speed = surface.min_normal_speed
-		body.register_shape(shape, response)
+		_body.register_shape(shape, surface.create_contact_response())

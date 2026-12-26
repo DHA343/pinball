@@ -22,8 +22,8 @@ var _lane: Lane
 
 func _enter_tree() -> void:
 	_lane = get_parent() as Lane
-	if _lane != null and not _lane.geometry_changed.is_connected(_on_geometry_changed):
-		_lane.geometry_changed.connect(_on_geometry_changed)
+	if _lane != null:
+		_lane.shape_changed.connect(_on_shape_changed)
 
 
 func _ready() -> void:
@@ -31,8 +31,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(_lane) and _lane.geometry_changed.is_connected(_on_geometry_changed):
-		_lane.geometry_changed.disconnect(_on_geometry_changed)
+	if _lane != null:
+		_lane.shape_changed.disconnect(_on_shape_changed)
 	_lane = null
 
 
@@ -40,14 +40,11 @@ func _draw() -> void:
 	if _lane == null or not _lane.is_valid():
 		return
 	if fill_color.a > 0.0:
-		var poly := _lane.get_local_polygon()
-		if poly.size() >= 3:
-			draw_colored_polygon(poly, fill_color)
+		draw_colored_polygon(_lane.get_local_polygon(), fill_color)
 	if line_color.a > 0.0:
 		for line in _lane.get_wall_polylines():
-			if line.size() >= 2:
-				draw_polyline(line, line_color, line_width, true)
+			draw_polyline(line, line_color, line_width, true)
 
 
-func _on_geometry_changed() -> void:
+func _on_shape_changed() -> void:
 	queue_redraw()

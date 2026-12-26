@@ -4,7 +4,6 @@ extends Node2D
 
 signal bumper_hit(center: Vector2)
 
-const PlayfieldBackground = preload("res://gameplay/playfield/background/playfield_background.gd")
 const DebugCollisionOverlay = preload("res://debug/debug_collision_overlay.gd")
 const DEFAULT_PLAYFIELD_SCENE = preload("res://gameplay/playfield/playfield.tscn")
 const BUMPER_HIT_SOUND = preload("res://gameplay/playfield/bumpers/bumper_hit_cue.tres")

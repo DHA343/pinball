@@ -90,7 +90,7 @@ static func tessellate_closed(
 		var next := (i + 1) % count
 		var trim_sum := requested[i] + requested[next]
 		var edge_length := points[i].distance_to(points[next])
-		if trim_sum > edge_length and trim_sum > 0.0:
+		if trim_sum > edge_length:
 			result.clamped = true
 			var factor := edge_length / trim_sum
 			factors[i] = minf(factors[i], factor)
@@ -122,18 +122,12 @@ static func tessellate_closed(
 				)
 				var start := point + before_dir * trim
 				var end := point + after_dir * trim
-				if i == 0:
-					loop.append(start)
-				else:
-					_append_tagged_point(loop, sources, start, prev)
+				_append_tagged_point(loop, sources, start, prev)
 				var sweep := (start - origin).angle_to(end - origin)
 				_append_tagged_arc(loop, sources, origin, start, end, sweep, i, true)
 
 		if not applied_fillet:
-			if i == 0:
-				loop.append(point)
-			else:
-				_append_tagged_point(loop, sources, point, prev)
+			_append_tagged_point(loop, sources, point, prev)
 
 		var bulge := clampf(bulges[i], -1.0, 1.0)
 		if absf(bulge) >= ARC_EPSILON and point.distance_to(points[next]) > EPSILON:
@@ -141,12 +135,11 @@ static func tessellate_closed(
 			var arc_sweep := -4.0 * atan(bulge)
 			_append_tagged_arc(loop, sources, arc_origin, point, points[next], arc_sweep, i, false)
 
-	if not loop.is_empty():
-		if loop[-1].distance_to(loop[0]) <= EPSILON:
-			loop[loop.size() - 1] = loop[0]
-		else:
-			loop.append(loop[0])
-			sources.append(count - 1)
+	if loop[-1].distance_to(loop[0]) <= EPSILON:
+		loop[loop.size() - 1] = loop[0]
+	else:
+		loop.append(loop[0])
+		sources.append(count - 1)
 
 	if loop.size() >= 4:
 		result.loop = loop

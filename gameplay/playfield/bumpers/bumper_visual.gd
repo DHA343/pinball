@@ -22,9 +22,8 @@ func _enter_tree() -> void:
 	_bumper = get_parent() as Bumper
 	if _bumper == null:
 		return
-	if not _bumper.shape_changed.is_connected(_on_shape_changed):
-		_bumper.shape_changed.connect(_on_shape_changed)
-	if not Engine.is_editor_hint() and not _bumper.hit.is_connected(_on_bumper_hit):
+	_bumper.shape_changed.connect(_on_shape_changed)
+	if not Engine.is_editor_hint():
 		_bumper.hit.connect(_on_bumper_hit)
 
 
@@ -36,16 +35,15 @@ func _exit_tree() -> void:
 	if _tween != null:
 		_tween.kill()
 		_tween = null
-	if is_instance_valid(_bumper):
-		if _bumper.shape_changed.is_connected(_on_shape_changed):
-			_bumper.shape_changed.disconnect(_on_shape_changed)
-		if _bumper.hit.is_connected(_on_bumper_hit):
+	if _bumper != null:
+		_bumper.shape_changed.disconnect(_on_shape_changed)
+		if not Engine.is_editor_hint():
 			_bumper.hit.disconnect(_on_bumper_hit)
 	_bumper = null
 
 
 func _draw() -> void:
-	if _bumper == null:
+	if _bumper == null or not _bumper.is_valid():
 		return
 	draw_circle(Vector2.ZERO, _bumper.radius, body_color, true, -1.0, true)
 	if _flash_alpha > 0.001:

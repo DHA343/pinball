@@ -12,7 +12,7 @@ var _flipper: Flipper
 
 func _enter_tree() -> void:
 	_flipper = get_parent() as Flipper
-	if _flipper != null and not _flipper.shape_changed.is_connected(_on_shape_changed):
+	if _flipper != null:
 		_flipper.shape_changed.connect(_on_shape_changed)
 
 
@@ -32,17 +32,15 @@ func _process(_delta: float) -> void:
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(_flipper) and _flipper.shape_changed.is_connected(_on_shape_changed):
+	if _flipper != null:
 		_flipper.shape_changed.disconnect(_on_shape_changed)
 	_flipper = null
 
 
 func _draw() -> void:
-	if _flipper == null:
+	if _flipper == null or not _flipper.is_valid():
 		return
-	var polygon := _flipper.get_hull_polygon()
-	if polygon.size() >= 3:
-		draw_colored_polygon(polygon, fill_color)
+	draw_colored_polygon(_flipper.get_hull_polygon(), fill_color)
 
 
 func _on_shape_changed() -> void:

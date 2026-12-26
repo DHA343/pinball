@@ -37,8 +37,7 @@ func setup(field: Playfield) -> void:
 	for element in field.get_elements():
 		if element is Lane:
 			var lane := element as Lane
-			if lane.is_valid():
-				_lanes.append(LaneSnapshot.new(lane.global_transform, lane.width, lane.length))
+			_lanes.append(LaneSnapshot.new(lane.global_transform, lane.width, lane.length))
 		elif element is not Boundary:
 			_collect_element_obstacles(element)
 
@@ -56,13 +55,8 @@ func prepare(radius: float) -> void:
 	navigation.agent_radius = bucket_radius + AGENT_CLEARANCE
 
 	var geometry := NavigationMeshSourceGeometryData2D.new()
-	var traversable_count := 0
 	for polygon in _interior_polygons:
-		if polygon.size() >= 3:
-			geometry.add_traversable_outline(polygon)
-			traversable_count += 1
-	if traversable_count == 0:
-		return
+		geometry.add_traversable_outline(polygon)
 
 	for lane in _lanes:
 		if lane.width <= 2.0 * navigation.agent_radius:
@@ -82,11 +76,11 @@ func prepare(radius: float) -> void:
 		geometry.add_traversable_outline(world_poly)
 
 	for polygon in _obstacle_polygons:
-		if polygon.size() >= 3:
-			geometry.add_obstruction_outline(polygon)
+		geometry.add_obstruction_outline(polygon)
 
 	NavigationServer2D.bake_from_source_geometry_data(navigation, geometry)
 	if navigation.get_polygon_count() == 0:
+		_maps[bucket] = RID()
 		return
 	var map := NavigationServer2D.map_create()
 	NavigationServer2D.map_set_cell_size(map, CELL_SIZE)
@@ -104,10 +98,7 @@ func prepare_radii(radii: Array[float]) -> void:
 
 
 func is_ready_for(radius: float) -> bool:
-	var bucket := _radius_bucket(radius)
-	if not _maps.has(bucket):
-		return false
-	return NavigationServer2D.map_get_iteration_id(_maps[bucket]) != 0
+	return _get_ready_map(radius).is_valid()
 
 
 func find_path(
@@ -116,12 +107,8 @@ func find_path(
 	radius: float,
 	require_target_reach: bool = true,
 ) -> PackedVector2Array:
-	prepare(radius)
-	var bucket := _radius_bucket(radius)
-	if not _maps.has(bucket):
-		return PackedVector2Array()
-	var map: RID = _maps[bucket]
-	if NavigationServer2D.map_get_iteration_id(map) == 0:
+	var map := _get_ready_map(radius)
+	if not map.is_valid():
 		return PackedVector2Array()
 	var path := NavigationServer2D.map_get_path(map, from, to, true)
 	if path.is_empty():
@@ -132,12 +119,8 @@ func find_path(
 
 
 func is_walkable(point: Vector2, radius: float) -> bool:
-	prepare(radius)
-	var bucket := _radius_bucket(radius)
-	if not _maps.has(bucket):
-		return false
-	var map: RID = _maps[bucket]
-	if NavigationServer2D.map_get_iteration_id(map) == 0:
+	var map := _get_ready_map(radius)
+	if not map.is_valid():
 		return false
 	if not NavigationServer2D.map_get_closest_point_owner(map, point).is_valid():
 		return false
@@ -150,14 +133,24 @@ func can_reach(from: Vector2, to: Vector2, radius: float) -> bool:
 	return not path.is_empty() and path[0].distance_to(from) <= POINT_SNAP_TOLERANCE
 
 
+func _get_ready_map(radius: float) -> RID:
+	var bucket := _radius_bucket(radius)
+	if not _maps.has(bucket):
+		return RID()
+	var map: RID = _maps[bucket]
+	if not map.is_valid() or NavigationServer2D.map_get_iteration_id(map) == 0:
+		return RID()
+	return map
+
+
 func _radius_bucket(radius: float) -> int:
 	return maxi(1, ceili(maxf(radius, PlayfieldGeometry.EPSILON) / RADIUS_BUCKET_STEP))
 
 
 func _collect_element_obstacles(element: PlayfieldElement) -> void:
 	# 静的障害物（ContactBody を持つ Block・Bumper 等）の衝突形状から障害物アウトラインを抽出する。
-	var body := element.get_node_or_null("Body") as ContactBody
-	if not is_instance_valid(body):
+	var body := element.get_contact_body()
+	if body == null:
 		return
 
 	for owner_id in body.get_shape_owners():
@@ -180,26 +173,14 @@ func _collect_element_obstacles(element: PlayfieldElement) -> void:
 						var angle := TAU * float(i) / float(CIRCLE_OBSTACLE_SEGMENTS)
 						world_poly[i] = shape_xform * (Vector2.RIGHT.rotated(angle) * circle_radius)
 					_obstacle_polygons.append(PlayfieldGeometry.normalize_clockwise(world_poly))
-			elif shape is RectangleShape2D:
-				var half := (shape as RectangleShape2D).size * 0.5
-				if half.x > PlayfieldGeometry.EPSILON and half.y > PlayfieldGeometry.EPSILON:
-					var local_poly := PackedVector2Array(
-						[
-							Vector2(-half.x, -half.y),
-							Vector2(half.x, -half.y),
-							Vector2(half.x, half.y),
-							Vector2(-half.x, half.y),
-						]
-					)
-					var world_poly: PackedVector2Array = shape_xform * local_poly
-					_obstacle_polygons.append(PlayfieldGeometry.normalize_clockwise(world_poly))
 
 
 func _clear_maps() -> void:
 	for region: RID in _regions.values():
 		NavigationServer2D.free_rid(region)
 	for map: RID in _maps.values():
-		NavigationServer2D.free_rid(map)
+		if map.is_valid():
+			NavigationServer2D.free_rid(map)
 	_regions.clear()
 	_maps.clear()
 

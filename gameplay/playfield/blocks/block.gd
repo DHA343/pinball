@@ -3,8 +3,6 @@ class_name Block
 extends PlayfieldElement
 ## 頂点列・一律角丸・表面設定・左右反転から凸分割衝突形状を構築する静的ブロック要素。
 
-signal geometry_changed
-
 @export var vertices: PackedVector2Array = PackedVector2Array(
 	[
 		Vector2(-48.0, -24.0),
@@ -14,95 +12,42 @@ signal geometry_changed
 ):
 	set(value):
 		vertices = value
-		if Engine.is_editor_hint() and is_node_ready():
-			_rebuild(false)
+		_request_editor_rebuild()
 
 @export_range(0.0, 256.0, 0.5, "suffix:px") var corner_radius: float = 0.0:
 	set(value):
 		if is_equal_approx(corner_radius, value):
 			return
 		corner_radius = value
-		if Engine.is_editor_hint() and is_node_ready():
-			_rebuild(false)
+		_request_editor_rebuild()
 
 @export var surface: PlayfieldSurface:
 	set(value):
 		if surface == value:
 			return
-		_disconnect_surface()
 		surface = value
-		if Engine.is_editor_hint() and is_node_ready():
-			_connect_surface()
-			_rebuild(false)
+		_request_editor_rebuild(true)
 
 @export var mirrored: bool = false:
 	set(value):
 		if mirrored == value:
 			return
 		mirrored = value
-		if Engine.is_editor_hint() and is_node_ready():
-			_rebuild(false)
+		_request_editor_rebuild()
 
-var _fatal_error: String = ""
-var _built_valid: bool = false
 var _outline_loop: PackedVector2Array
-var _outline_polygon: PackedVector2Array
 var _convex_polygons: Array[PackedVector2Array] = []
 
-
-func _ready() -> void:
-	if Engine.is_editor_hint():
-		set_notify_transform(true)
-		_connect_surface()
-		_rebuild(false)
+@onready var _body: ContactBody = $Body
 
 
-func _exit_tree() -> void:
-	_disconnect_surface()
-	_clear_generated()
-
-
-func _notification(what: int) -> void:
-	if (
-		Engine.is_editor_hint()
-		and is_node_ready()
-		and is_inside_tree()
-		and what == NOTIFICATION_TRANSFORM_CHANGED
-	):
-		update_configuration_warnings()
-
-
-func _get_configuration_warnings() -> PackedStringArray:
-	var warnings := PackedStringArray()
-	if not _fatal_error.is_empty():
-		warnings.append(_fatal_error)
-	if is_inside_tree() and not PlayfieldGeometry.has_rigid_transform(global_transform):
-		warnings.append("Scale or skew is not allowed.")
-	return warnings
-
-
-## 幾何検証を実行し、凸分割した衝突形状・描画データを構築する。
-func build() -> void:
-	if Engine.is_editor_hint():
-		_connect_surface()
-	_rebuild(not Engine.is_editor_hint())
-
-
-## 致命的な幾何エラーや非剛体変換がなく有効に構築されているかを返す。
-func is_valid() -> bool:
-	if not _built_valid:
-		return false
-	return not is_inside_tree() or PlayfieldGeometry.has_rigid_transform(global_transform)
+func get_contact_body() -> ContactBody:
+	return _body
 
 
 ## 反転・角丸適用後の閉じた外周ループ（先頭と末尾が一致）を返す。
 func get_outline_loop() -> PackedVector2Array:
 	return _outline_loop.duplicate()
-
-
-## 反転・角丸適用後の閉じた外周ポリゴンを返す。
-func get_outline_polygon() -> PackedVector2Array:
-	return _outline_polygon.duplicate()
 
 
 func get_convex_polygons() -> Array[PackedVector2Array]:
@@ -112,54 +57,7 @@ func get_convex_polygons() -> Array[PackedVector2Array]:
 	return copy
 
 
-func _on_surface_changed() -> void:
-	if Engine.is_editor_hint() and is_inside_tree():
-		_rebuild(false)
-
-
-func _get_body() -> ContactBody:
-	return get_node_or_null("Body") as ContactBody
-
-
-func _connect_surface() -> void:
-	if surface != null and not surface.changed.is_connected(_on_surface_changed):
-		surface.changed.connect(_on_surface_changed)
-
-
-func _disconnect_surface() -> void:
-	if is_instance_valid(surface) and surface.changed.is_connected(_on_surface_changed):
-		surface.changed.disconnect(_on_surface_changed)
-
-
-func _clear_generated() -> void:
-	var body := _get_body()
-	if is_instance_valid(body):
-		body.clear_shapes()
-	_outline_loop = PackedVector2Array()
-	_outline_polygon = PackedVector2Array()
-	_convex_polygons.clear()
-	_built_valid = false
-
-
-func _rebuild(log_runtime_issues: bool) -> void:
-	_clear_generated()
-	_fatal_error = _validate_and_build()
-
-	if log_runtime_issues and not _fatal_error.is_empty():
-		push_error(_fatal_error)
-
-	if Engine.is_editor_hint():
-		update_configuration_warnings()
-	geometry_changed.emit()
-
-
-func _validate_and_build() -> String:
-	if (
-		not Engine.is_editor_hint()
-		and is_inside_tree()
-		and not PlayfieldGeometry.has_rigid_transform(global_transform)
-	):
-		return "Scale or skew is not allowed."
+func _build_element() -> String:
 	if surface == null:
 		return "Surface is required."
 	if not surface.is_valid():
@@ -224,16 +122,17 @@ func _validate_and_build() -> String:
 		shapes.append(shape)
 		_convex_polygons.append(clean_part)
 
-	var body := _get_body()
-	if is_instance_valid(body):
-		var response := ContactResponse.new()
-		response.mode = ContactResponse.Mode.BOUNCE
-		response.restitution = surface.restitution
-		response.min_normal_speed = surface.min_normal_speed
-		body.register_shapes(shapes, response)
-
-	_outline_polygon = normalized_polygon
+	_body.register_shapes(shapes, surface.create_contact_response())
 	_outline_loop = normalized_polygon.duplicate()
 	_outline_loop.append(normalized_polygon[0])
-	_built_valid = true
 	return ""
+
+
+func _clear_generated() -> void:
+	_body.clear_shapes()
+	_outline_loop = PackedVector2Array()
+	_convex_polygons.clear()
+
+
+func _get_watched_resources() -> Array[Resource]:
+	return [surface]

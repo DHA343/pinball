@@ -27,3 +27,12 @@ func is_valid() -> bool:
 		and is_finite(min_normal_speed)
 		and min_normal_speed >= 0.0
 	)
+
+
+## この表面設定に対応する BOUNCE の ContactResponse を生成して返す。
+func create_contact_response() -> ContactResponse:
+	var response := ContactResponse.new()
+	response.mode = ContactResponse.Mode.BOUNCE
+	response.restitution = restitution
+	response.min_normal_speed = min_normal_speed
+	return response

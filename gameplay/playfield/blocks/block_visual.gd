@@ -22,8 +22,8 @@ var _block: Block
 
 func _enter_tree() -> void:
 	_block = get_parent() as Block
-	if _block != null and not _block.geometry_changed.is_connected(_on_geometry_changed):
-		_block.geometry_changed.connect(_on_geometry_changed)
+	if _block != null:
+		_block.shape_changed.connect(_on_shape_changed)
 
 
 func _ready() -> void:
@@ -31,8 +31,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(_block) and _block.geometry_changed.is_connected(_on_geometry_changed):
-		_block.geometry_changed.disconnect(_on_geometry_changed)
+	if _block != null:
+		_block.shape_changed.disconnect(_on_shape_changed)
 	_block = null
 
 
@@ -41,12 +41,10 @@ func _draw() -> void:
 		return
 	if fill_color.a > 0.0:
 		for part in _block.get_convex_polygons():
-			if part.size() >= 3:
-				draw_colored_polygon(part, fill_color)
-	var loop := _block.get_outline_loop()
-	if loop.size() >= 2 and line_color.a > 0.0:
-		draw_polyline(loop, line_color, line_width, true)
+			draw_colored_polygon(part, fill_color)
+	if line_color.a > 0.0:
+		draw_polyline(_block.get_outline_loop(), line_color, line_width, true)
 
 
-func _on_geometry_changed() -> void:
+func _on_shape_changed() -> void:
 	queue_redraw()

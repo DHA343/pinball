@@ -17,8 +17,8 @@ var _boundary: Boundary
 
 func _enter_tree() -> void:
 	_boundary = get_parent() as Boundary
-	if _boundary != null and not _boundary.geometry_changed.is_connected(_on_geometry_changed):
-		_boundary.geometry_changed.connect(_on_geometry_changed)
+	if _boundary != null:
+		_boundary.shape_changed.connect(_on_shape_changed)
 
 
 func _ready() -> void:
@@ -26,11 +26,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if (
-		is_instance_valid(_boundary)
-		and _boundary.geometry_changed.is_connected(_on_geometry_changed)
-	):
-		_boundary.geometry_changed.disconnect(_on_geometry_changed)
+	if _boundary != null:
+		_boundary.shape_changed.disconnect(_on_shape_changed)
 	_boundary = null
 
 
@@ -38,9 +35,8 @@ func _draw() -> void:
 	if _boundary == null or not _boundary.is_valid():
 		return
 	for line in _boundary.get_wall_polylines():
-		if line.size() >= 2:
-			draw_polyline(line, line_color, line_width, true)
+		draw_polyline(line, line_color, line_width, true)
 
 
-func _on_geometry_changed() -> void:
+func _on_shape_changed() -> void:
 	queue_redraw()
