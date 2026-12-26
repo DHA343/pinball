@@ -2,6 +2,9 @@
 extends RefCounted
 ## Boundary と Block の公開プロパティと PlayfieldGeometry から直線辺を算出し、Flipper の壁接続スナップ候補を求める。
 
+const EditorGeometry = preload("res://addons/playfield_editor/editor_geometry.gd")
+const SnapCandidate = preload("res://addons/playfield_editor/element_snap_candidate.gd")
+
 
 ## Playfield 配下の Boundary・Block の直線辺から最短距離の接続候補を返す。
 func find_best_candidate(
@@ -10,7 +13,7 @@ func find_best_candidate(
 	raw_field_position: Vector2,
 	field_to_screen: Transform2D,
 	max_screen_distance: float,
-) -> Candidate:
+) -> SnapCandidate:
 	if playfield == null or flipper == null or flipper.config == null:
 		return null
 
@@ -20,12 +23,10 @@ func find_best_candidate(
 	var screen_pivot := field_to_screen * raw_field_position
 	var screen_root_top := field_to_screen * (raw_field_position + local_root_top)
 
-	var best: Candidate = null
+	var best: SnapCandidate = null
 	var best_distance := max_screen_distance
 
 	for child in playfield.get_children():
-		if child == flipper:
-			continue
 		var straight_edges: Array[StraightEdge] = []
 		var source_node: Node2D = null
 
@@ -94,63 +95,28 @@ func find_best_candidate(
 
 func _collect_boundary_straight_edges(boundary: Boundary) -> Array[StraightEdge]:
 	var edges: Array[StraightEdge] = []
-	var count := boundary.vertices.size()
-	if count < 3:
-		return edges
-
-	var points := PackedVector2Array()
-	var radii := PackedFloat32Array()
-	var bulges := PackedFloat32Array()
-	var roundable: Array[bool] = []
-	points.resize(count)
-	radii.resize(count)
-	bulges.resize(count)
-	roundable.resize(count)
-
-	for i in count:
-		var vertex := boundary.vertices[i]
-		if vertex == null:
-			return edges
-		points[i] = vertex.position
-		radii[i] = vertex.corner_radius
-		bulges[i] = vertex.bulge
-		roundable[i] = boundary.can_round_vertex(i)
-
-	var tess := PlayfieldGeometry.tessellate_closed(points, radii, bulges, roundable)
-	if tess.polygon.size() < 3:
-		return edges
-	var raw_clockwise := Geometry2D.is_polygon_clockwise(tess.polygon)
-
-	for i in count:
-		var vertex := boundary.vertices[i]
-		if vertex.open or absf(vertex.bulge) >= PlayfieldGeometry.ARC_EPSILON:
+	for edge in EditorGeometry.collect_boundary_edges(boundary):
+		if edge.is_open or not edge.is_straight:
 			continue
-		var next := (i + 1) % count
-		var a := points[i]
-		var b := points[next]
-		var edge_dir := a.direction_to(b)
-		var trimmed_start := a + edge_dir * tess.trims[i]
-		var trimmed_end := b - edge_dir * tess.trims[next]
-		if (trimmed_end - trimmed_start).dot(edge_dir) <= PlayfieldGeometry.EPSILON:
+		var edge_dir := edge.start.direction_to(edge.end)
+		if (edge.trimmed_end - edge.trimmed_start).dot(edge_dir) <= PlayfieldGeometry.EPSILON:
 			continue
-		var ortho := (b - a).orthogonal().normalized()
-		var solid_normal := ortho if raw_clockwise else -ortho
+		# Boundary は外壁のため外向き法線が壁の実体側になる。
 		(
 			edges
 			. append(
 				(
 					StraightEdge
 					. new(
-						trimmed_start,
-						trimmed_end,
-						solid_normal,
-						is_zero_approx(tess.trims[i]),
-						is_zero_approx(tess.trims[next]),
+						edge.trimmed_start,
+						edge.trimmed_end,
+						edge.outward_normal,
+						edge.trim_start_zero,
+						edge.trim_end_zero,
 					)
 				)
 			)
 		)
-
 	return edges
 
 
@@ -167,25 +133,7 @@ func _collect_block_straight_edges(block: Block) -> Array[StraightEdge]:
 		working[i] = Vector2(-point.x, point.y) if block.mirrored else point
 	working = PlayfieldGeometry.normalize_clockwise(working)
 
-	var radii := PackedFloat32Array()
-	radii.resize(count)
-	radii.fill(block.corner_radius)
-
-	var bulges := PackedFloat32Array()
-	bulges.resize(count)
-	bulges.fill(0.0)
-
-	var roundable: Array[bool] = []
-	roundable.resize(count)
-	for i in count:
-		var prev := posmod(i - 1, count)
-		var next := (i + 1) % count
-		roundable[i] = (
-			block.corner_radius > 0.0
-			and PlayfieldGeometry.has_valid_corner_angle(working[prev], working[i], working[next])
-		)
-
-	var tess := PlayfieldGeometry.tessellate_closed(working, radii, bulges, roundable)
+	var tess := PlayfieldGeometry.tessellate_uniform_polygon(working, block.corner_radius)
 	if tess.polygon.size() < 3:
 		return edges
 
@@ -199,7 +147,7 @@ func _collect_block_straight_edges(block: Block) -> Array[StraightEdge]:
 		if (trimmed_end - trimmed_start).dot(edge_dir) <= PlayfieldGeometry.EPSILON:
 			continue
 		# 時計回りポリゴンでは -(b - a).orthogonal() が Block 内部（実体側）を向く。
-		var solid_normal := -(b - a).orthogonal().normalized()
+		var inward_normal := -(b - a).orthogonal().normalized()
 		(
 			edges
 			. append(
@@ -208,7 +156,7 @@ func _collect_block_straight_edges(block: Block) -> Array[StraightEdge]:
 					. new(
 						trimmed_start,
 						trimmed_end,
-						solid_normal,
+						inward_normal,
 						is_zero_approx(tess.trims[i]),
 						is_zero_approx(tess.trims[next]),
 					)
@@ -225,7 +173,7 @@ func _make_candidate(
 	extend_dir: Vector2,
 	solid_normal: Vector2,
 	root_radius: float,
-) -> Candidate:
+) -> SnapCandidate:
 	var hit_normal := -solid_normal
 	var snapped_rotation := wrapf(hit_normal.angle() + PI * 0.5, -PI, PI)
 	var snapped_position := endpoint_field + solid_normal * root_radius
@@ -239,27 +187,30 @@ func _make_candidate(
 
 	var preview_xform := Transform2D(snapped_rotation, snapped_position)
 	var preview_polygon: PackedVector2Array = preview_xform * hull
+	var extra_properties: Dictionary[StringName, Variant] = {&"mirrored": snapped_mirrored}
 
 	return (
-		Candidate
+		SnapCandidate
 		. new(
 			snapped_position,
 			snapped_rotation,
-			snapped_mirrored,
-			endpoint_field,
+			"Snap Flipper Edge",
+			extra_properties,
 			preview_polygon,
+			SnapCandidate.GuideKind.FLIPPER_EDGE,
+			endpoint_field,
 		)
 	)
 
 
 func _candidate_screen_distance(
-	candidate: Candidate,
+	candidate: SnapCandidate,
 	screen_pivot: Vector2,
 	screen_root_top: Vector2,
 	field_to_screen: Transform2D,
 ) -> float:
 	var target_pivot_screen := field_to_screen * candidate.position
-	var target_endpoint_screen := field_to_screen * candidate.connection_point
+	var target_endpoint_screen := field_to_screen * candidate.guide_start
 	return minf(
 		screen_pivot.distance_to(target_pivot_screen),
 		screen_root_top.distance_to(target_endpoint_screen),
@@ -285,24 +236,3 @@ class StraightEdge:
 		solid_normal = normal
 		can_snap_start = snap_start
 		can_snap_end = snap_end
-
-
-class Candidate:
-	var position: Vector2
-	var rotation: float
-	var mirrored: bool
-	var connection_point: Vector2
-	var preview_field_polygon: PackedVector2Array
-
-	func _init(
-		snapped_pos: Vector2,
-		snapped_rot: float,
-		snapped_mirror: bool,
-		endpoint: Vector2,
-		preview_poly: PackedVector2Array,
-	) -> void:
-		position = snapped_pos
-		rotation = snapped_rot
-		mirrored = snapped_mirror
-		connection_point = endpoint
-		preview_field_polygon = preview_poly

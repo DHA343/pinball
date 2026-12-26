@@ -148,6 +148,35 @@ static func tessellate_closed(
 	return result
 
 
+## 一律の角丸半径（円弧なし）で閉じた多角形を細分化する。
+static func tessellate_uniform_polygon(
+	points: PackedVector2Array,
+	corner_radius: float,
+) -> TessellationResult:
+	var count := points.size()
+	if count < 3:
+		return TessellationResult.new()
+
+	var radii := PackedFloat32Array()
+	radii.resize(count)
+	radii.fill(corner_radius)
+
+	var bulges := PackedFloat32Array()
+	bulges.resize(count)
+	bulges.fill(0.0)
+
+	var roundable: Array[bool] = []
+	roundable.resize(count)
+	for i in count:
+		var prev := posmod(i - 1, count)
+		var next := (i + 1) % count
+		roundable[i] = (
+			corner_radius > 0.0 and has_valid_corner_angle(points[prev], points[i], points[next])
+		)
+
+	return tessellate_closed(points, radii, bulges, roundable)
+
+
 ## 閉じたループ（末尾と先頭が一致）のゼロ長線分・折り返し・自己交差・面積不足を検証し、エラー文言（正常時は空文字列）を返す。
 static func validate_closed_loop(loop: PackedVector2Array) -> String:
 	var count := loop.size() - 1

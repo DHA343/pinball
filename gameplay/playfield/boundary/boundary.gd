@@ -46,16 +46,20 @@ func get_effective_surface(edge_index: int) -> PlayfieldSurface:
 	return override_surface if override_surface != null else default_surface
 
 
-## 両隣辺が壁ありの直線かつ同一の surface であり、角丸可能な角度を成すかを返す。
-func can_round_vertex(vertex_index: int) -> bool:
-	var count := vertices.size()
+## 指定頂点配列上で両隣辺が壁ありの直線かつ同一の surface であり、角丸可能な角度を成すかを返す。
+static func can_round_vertex_in(
+	vertex_list: Array[BoundaryVertex],
+	fallback_surface: PlayfieldSurface,
+	vertex_index: int,
+) -> bool:
+	var count := vertex_list.size()
 	if count < 3 or vertex_index < 0 or vertex_index >= count:
 		return false
 	var prev_index := posmod(vertex_index - 1, count)
 	var next_index := (vertex_index + 1) % count
-	var prev_vertex := vertices[prev_index]
-	var curr_vertex := vertices[vertex_index]
-	var next_vertex := vertices[next_index]
+	var prev_vertex := vertex_list[prev_index]
+	var curr_vertex := vertex_list[vertex_index]
+	var next_vertex := vertex_list[next_index]
 	if prev_vertex == null or curr_vertex == null or next_vertex == null:
 		return false
 	if prev_vertex.open or curr_vertex.open:
@@ -65,7 +69,9 @@ func can_round_vertex(vertex_index: int) -> bool:
 		or absf(curr_vertex.bulge) >= PlayfieldGeometry.ARC_EPSILON
 	):
 		return false
-	if get_effective_surface(prev_index) != get_effective_surface(vertex_index):
+	var prev_surface := prev_vertex.surface if prev_vertex.surface != null else fallback_surface
+	var curr_surface := curr_vertex.surface if curr_vertex.surface != null else fallback_surface
+	if prev_surface != curr_surface:
 		return false
 	return (
 		PlayfieldGeometry
@@ -75,6 +81,11 @@ func can_round_vertex(vertex_index: int) -> bool:
 			next_vertex.position,
 		)
 	)
+
+
+## 両隣辺が壁ありの直線かつ同一の surface であり、角丸可能な角度を成すかを返す。
+func can_round_vertex(vertex_index: int) -> bool:
+	return can_round_vertex_in(vertices, default_surface, vertex_index)
 
 
 func _build_element() -> String:

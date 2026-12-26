@@ -5,6 +5,7 @@ extends EditorPlugin
 const Settings = preload("res://addons/playfield_editor/editor_settings.gd")
 const BoundaryEditPanel = preload("res://addons/playfield_editor/boundary_edit_panel.gd")
 const VertexEditTool = preload("res://addons/playfield_editor/vertex_edit_tool.gd")
+const SnapCandidate = preload("res://addons/playfield_editor/element_snap_candidate.gd")
 const FlipperSnapTool = preload("res://addons/playfield_editor/flipper_snap_tool.gd")
 const LaneSnapTool = preload("res://addons/playfield_editor/lane_snap_tool.gd")
 const SymmetrySnapTool = preload("res://addons/playfield_editor/symmetry_snap_tool.gd")
@@ -25,20 +26,7 @@ var _playfield: Playfield
 var _selected_target: Node2D
 var _canvas_active: bool = true
 var _guides_toggled_on: bool = true
-
-var _watching_node_drag: bool = false
-var _dragged_node: Node2D
-var _drag_initial_position: Vector2 = Vector2.ZERO
-var _drag_initial_rotation: float = 0.0
-var _drag_initial_scale: Vector2 = Vector2.ONE
-var _drag_initial_skew: float = 0.0
-var _drag_initial_mirrored: bool = false
-var _drag_initial_width: float = 0.0
-var _drag_grab_offset_field: Vector2 = Vector2.ZERO
-var _node_drag_moved: bool = false
-var _active_edge_snap: FlipperSnapTool.Candidate
-var _active_lane_snap: LaneSnapTool.Candidate
-var _active_node_symmetry: SymmetrySnapTool.Result
+var _drag: NodeDragState = NodeDragState.new()
 
 
 func _enter_tree() -> void:
@@ -51,6 +39,7 @@ func _enter_tree() -> void:
 	_vertex_tool.symmetry_tool = _symmetry_snap
 	_vertex_tool.selection_changed.connect(_on_vertex_selection_changed)
 	_vertex_tool.edit_committed.connect(_on_vertex_edit_committed)
+	_vertex_tool.hover_changed.connect(_on_vertex_hover_changed)
 
 	_guides_button = Button.new()
 	_guides_button.text = "Guides"
@@ -74,7 +63,7 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
-	_clear_node_drag_watch()
+	_drag.reset()
 	_vertex_tool.cancel_drag()
 
 	var editor_settings := EditorInterface.get_editor_settings()
@@ -149,44 +138,31 @@ func _forward_canvas_force_draw_over_viewport(overlay: Control) -> void:
 	if not _canvas_active or not _has_editable_scene():
 		return
 
-	if _should_draw_guides():
-		var symmetry_markers := PackedVector2Array()
-		var has_sym_snap := false
-		var sym_snap_pos := Vector2.ZERO
-
+	if _guides_toggled_on:
+		var symmetry: SymmetrySnapTool.Result = null
 		if _vertex_tool.is_dragging():
-			symmetry_markers = _vertex_tool.symmetry_markers_field
-			has_sym_snap = _vertex_tool.active_symmetry_snap
-			sym_snap_pos = _vertex_tool.active_symmetry_target
-		elif _node_drag_moved and _active_node_symmetry != null:
-			symmetry_markers = _active_node_symmetry.markers_field
-			has_sym_snap = (
-				_active_edge_snap == null
-				and _active_lane_snap == null
-				and _active_node_symmetry.has_snap
-			)
-			sym_snap_pos = _active_node_symmetry.snapped_field_position
+			symmetry = _vertex_tool.active_symmetry
+		elif _drag.moved:
+			symmetry = _drag.active_symmetry
 
-		(
-			_guides_overlay
-			. draw(
-				overlay,
+		var context := (
+			GuidesOverlay
+			. DrawContext
+			. new(
 				_settings.dim_opacity,
 				_playfield,
 				_collect_targets(),
 				_selected_target,
 				_vertex_tool,
-				_active_edge_snap if _node_drag_moved else null,
-				_active_lane_snap if _node_drag_moved else null,
-				symmetry_markers,
-				has_sym_snap,
-				sym_snap_pos,
+				_drag.active_snap if _drag.moved else null,
+				symmetry,
 			)
 		)
+		_guides_overlay.draw(overlay, context)
 
-	var drag_coord := _resolve_drag_coordinate_info()
-	if not drag_coord.is_empty():
-		_guides_overlay.draw_drag_coordinates(overlay, drag_coord.position as Vector2)
+	var drag_coord := _resolve_drag_coordinate()
+	if drag_coord != null:
+		_guides_overlay.draw_drag_coordinates(overlay, drag_coord.position)
 
 
 func _on_editor_settings_changed() -> void:
@@ -200,7 +176,7 @@ func _on_guides_toggled(toggled_on: bool) -> void:
 
 
 func _on_scene_changed(root: Node) -> void:
-	_clear_node_drag_watch()
+	_drag.reset()
 	_vertex_tool.cancel_drag()
 	_scene_root = root
 	_playfield = root as Playfield
@@ -211,7 +187,7 @@ func _on_scene_changed(root: Node) -> void:
 func _on_main_screen_changed(screen_name: String) -> void:
 	_canvas_active = screen_name == "2D"
 	if not _canvas_active:
-		_clear_node_drag_watch()
+		_drag.reset()
 		_vertex_tool.cancel_drag()
 	_update_toolbar_visibility()
 	_sync_boundary_ui()
@@ -219,7 +195,7 @@ func _on_main_screen_changed(screen_name: String) -> void:
 
 
 func _on_selection_changed() -> void:
-	_clear_node_drag_watch()
+	_drag.reset()
 	_selected_target = null
 
 	if _has_editable_scene():
@@ -252,18 +228,18 @@ func _on_vertex_edit_committed() -> void:
 	update_overlays()
 
 
+func _on_vertex_hover_changed() -> void:
+	update_overlays()
+
+
 func _has_editable_scene() -> bool:
 	if not is_instance_valid(_scene_root):
 		return false
-	return _playfield != null or _is_supported_element(_scene_root)
-
-
-func _is_supported_element(object: Object) -> bool:
-	return object is PlayfieldElement
+	return _playfield != null or _scene_root is PlayfieldElement
 
 
 func _is_editable_target(object: Object) -> bool:
-	if not _is_supported_element(object):
+	if not (object is PlayfieldElement):
 		return false
 	var node := object as Node2D
 	if not is_instance_valid(node) or not is_instance_valid(_scene_root):
@@ -278,29 +254,25 @@ func _collect_targets() -> Array[Node2D]:
 	var list: Array[Node2D] = []
 	if _playfield != null:
 		for child in _playfield.get_children():
-			if _is_supported_element(child):
+			if child is PlayfieldElement:
 				list.append(child as Node2D)
-	elif _is_supported_element(_scene_root):
+	elif _scene_root is PlayfieldElement:
 		list.append(_scene_root as Node2D)
 	return list
 
 
-func _should_draw_guides() -> bool:
-	return _guides_toggled_on
-
-
-func _resolve_drag_coordinate_info() -> Dictionary:
+func _resolve_drag_coordinate() -> VertexEditTool.DragCoordinate:
 	if _vertex_tool.is_dragging():
-		return _vertex_tool.get_dragged_vertex_info(_playfield)
-	elif _node_drag_moved and is_instance_valid(_dragged_node) and _playfield != null:
-		var pos := _dragged_node.position
-		if _active_edge_snap != null:
-			pos = _active_edge_snap.position
-		elif _active_node_symmetry != null and _active_node_symmetry.has_snap:
-			pos = _active_node_symmetry.snapped_field_position
-		return {"position": pos}
+		return _vertex_tool.get_dragged_vertex_coordinate(_playfield)
+	elif _drag.moved and is_instance_valid(_drag.node) and _playfield != null:
+		var pos := _drag.node.position
+		if _drag.active_snap != null:
+			pos = _drag.active_snap.position
+		elif _drag.active_symmetry != null and _drag.active_symmetry.has_snap:
+			pos = _drag.active_symmetry.snapped_field_position
+		return VertexEditTool.DragCoordinate.new(pos)
 	else:
-		return {}
+		return null
 
 
 func _update_toolbar_visibility() -> void:
@@ -309,7 +281,7 @@ func _update_toolbar_visibility() -> void:
 
 
 func _ensure_floating_panel(overlay: Control) -> void:
-	if is_instance_valid(_floating_panel) or overlay == null:
+	if is_instance_valid(_floating_panel):
 		return
 	var margin := roundi(12.0 * EditorInterface.get_editor_scale())
 	_floating_panel = BoundaryEditPanel.new()
@@ -340,13 +312,13 @@ func _sync_boundary_ui() -> void:
 
 func _observe_native_node_drag(event: InputEvent, viewport_to_screen: Transform2D) -> void:
 	if _playfield == null or _selected_target == null or _selected_target is Boundary:
-		_clear_node_drag_watch()
+		_drag.reset()
 		return
 
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and _watching_node_drag:
-			_clear_node_drag_watch()
+		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and _drag.watching:
+			_drag.reset()
 			update_overlays()
 			return
 
@@ -356,86 +328,47 @@ func _observe_native_node_drag(event: InputEvent, viewport_to_screen: Transform2
 					viewport_to_screen * _playfield.get_global_transform_with_canvas()
 				)
 				var mouse_field := field_to_screen.affine_inverse() * mb.position
-				_watching_node_drag = true
-				_dragged_node = _selected_target
-				_drag_initial_position = _selected_target.position
-				_drag_initial_rotation = _selected_target.rotation
-				_drag_initial_scale = _selected_target.scale
-				_drag_initial_skew = _selected_target.skew
-				_drag_initial_mirrored = (
-					(_selected_target as Flipper).mirrored if _selected_target is Flipper else false
-				)
-				_drag_initial_width = (
-					(_selected_target as Lane).width if _selected_target is Lane else 0.0
-				)
-				_drag_grab_offset_field = _selected_target.position - mouse_field
-				_node_drag_moved = false
-				_active_edge_snap = null
-				_active_lane_snap = null
-				_active_node_symmetry = null
-			elif _watching_node_drag:
+				_drag.begin(_selected_target, _selected_target.position - mouse_field)
+			elif _drag.watching:
 				_finalize_native_node_drag(mb)
 	elif event is InputEventKey:
 		var key_ev := event as InputEventKey
-		if key_ev.pressed and key_ev.keycode == KEY_ESCAPE and _watching_node_drag:
-			_clear_node_drag_watch()
+		if key_ev.pressed and key_ev.keycode == KEY_ESCAPE and _drag.watching:
+			_drag.reset()
 			update_overlays()
-	elif (
-		event is InputEventMouseMotion and _watching_node_drag and is_instance_valid(_dragged_node)
-	):
+	elif event is InputEventMouseMotion and _drag.watching and is_instance_valid(_drag.node):
 		var motion := event as InputEventMouseMotion
 		if (motion.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
-			_clear_node_drag_watch()
+			_drag.reset()
 			update_overlays()
 			return
 
 		# 回転ギズモ操作では position が変化しないため、並進移動時のみスナップを有効化する。
-		if (
-			not _node_drag_moved
-			and not _dragged_node.position.is_equal_approx(_drag_initial_position)
-		):
-			_node_drag_moved = true
+		if not _drag.moved and not _drag.node.position.is_equal_approx(_drag.initial_position):
+			_drag.moved = true
 
-		if not _node_drag_moved:
+		if not _drag.moved:
 			return
 
 		var field_to_screen := viewport_to_screen * _playfield.get_global_transform_with_canvas()
 		var raw_field_pos := (
-			field_to_screen.affine_inverse() * motion.position + _drag_grab_offset_field
+			field_to_screen.affine_inverse() * motion.position + _drag.grab_offset_field
 		)
 		var bypass := _settings.is_bypass_pressed(motion)
 		var max_dist := _settings.get_scaled_snap_distance()
 
-		_active_edge_snap = null
-		_active_lane_snap = null
-		if not bypass and _dragged_node is Flipper:
-			_active_edge_snap = (
-				_flipper_snap
-				. find_best_candidate(
-					_playfield,
-					_dragged_node as Flipper,
-					raw_field_pos,
-					field_to_screen,
-					max_dist,
-				)
-			)
-		elif not bypass and _dragged_node is Lane:
-			_active_lane_snap = (
-				_lane_snap
-				. find_best_candidate(
-					_playfield,
-					_dragged_node as Lane,
-					raw_field_pos,
-					field_to_screen,
-					max_dist,
-				)
-			)
-
-		_active_node_symmetry = (
+		_drag.active_snap = _find_element_snap(
+			_drag.node,
+			raw_field_pos,
+			field_to_screen,
+			max_dist,
+			bypass,
+		)
+		_drag.active_symmetry = (
 			_symmetry_snap
 			. evaluate_sibling_node(
 				_playfield,
-				_dragged_node,
+				_drag.node,
 				raw_field_pos,
 				field_to_screen,
 				max_dist,
@@ -445,64 +378,63 @@ func _observe_native_node_drag(event: InputEvent, viewport_to_screen: Transform2
 		update_overlays()
 
 
+func _find_element_snap(
+	node: Node2D,
+	raw_field_pos: Vector2,
+	field_to_screen: Transform2D,
+	max_dist: float,
+	bypass: bool,
+) -> SnapCandidate:
+	if bypass:
+		return null
+	if node is Flipper:
+		return (
+			_flipper_snap
+			. find_best_candidate(
+				_playfield,
+				node as Flipper,
+				raw_field_pos,
+				field_to_screen,
+				max_dist,
+			)
+		)
+	elif node is Lane:
+		return (
+			_lane_snap
+			. find_best_candidate(
+				_playfield,
+				node as Lane,
+				raw_field_pos,
+				field_to_screen,
+				max_dist,
+			)
+		)
+	return null
+
+
 func _finalize_native_node_drag(release_event: InputEventMouseButton) -> void:
-	var node := _dragged_node
-	var moved := _node_drag_moved
-	var edge_snap := _active_edge_snap
-	var lane_snap := _active_lane_snap
-	var sym_snap := _active_node_symmetry
-	var init_pos := _drag_initial_position
-	var init_rot := _drag_initial_rotation
-	var init_scale := _drag_initial_scale
-	var init_skew := _drag_initial_skew
-	var init_mirrored := _drag_initial_mirrored
-	var init_width := _drag_initial_width
+	var node := _drag.node
+	var moved := _drag.moved
+	var snap := _drag.active_snap
+	var sym_snap := _drag.active_symmetry
+	var init_pos := _drag.initial_position
+	var init_rot := _drag.initial_rotation
+	var init_scale := _drag.initial_scale
+	var init_skew := _drag.initial_skew
 	var bypass := _settings.is_bypass_pressed(release_event)
 
-	_clear_node_drag_watch()
+	_drag.reset()
 	update_overlays()
 
 	if not moved or bypass or not is_instance_valid(node):
 		return
 
-	if edge_snap != null and node is Flipper:
+	if snap != null and node is PlayfieldElement:
 		_restore_node_state_for_canvas_editor(node, init_pos, init_rot, init_scale, init_skew)
-		(
-			_commit_flipper_edge_snap
-			. call_deferred(
-				node as Flipper,
-				init_pos,
-				init_rot,
-				init_mirrored,
-				edge_snap.position,
-				edge_snap.rotation,
-				edge_snap.mirrored,
-			)
-		)
-	elif lane_snap != null and node is Lane:
-		_restore_node_state_for_canvas_editor(node, init_pos, init_rot, init_scale, init_skew)
-		(
-			_commit_lane_edge_snap
-			. call_deferred(
-				node as Lane,
-				init_pos,
-				init_rot,
-				init_width,
-				lane_snap.position,
-				lane_snap.rotation,
-				lane_snap.width,
-			)
-		)
+		_commit_element_snap.call_deferred(node as PlayfieldElement, init_pos, init_rot, snap)
 	elif sym_snap != null and sym_snap.has_snap:
 		_restore_node_state_for_canvas_editor(node, init_pos, init_rot, init_scale, init_skew)
-		(
-			_commit_node_symmetry_snap
-			. call_deferred(
-				node,
-				init_pos,
-				sym_snap.snapped_field_position,
-			)
-		)
+		_commit_node_symmetry_snap.call_deferred(node, init_pos, sym_snap.snapped_field_position)
 
 
 # CanvasItemEditor がドラッグ終了時に比較する [position, rotation, scale, skew] をドラッグ開始時の値へ戻し、
@@ -520,68 +452,45 @@ func _restore_node_state_for_canvas_editor(
 	node.skew = initial_skew
 
 
-func _commit_flipper_edge_snap(
-	flipper: Flipper,
+func _commit_element_snap(
+	element: PlayfieldElement,
 	old_pos: Vector2,
 	old_rot: float,
-	old_mirrored: bool,
-	new_pos: Vector2,
-	new_rot: float,
-	new_mirrored: bool,
+	candidate: SnapCandidate,
 ) -> void:
-	if not is_instance_valid(flipper):
+	if not is_instance_valid(element):
 		return
+
+	var changed_extras: Array[StringName] = []
+	for prop: StringName in candidate.extra_properties:
+		var old_val: Variant = element.get(prop)
+		var new_val: Variant = candidate.extra_properties[prop]
+		var same: bool = (
+			is_equal_approx(float(old_val), float(new_val))
+			if new_val is float
+			else old_val == new_val
+		)
+		if not same:
+			changed_extras.append(prop)
+
 	if (
-		old_pos.is_equal_approx(new_pos)
-		and is_equal_approx(old_rot, new_rot)
-		and old_mirrored == new_mirrored
+		old_pos.is_equal_approx(candidate.position)
+		and is_equal_approx(old_rot, candidate.rotation)
+		and changed_extras.is_empty()
 	):
 		return
 
 	var undo_manager := get_undo_redo()
-	undo_manager.create_action("Snap Flipper Edge")
-	undo_manager.add_do_property(flipper, &"position", new_pos)
-	undo_manager.add_undo_property(flipper, &"position", old_pos)
-	undo_manager.add_do_property(flipper, &"rotation", new_rot)
-	undo_manager.add_undo_property(flipper, &"rotation", old_rot)
-	if old_mirrored != new_mirrored:
-		undo_manager.add_do_property(flipper, &"mirrored", new_mirrored)
-		undo_manager.add_undo_property(flipper, &"mirrored", old_mirrored)
-	undo_manager.add_do_method(flipper, &"build")
-	undo_manager.add_undo_method(flipper, &"build")
-	undo_manager.commit_action()
-	update_overlays()
-
-
-func _commit_lane_edge_snap(
-	lane: Lane,
-	old_pos: Vector2,
-	old_rot: float,
-	old_width: float,
-	new_pos: Vector2,
-	new_rot: float,
-	new_width: float,
-) -> void:
-	if not is_instance_valid(lane):
-		return
-	if (
-		old_pos.is_equal_approx(new_pos)
-		and is_equal_approx(old_rot, new_rot)
-		and is_equal_approx(old_width, new_width)
-	):
-		return
-
-	var undo_manager := get_undo_redo()
-	undo_manager.create_action("Snap Lane Edge")
-	undo_manager.add_do_property(lane, &"position", new_pos)
-	undo_manager.add_undo_property(lane, &"position", old_pos)
-	undo_manager.add_do_property(lane, &"rotation", new_rot)
-	undo_manager.add_undo_property(lane, &"rotation", old_rot)
-	if not is_equal_approx(old_width, new_width):
-		undo_manager.add_do_property(lane, &"width", new_width)
-		undo_manager.add_undo_property(lane, &"width", old_width)
-	undo_manager.add_do_method(lane, &"build")
-	undo_manager.add_undo_method(lane, &"build")
+	undo_manager.create_action(candidate.action_name)
+	undo_manager.add_do_property(element, &"position", candidate.position)
+	undo_manager.add_undo_property(element, &"position", old_pos)
+	undo_manager.add_do_property(element, &"rotation", candidate.rotation)
+	undo_manager.add_undo_property(element, &"rotation", old_rot)
+	for prop in changed_extras:
+		undo_manager.add_do_property(element, prop, candidate.extra_properties[prop])
+		undo_manager.add_undo_property(element, prop, element.get(prop))
+	undo_manager.add_do_method(element, &"build")
+	undo_manager.add_undo_method(element, &"build")
 	undo_manager.commit_action()
 	update_overlays()
 
@@ -594,7 +503,9 @@ func _commit_node_symmetry_snap(
 	if not is_instance_valid(node) or old_pos.is_equal_approx(new_pos):
 		return
 
-	var label := _target_type_label(node)
+	var script := node.get_script() as Script
+	var type_name := script.get_global_name() if script != null else &""
+	var label := str(type_name) if not type_name.is_empty() else "Element"
 	var undo_manager := get_undo_redo()
 	undo_manager.create_action("Snap %s Symmetry" % label)
 	undo_manager.add_do_property(node, &"position", new_pos)
@@ -603,25 +514,33 @@ func _commit_node_symmetry_snap(
 	update_overlays()
 
 
-func _target_type_label(node: Node2D) -> String:
-	if node is Flipper:
-		return "Flipper"
-	elif node is Bumper:
-		return "Bumper"
-	elif node is Block:
-		return "Block"
-	elif node is Boundary:
-		return "Boundary"
-	elif node is Lane:
-		return "Lane"
-	else:
-		return "Element"
+class NodeDragState:
+	var watching: bool = false
+	var node: Node2D
+	var initial_position: Vector2 = Vector2.ZERO
+	var initial_rotation: float = 0.0
+	var initial_scale: Vector2 = Vector2.ONE
+	var initial_skew: float = 0.0
+	var grab_offset_field: Vector2 = Vector2.ZERO
+	var moved: bool = false
+	var active_snap: SnapCandidate
+	var active_symmetry: SymmetrySnapTool.Result
 
+	func begin(target: Node2D, offset_field: Vector2) -> void:
+		watching = true
+		node = target
+		initial_position = target.position
+		initial_rotation = target.rotation
+		initial_scale = target.scale
+		initial_skew = target.skew
+		grab_offset_field = offset_field
+		moved = false
+		active_snap = null
+		active_symmetry = null
 
-func _clear_node_drag_watch() -> void:
-	_watching_node_drag = false
-	_dragged_node = null
-	_node_drag_moved = false
-	_active_edge_snap = null
-	_active_lane_snap = null
-	_active_node_symmetry = null
+	func reset() -> void:
+		watching = false
+		node = null
+		moved = false
+		active_snap = null
+		active_symmetry = null

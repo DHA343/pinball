@@ -4,8 +4,8 @@ extends RefCounted
 
 const EditorGeometry = preload("res://addons/playfield_editor/editor_geometry.gd")
 const VertexEditTool = preload("res://addons/playfield_editor/vertex_edit_tool.gd")
-const FlipperSnapTool = preload("res://addons/playfield_editor/flipper_snap_tool.gd")
-const LaneSnapTool = preload("res://addons/playfield_editor/lane_snap_tool.gd")
+const SnapCandidate = preload("res://addons/playfield_editor/element_snap_candidate.gd")
+const SymmetrySnapTool = preload("res://addons/playfield_editor/symmetry_snap_tool.gd")
 
 const COLOR_AXIS: Color = Color(0.75, 0.84, 0.92, 0.35)
 const COLOR_AXIS_TEXT: Color = Color(0.75, 0.84, 0.92, 0.65)
@@ -25,72 +25,64 @@ const COLOR_COORD_SHADOW: Color = Color(0.0, 0.0, 0.0, 0.7)
 
 
 ## オーバーレイ全面の暗幕と対象要素群・選択ハンドル・スナッププレビューを描画する。
-func draw(
-	overlay: Control,
-	dim_opacity: float,
-	playfield: Playfield,
-	targets: Array[Node2D],
-	selected_target: Node2D,
-	vertex_tool: VertexEditTool,
-	edge_snap_candidate: FlipperSnapTool.Candidate,
-	lane_snap_candidate: LaneSnapTool.Candidate,
-	symmetry_markers_field: PackedVector2Array,
-	has_symmetry_snap: bool,
-	symmetry_snap_field: Vector2,
-) -> void:
-	if dim_opacity > 0.0:
+func draw(overlay: Control, context: DrawContext) -> void:
+	if context.dim_opacity > 0.0:
 		(
 			overlay
 			. draw_rect(
 				Rect2(Vector2.ZERO, overlay.size),
-				Color(0.0, 0.0, 0.0, clampf(dim_opacity, 0.0, 1.0)),
+				Color(0.0, 0.0, 0.0, clampf(context.dim_opacity, 0.0, 1.0)),
 			)
 		)
 
 	var viewport_to_screen := EditorInterface.get_editor_viewport_2d().global_canvas_transform
 	var scale := EditorInterface.get_editor_scale()
 
-	if playfield != null:
-		_draw_axes_and_ticks(overlay, playfield, viewport_to_screen, scale)
+	if context.playfield != null:
+		_draw_axes_and_ticks(overlay, context.playfield, viewport_to_screen, scale)
 
-	for item in targets:
-		if not is_instance_valid(item) or not item.is_visible_in_tree():
+	for item in context.targets:
+		if not item.is_visible_in_tree():
 			continue
-		var is_selected := item == selected_target
+		var is_selected := item == context.selected_target
 		_draw_target_guide(overlay, item, is_selected, viewport_to_screen, scale)
 
-	if is_instance_valid(selected_target) and selected_target == vertex_tool.target_node:
-		if selected_target is Boundary:
+	if (
+		is_instance_valid(context.selected_target)
+		and context.selected_target == context.vertex_tool.target_node
+	):
+		if context.selected_target is Boundary:
 			_draw_boundary_handles(
 				overlay,
-				selected_target as Boundary,
-				vertex_tool,
+				context.selected_target as Boundary,
+				context.vertex_tool,
 				viewport_to_screen,
 				scale,
 			)
-		elif selected_target is Block:
+		elif context.selected_target is Block:
 			_draw_block_handles(
 				overlay,
-				selected_target as Block,
-				vertex_tool,
+				context.selected_target as Block,
+				context.vertex_tool,
 				viewport_to_screen,
 				scale,
 			)
 
-	if playfield != null:
-		var field_to_screen := viewport_to_screen * playfield.get_global_transform_with_canvas()
-		_draw_symmetry_markers(
-			overlay,
-			field_to_screen,
-			symmetry_markers_field,
-			has_symmetry_snap,
-			symmetry_snap_field,
-			scale,
+	if context.playfield != null:
+		var field_to_screen := (
+			viewport_to_screen * context.playfield.get_global_transform_with_canvas()
 		)
-		if edge_snap_candidate != null:
-			_draw_edge_snap_preview(overlay, field_to_screen, edge_snap_candidate, scale)
-		if lane_snap_candidate != null:
-			_draw_lane_snap_preview(overlay, field_to_screen, lane_snap_candidate, scale)
+		if context.symmetry != null and not context.symmetry.markers_field.is_empty():
+			var show_symmetry_snap := context.snap_candidate == null and context.symmetry.has_snap
+			_draw_symmetry_markers(
+				overlay,
+				field_to_screen,
+				context.symmetry,
+				show_symmetry_snap,
+				scale,
+			)
+		if context.snap_candidate != null:
+			_draw_snap_preview(overlay, field_to_screen, context.snap_candidate, scale)
 
 
 ## ドラッグ中の現在座標をビューポート右下（スクロールバー内側）へ透明テキストで描画する。
@@ -126,7 +118,7 @@ func draw_drag_coordinates(overlay: Control, position_coord: Vector2) -> void:
 			overlay.size.y - bottom_inset - margin - font.get_descent(font_size),
 		),
 	)
-	_draw_overlay_text(overlay, baseline, font, font_size, text)
+	_draw_shadowed_text(overlay, baseline, font, font_size, text, COLOR_COORD_TEXT)
 
 
 func _draw_axes_and_ticks(
@@ -197,7 +189,7 @@ func _draw_axes_and_ticks(
 			overlay.draw_line(pt - tick_x, pt + tick_x, COLOR_AXIS_TEXT, 1.2 * scale)
 			var text := str(y_val)
 			var baseline := Vector2(pt.x + label_gap, pt.y + ascent * 0.35)
-			_draw_axis_label(overlay, baseline, font, font_size, text)
+			_draw_shadowed_text(overlay, baseline, font, font_size, text, COLOR_AXIS_TEXT)
 		y_val += step
 
 	var start_x := int(floor(min_x / float(step))) * step
@@ -211,7 +203,7 @@ func _draw_axes_and_ticks(
 				var text := str(x_val)
 				var text_w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 				var baseline := Vector2(pt.x - text_w * 0.5, pt.y - label_gap)
-				_draw_axis_label(overlay, baseline, font, font_size, text)
+				_draw_shadowed_text(overlay, baseline, font, font_size, text, COLOR_AXIS_TEXT)
 		x_val += step
 
 
@@ -222,39 +214,6 @@ func _choose_axis_tick_step(field_to_screen: Transform2D, scale: float) -> int:
 		if float(candidate) * px_per_unit >= min_screen_gap:
 			return candidate
 	return 1000
-
-
-func _draw_axis_label(
-	overlay: Control,
-	baseline: Vector2,
-	font: Font,
-	font_size: int,
-	text: String,
-) -> void:
-	(
-		overlay
-		. draw_string(
-			font,
-			baseline + Vector2(1.0, 1.0),
-			text,
-			HORIZONTAL_ALIGNMENT_LEFT,
-			-1,
-			font_size,
-			COLOR_COORD_SHADOW,
-		)
-	)
-	(
-		overlay
-		. draw_string(
-			font,
-			baseline,
-			text,
-			HORIZONTAL_ALIGNMENT_LEFT,
-			-1,
-			font_size,
-			COLOR_AXIS_TEXT,
-		)
-	)
 
 
 func _draw_target_guide(
@@ -290,10 +249,7 @@ func _draw_boundary_guide(
 		for vertex in boundary.vertices:
 			if vertex != null:
 				raw.append(view * vertex.position)
-		if raw.size() >= 2:
-			if raw.size() >= 3:
-				raw.append(raw[0])
-			overlay.draw_polyline(raw, COLOR_ERROR, 2.5 * scale, true)
+		_draw_error_outline(overlay, raw, scale)
 		return
 
 	var wall_color := COLOR_SELECTED if is_selected else COLOR_WALL
@@ -310,16 +266,7 @@ func _draw_boundary_guide(
 			continue
 		var start_s := view * curr.position
 		var end_s := view * next.position
-		(
-			overlay
-			. draw_dashed_line(
-				start_s,
-				end_s,
-				COLOR_OPEN_EDGE,
-				2.4 * scale,
-				8.0 * scale,
-			)
-		)
+		overlay.draw_dashed_line(start_s, end_s, COLOR_OPEN_EDGE, 2.4 * scale, 8.0 * scale)
 
 
 func _draw_block_guide(
@@ -333,10 +280,7 @@ func _draw_block_guide(
 		var raw := PackedVector2Array()
 		for i in block.vertices.size():
 			raw.append(view * VertexEditTool.block_display_local_point(block, i))
-		if raw.size() >= 2:
-			if raw.size() >= 3:
-				raw.append(raw[0])
-			overlay.draw_polyline(raw, COLOR_ERROR, 2.5 * scale, true)
+		_draw_error_outline(overlay, raw, scale)
 		return
 
 	var color := COLOR_SELECTED if is_selected else COLOR_BLOCK
@@ -344,6 +288,16 @@ func _draw_block_guide(
 	if loop.size() >= 2:
 		var screen_loop: PackedVector2Array = view * loop
 		overlay.draw_polyline(screen_loop, color, 2.2 * scale, true)
+
+
+func _draw_error_outline(overlay: Control, screen_points: PackedVector2Array, scale: float) -> void:
+	if screen_points.size() < 2:
+		return
+	var outline := screen_points
+	if outline.size() >= 3:
+		outline = outline.duplicate()
+		outline.append(outline[0])
+	overlay.draw_polyline(outline, COLOR_ERROR, 2.5 * scale, true)
 
 
 func _draw_flipper_guide(
@@ -525,15 +479,14 @@ func _draw_block_handles(
 func _draw_symmetry_markers(
 	overlay: Control,
 	field_to_screen: Transform2D,
-	markers_field: PackedVector2Array,
-	has_snap: bool,
-	snapped_field: Vector2,
+	symmetry: SymmetrySnapTool.Result,
+	show_snap: bool,
 	scale: float,
 ) -> void:
 	var arm := 6.0 * scale
-	for marker in markers_field:
+	for marker in symmetry.markers_field:
 		var screen_pt := field_to_screen * marker
-		var is_active := has_snap and marker.is_equal_approx(snapped_field)
+		var is_active := show_snap and marker.is_equal_approx(symmetry.snapped_field_position)
 		var color := COLOR_SNAP_PREVIEW if is_active else COLOR_SYMMETRY
 		(
 			overlay
@@ -570,10 +523,10 @@ func _draw_symmetry_markers(
 		)
 
 
-func _draw_edge_snap_preview(
+func _draw_snap_preview(
 	overlay: Control,
 	field_to_screen: Transform2D,
-	candidate: FlipperSnapTool.Candidate,
+	candidate: SnapCandidate,
 	scale: float,
 ) -> void:
 	if candidate.preview_field_polygon.size() >= 3:
@@ -582,32 +535,23 @@ func _draw_edge_snap_preview(
 		poly.append(poly[0])
 		overlay.draw_polyline(poly, COLOR_SNAP_PREVIEW, 2.4 * scale, true)
 
-	var conn_screen := field_to_screen * candidate.connection_point
-	var pivot_screen := field_to_screen * candidate.position
-	overlay.draw_circle(conn_screen, 4.5 * scale, COLOR_SNAP_PREVIEW)
-	overlay.draw_arc(pivot_screen, 7.0 * scale, 0.0, TAU, 24, COLOR_SNAP_PREVIEW, 2.0 * scale, true)
-	overlay.draw_dashed_line(
-		conn_screen, pivot_screen, COLOR_SNAP_PREVIEW, 1.5 * scale, 4.0 * scale
-	)
-
-
-func _draw_lane_snap_preview(
-	overlay: Control,
-	field_to_screen: Transform2D,
-	candidate: LaneSnapTool.Candidate,
-	scale: float,
-) -> void:
-	if candidate.preview_field_polygon.size() >= 3:
-		var poly: PackedVector2Array = field_to_screen * candidate.preview_field_polygon
-		overlay.draw_colored_polygon(poly, Color(COLOR_SNAP_PREVIEW, 0.24))
-		poly.append(poly[0])
-		overlay.draw_polyline(poly, COLOR_SNAP_PREVIEW, 2.4 * scale, true)
-
-	var start_s := field_to_screen * candidate.edge_start
-	var end_s := field_to_screen * candidate.edge_end
-	var center_s := field_to_screen * candidate.position
-	overlay.draw_line(start_s, end_s, COLOR_SNAP_PREVIEW, 3.0 * scale, true)
-	overlay.draw_circle(center_s, 4.5 * scale, COLOR_SNAP_PREVIEW)
+	match candidate.guide_kind:
+		SnapCandidate.GuideKind.FLIPPER_EDGE:
+			var conn_screen := field_to_screen * candidate.guide_start
+			var pivot_screen := field_to_screen * candidate.position
+			overlay.draw_circle(conn_screen, 4.5 * scale, COLOR_SNAP_PREVIEW)
+			overlay.draw_arc(
+				pivot_screen, 7.0 * scale, 0.0, TAU, 24, COLOR_SNAP_PREVIEW, 2.0 * scale, true
+			)
+			overlay.draw_dashed_line(
+				conn_screen, pivot_screen, COLOR_SNAP_PREVIEW, 1.5 * scale, 4.0 * scale
+			)
+		SnapCandidate.GuideKind.LANE_OPEN_EDGE:
+			var start_s := field_to_screen * candidate.guide_start
+			var end_s := field_to_screen * candidate.guide_end
+			var center_s := field_to_screen * candidate.position
+			overlay.draw_line(start_s, end_s, COLOR_SNAP_PREVIEW, 3.0 * scale, true)
+			overlay.draw_circle(center_s, 4.5 * scale, COLOR_SNAP_PREVIEW)
 
 
 func _draw_boundary_edge_highlight(
@@ -623,26 +567,9 @@ func _draw_boundary_edge_highlight(
 	var next := boundary.vertices[(edge_index + 1) % count]
 	if curr == null or next == null:
 		return
-	var arc_pts := PackedVector2Array()
-	var steps := 20 if absf(curr.bulge) >= PlayfieldGeometry.ARC_EPSILON else 1
-	for s in range(steps + 1):
-		(
-			arc_pts
-			. append(
-				(
-					view
-					* (
-						EditorGeometry
-						. arc_point(
-							curr.position,
-							next.position,
-							curr.bulge,
-							float(s) / float(steps),
-						)
-					)
-				)
-			)
-		)
+	var arc_pts: PackedVector2Array = (
+		view * EditorGeometry.sample_arc(curr.position, next.position, curr.bulge, 20)
+	)
 	overlay.draw_polyline(arc_pts, edge_color, 3.2 * scale, true)
 
 
@@ -683,12 +610,13 @@ func _draw_diamond_handle(
 		overlay.draw_polyline(closed, COLOR_SELECTED, 1.6 * scale, true)
 
 
-func _draw_overlay_text(
+func _draw_shadowed_text(
 	overlay: Control,
 	baseline: Vector2,
 	font: Font,
 	font_size: int,
 	text: String,
+	color: Color,
 ) -> void:
 	(
 		overlay
@@ -711,7 +639,7 @@ func _draw_overlay_text(
 			HORIZONTAL_ALIGNMENT_LEFT,
 			-1,
 			font_size,
-			COLOR_COORD_TEXT,
+			color,
 		)
 	)
 
@@ -727,3 +655,30 @@ static func _format_coord_value(value: float) -> String:
 	if formatted.ends_with("."):
 		formatted = formatted.left(formatted.length() - 1)
 	return formatted
+
+
+class DrawContext:
+	var dim_opacity: float
+	var playfield: Playfield
+	var targets: Array[Node2D]
+	var selected_target: Node2D
+	var vertex_tool: VertexEditTool
+	var snap_candidate: SnapCandidate
+	var symmetry: SymmetrySnapTool.Result
+
+	func _init(
+		opacity: float,
+		field: Playfield,
+		target_nodes: Array[Node2D],
+		selected: Node2D,
+		tool: VertexEditTool,
+		snap: SnapCandidate,
+		sym: SymmetrySnapTool.Result,
+	) -> void:
+		dim_opacity = opacity
+		playfield = field
+		targets = target_nodes
+		selected_target = selected
+		vertex_tool = tool
+		snap_candidate = snap
+		symmetry = sym

@@ -82,26 +82,7 @@ func _build_element() -> String:
 			return "Zero-length edge is not allowed."
 
 	working = PlayfieldGeometry.normalize_clockwise(working)
-
-	var radii := PackedFloat32Array()
-	radii.resize(count)
-	radii.fill(corner_radius)
-
-	var bulges := PackedFloat32Array()
-	bulges.resize(count)
-	bulges.fill(0.0)
-
-	var roundable: Array[bool] = []
-	roundable.resize(count)
-	for i in count:
-		var prev := posmod(i - 1, count)
-		var next := (i + 1) % count
-		roundable[i] = (
-			corner_radius > 0.0
-			and PlayfieldGeometry.has_valid_corner_angle(working[prev], working[i], working[next])
-		)
-
-	var tess := PlayfieldGeometry.tessellate_closed(working, radii, bulges, roundable)
+	var tess := PlayfieldGeometry.tessellate_uniform_polygon(working, corner_radius)
 	var loop_error := PlayfieldGeometry.validate_closed_loop(tess.loop)
 	if not loop_error.is_empty():
 		return loop_error
