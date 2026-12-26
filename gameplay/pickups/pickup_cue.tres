@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="SoundCue" format=3]
+
+[ext_resource type="Script" uid="uid://b3v0jytvki4sj" path="res://audio/sound_cue.gd" id="1_cue"]
+[ext_resource type="AudioStream" uid="uid://cri12c45b574y" path="res://assets/audio/prototype/pickup.wav" id="2_pickup"]
+
+[resource]
+script = ExtResource("1_cue")
+stream = ExtResource("2_pickup")
+random_pitch_semitones = 1.0
+playback_mode = 3
+aggregation_window = 0.02

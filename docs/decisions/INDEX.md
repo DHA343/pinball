@@ -22,6 +22,7 @@
 - 0004-指定打球直後のフリッパー衝突除外と解除条件.md
 - 0011-ContactResponseによるボール接触応答の分離とFlipperレイヤー独立.md
 - 0014-デスポーンエリア分離・Lane導入と物理レイヤー再編成.md
+- 0017-拾えるオブジェクト基盤とPickupArea・pickupレイヤーの導入.md
 
 ## gameplay/combat/
 - 0001-物理衝突と被弾判定の分離.md
@@ -36,6 +37,9 @@
 
 ## gameplay/navigation/
 - 0015-敵のコンポジション分離とナビゲーション・被弾APIの汎用化.md
+
+## gameplay/pickups/
+- 0017-拾えるオブジェクト基盤とPickupArea・pickupレイヤーの導入.md
 
 ## gameplay/playfield/
 - 0009-PlayfieldEditorの最小補助スコープと全面暗幕ガイド.md
@@ -75,6 +79,7 @@
 - 0014-デスポーンエリア分離・Lane導入と物理レイヤー再編成.md
 - 0015-敵のコンポジション分離とナビゲーション・被弾APIの汎用化.md
 - 0016-スポーン領域と重み付き抽選の汎用化.md
+- 0017-拾えるオブジェクト基盤とPickupArea・pickupレイヤーの導入.md
 
 ## gameplay/spawning/
 - 0016-スポーン領域と重み付き抽選の汎用化.md

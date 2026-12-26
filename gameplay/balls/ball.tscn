@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" uid="uid://ccxy8hkpg3ugv" path="res://gameplay/balls/ball.gd" id="1_ball"]
 [ext_resource type="Script" uid="uid://by24etl70605d" path="res://gameplay/balls/ball_visual.gd" id="2_visual"]
@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://gameplay/balls/ball_sphere.gd" id="6_sphere"]
 [ext_resource type="Shader" uid="uid://dj0yhpolusyxb" path="res://gameplay/balls/ball_trail.gdshader" id="7_trail_shader"]
 [ext_resource type="Script" uid="uid://c2u5qrf72mtbb" path="res://gameplay/balls/ball_trail.gd" id="8_trail"]
+[ext_resource type="PackedScene" path="res://gameplay/pickups/pickup_area.tscn" id="9_pickup_area"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_trail"]
 shader = ExtResource("7_trail_shader")
@@ -53,3 +54,9 @@ texture_mode = 2
 joint_mode = 2
 script = ExtResource("8_trail")
 width_scale = 1.1
+
+[node name="PickupArea" parent="." node_paths=PackedStringArray("attract_target") instance=ExtResource("9_pickup_area")]
+attract_target = NodePath("../Visual")
+
+[connection signal="despawned" from="." to="PickupArea" method="disable"]
+[connection signal="repositioned" from="." to="PickupArea" method="enable"]

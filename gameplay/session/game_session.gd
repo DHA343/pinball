@@ -15,12 +15,14 @@ var enemies: Array[Enemy] = []
 
 var _flippers: Array[Flipper] = []
 var _bumpers: Array[Bumper] = []
+var _interior_polygons: Array[PackedVector2Array] = []
 var _spawn_position: Vector2
 var _respawn_remaining: float = 0.0
 
 @onready var ball: Ball = $Actors/Ball
 @onready var field: Playfield = $Playfield
 @onready var spawner: EnemySpawner = $EnemySpawner
+@onready var pickup_spawner: PickupSpawner = $PickupSpawner
 @onready var navigation: PlayfieldNavigation = $Navigation
 @onready var crowd: EnemyCrowd = $EnemyCrowd
 @onready var _enemy_target: Marker2D = get_node_or_null("EnemyTarget") as Marker2D
@@ -29,6 +31,7 @@ var _respawn_remaining: float = 0.0
 @onready var _ball_combat: BallCombat = $BallCombat
 @onready var _damage_numbers: DamageNumberSpawner = $DamageNumbers
 @onready var _shockwaves: Node2D = $Shockwaves
+@onready var _pickups: Node2D = $Actors/Pickups
 
 
 func _ready() -> void:
@@ -36,6 +39,7 @@ func _ready() -> void:
 	_connect_despawn_areas()
 	spawner.setup(_can_spawn_enemy)
 	spawner.enemy_spawned.connect(_on_enemy_spawned)
+	pickup_spawner.setup(_can_spawn_pickup)
 	_ball_combat.knockback_active_changed.connect(ball.set_highlight_active)
 	_ball_combat.setup(ball)
 	_setup_playfield()
@@ -95,6 +99,7 @@ func advance(delta: float) -> void:
 				wave.advance(delta, hurtboxes)
 
 	spawner.advance(delta)
+	pickup_spawner.advance(delta)
 
 
 ## 現在の Playfield を破棄して playfield.tscn から再インスタンス化し、外部モジュール群を再同期する。
@@ -184,6 +189,7 @@ func _setup_playfield() -> void:
 	_flippers.clear()
 
 	field.build()
+	_interior_polygons = field.get_interior_polygons()
 
 	for element in field.get_elements():
 		if element is Flipper:
@@ -255,5 +261,39 @@ func _can_spawn_enemy(point: Vector2, radius: float) -> bool:
 		return false
 	for enemy: Enemy in enemies:
 		if point.distance_to(enemy.center_position) < clearance_radius + enemy.radius:
+			return false
+	return true
+
+
+func _can_spawn_pickup(point: Vector2, radius: float) -> bool:
+	var inside_playfield := false
+	for polygon: PackedVector2Array in _interior_polygons:
+		if Geometry2D.is_point_in_polygon(point, polygon):
+			inside_playfield = true
+			break
+	if not inside_playfield:
+		return false
+
+	var clearance_radius := radius + PlayfieldNavigation.AGENT_CLEARANCE
+	if not (
+		PhysicsQuery
+		. is_circle_clear(
+			get_world_2d(),
+			point,
+			clearance_radius,
+			PhysicsLayers.PLAYFIELD | PhysicsLayers.FLIPPER,
+		)
+	):
+		return false
+	if ball.is_active and point.distance_to(ball.global_position) < clearance_radius + ball.radius:
+		return false
+	var min_pickup_distance := clearance_radius * 2.0
+	for child in _pickups.get_children():
+		var pickup := child as Pickup
+		if (
+			pickup != null
+			and not pickup.is_collecting()
+			and point.distance_to(pickup.global_position) < min_pickup_distance
+		):
 			return false
 	return true
