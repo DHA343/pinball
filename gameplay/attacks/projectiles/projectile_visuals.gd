@@ -3,28 +3,21 @@ extends Node2D
 
 ## 1920×1080のゲーム座標上で、従来の1ドットを3単位で表す。
 const PIXEL_SIZE: float = 3.0
+const TAIL_LIFETIME: float = 1.2
 
 @export var show_halo: bool = true:
 	set(value):
 		show_halo = value
-		if is_instance_valid(_particles):
-			_particles.material.set_shader_parameter("show_halo", show_halo)
+		if is_node_ready():
+			_particles.material.set_shader_parameter(&"show_halo", show_halo)
 
-@export var circular_body: bool = false
-
-var _source: WeakRef
-var _get_velocity: Callable
-var _get_body_direction: Callable
-var _should_emit_exhaust: Callable
 var _tint: Color = Color("e99cff")
 var _random: RandomNumberGenerator = RandomNumberGenerator.new()
 var _body_position: Vector2 = Vector2.ZERO
 var _body_direction: Vector2 = Vector2.ZERO
 var _exhaust_remainder: float = 0.0
-var _was_emitting_exhaust: bool = true
 var _tail_elapsed: float = 0.0
-var _following: bool = false
-var _finished: bool = false
+var _flying: bool = false
 
 @onready var _particles: GPUParticles2D = $Particles
 
@@ -33,101 +26,72 @@ func _ready() -> void:
 	# 粒子を、飛行中の本体の位置・回転から独立させる。
 	top_level = true
 	global_transform = Transform2D.IDENTITY
+	set_process(false)
 
 
-func _physics_process(delta: float) -> void:
-	if not _following and not _finished:
-		return
-	if _following:
-		_record_source()
-	else:
-		_tail_elapsed += delta
-		if _tail_elapsed >= 1.2:
-			queue_free()
-	queue_redraw()
+func _process(delta: float) -> void:
+	_tail_elapsed += delta
+	if _tail_elapsed >= TAIL_LIFETIME:
+		queue_free()
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PAUSED and is_instance_valid(_particles):
+	if not is_node_ready():
+		return
+	if what == NOTIFICATION_PAUSED:
 		_particles.speed_scale = 0.0
-	elif what == NOTIFICATION_UNPAUSED and is_instance_valid(_particles):
+	elif what == NOTIFICATION_UNPAUSED:
 		_particles.speed_scale = 1.0
 
 
 func _draw() -> void:
-	if _following:
+	if _flying:
 		_draw_body()
 
 
-func follow(
-	source: Node2D,
-	get_velocity: Callable,
+func begin(
+	world_position: Vector2,
+	world_direction: Vector2,
 	seed_value: float,
 	tint: Color,
-	get_body_direction: Callable = Callable(),
-	should_emit_exhaust: Callable = Callable(),
 ) -> void:
-	_source = weakref(source)
-	_get_velocity = get_velocity
-	_get_body_direction = get_body_direction
-	_should_emit_exhaust = should_emit_exhaust
 	_tint = tint
 	_random.seed = int(seed_value * 1000000.0) + 142857
-	_body_position = source.global_position
-	_body_direction = Vector2.ZERO
+	_body_position = world_position
+	_body_direction = world_direction
 	_exhaust_remainder = 0.0
-	_was_emitting_exhaust = not _should_emit_exhaust.is_valid() or _should_emit_exhaust.call()
 	_tail_elapsed = 0.0
-	_following = true
-	_finished = false
+	_flying = true
+	set_process(false)
 	_particles.restart()
-	_particles.material.set_shader_parameter("show_halo", show_halo)
+	_particles.material.set_shader_parameter(&"show_halo", show_halo)
+	queue_redraw()
+
+
+func record_step(world_position: Vector2, world_direction: Vector2) -> void:
+	if not _flying:
+		return
+	var previous_position := _body_position
+	_body_position = world_position
+	_body_direction = world_direction
+	_emit_exhaust(previous_position)
+	queue_redraw()
 
 
 func impact(point: Vector2) -> void:
 	_emit_impact(point, _tint)
 
 
-func finish(hit: bool) -> void:
-	if not _following:
+func finish(detach_parent: Node) -> void:
+	if not _flying:
 		return
-	_record_source()
-	if hit:
-		_emit_impact(_body_position, _tint)
-	var source := _source.get_ref() as Node2D
-	_following = false
-	_finished = true
-	_get_velocity = Callable()
-	_get_body_direction = Callable()
-	_should_emit_exhaust = Callable()
-	if source != null and source.get_parent() != null:
+	_flying = false
+	_tail_elapsed = 0.0
+	queue_redraw()
+	if detach_parent != null:
 		# ミサイルを解放しても、残った煙と着弾粒子は寿命まで残す。
-		reparent(source.get_parent(), true)
-	_source = null
-
-
-func _record_source() -> void:
-	var source := _source.get_ref() as Node2D
-	if source == null:
-		_following = false
-		return
-
-	var previous_position := _body_position
-	_body_position = source.global_position
-	var direction: Vector2 = (
-		_get_body_direction.call() if _get_body_direction.is_valid() else _get_velocity.call()
-	)
-	var space := source.get_parent() as Node2D
-	if space != null:
-		direction = space.to_global(direction) - space.global_position
-	_body_direction = direction.normalized()
-
-	var emitting: bool = not _should_emit_exhaust.is_valid() or _should_emit_exhaust.call()
-	if emitting and _was_emitting_exhaust:
-		_emit_exhaust(previous_position)
-	else:
-		_exhaust_remainder = 0.0
-	_was_emitting_exhaust = emitting
+		reparent(detach_parent, true)
+		set_process(true)
 
 
 func _emit_exhaust(previous_position: Vector2) -> void:
@@ -144,10 +108,6 @@ func _emit_exhaust(previous_position: Vector2) -> void:
 
 
 func _draw_body() -> void:
-	if circular_body:
-		draw_circle(_body_position, PIXEL_SIZE * 2.0, _tint)
-		return
-
 	var direction := _body_direction
 	for index in range(5, -1, -1):
 		var point := (_body_position - direction * float(index) * PIXEL_SIZE).snapped(

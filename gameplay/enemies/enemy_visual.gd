@@ -16,13 +16,13 @@ const SETTLE_EPSILON: float = 0.001
 @export_range(10.0, 500.0, 10.0) var spring_stiffness: float = 200.0
 @export_range(0.0, 40.0, 1.0) var spring_damping: float = 10.0
 
-var radius: float = 30.0:
+var _radius: float = 30.0:
 	set(value):
-		radius = value
+		_radius = value
 		queue_redraw()
-var health_ratio: float = 1.0:
+var _health_ratio: float = 1.0:
 	set(value):
-		health_ratio = clampf(value, 0.0, 1.0)
+		_health_ratio = clampf(value, 0.0, 1.0)
 		queue_redraw()
 
 var _enemy: Enemy
@@ -51,9 +51,6 @@ func _ready() -> void:
 	if Engine.is_editor_hint():
 		_scale_factor = 1.0
 		queue_redraw()
-		return
-	_reset()
-	_sync_from_enemy()
 
 
 func _exit_tree() -> void:
@@ -68,9 +65,9 @@ func _exit_tree() -> void:
 
 func _draw() -> void:
 	draw_circle(
-		Vector2.UP * radius,
-		radius * _scale_factor,
-		low_health_color.lerp(full_health_color, health_ratio),
+		Vector2.UP * _radius,
+		_radius * _scale_factor,
+		low_health_color.lerp(full_health_color, _health_ratio),
 	)
 
 
@@ -84,7 +81,7 @@ func _on_enemy_spawned() -> void:
 
 
 func _on_enemy_health_changed(current: float, maximum: float) -> void:
-	health_ratio = clampf(current / maximum, 0.0, 1.0) if maximum > 0.0 else 0.0
+	_health_ratio = clampf(current / maximum, 0.0, 1.0) if maximum > 0.0 else 0.0
 
 
 func _on_enemy_damaged(_result: HitResult) -> void:
@@ -132,7 +129,7 @@ func _reset() -> void:
 func _sync_from_enemy() -> void:
 	if _enemy == null or not is_node_ready():
 		return
-	radius = _enemy.radius
-	health_ratio = _enemy.get_health_ratio()
+	_radius = _enemy.radius
+	_health_ratio = _enemy.get_health_ratio()
 	if _shadow != null:
-		_shadow.size = Vector2(1.5, 0.6) * radius
+		_shadow.size = Vector2(1.5, 0.6) * _radius

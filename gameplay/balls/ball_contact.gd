@@ -8,6 +8,7 @@ var normal: Vector2
 var velocity_before: Vector2
 var velocity_after: Vector2
 var time_ratio: float
+var is_active_strike: bool
 
 
 func _init(
@@ -17,6 +18,7 @@ func _init(
 	before: Vector2,
 	after: Vector2,
 	ratio: float,
+	active_strike: bool = false,
 ) -> void:
 	collider = hit_collider
 	point = hit_point
@@ -24,3 +26,4 @@ func _init(
 	velocity_before = before
 	velocity_after = after
 	time_ratio = ratio
+	is_active_strike = active_strike

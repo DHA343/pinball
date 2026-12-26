@@ -2,7 +2,7 @@ class_name SpawnTable
 extends RefCounted
 
 var _entries: Array[SpawnEntry] = []
-var _weights: PackedFloat32Array = PackedFloat32Array()
+var _weights: Array[float] = []
 var _total_weight: float = 0.0
 
 

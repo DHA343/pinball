@@ -7,53 +7,66 @@ extends Node
 @export_range(0.0, 1.0, 0.05) var stiffness: float = 0.8
 @export_range(0.0, 1800.0, 30.0, "suffix:px/s") var max_correction_speed: float = 450.0
 
-var _grid: Dictionary[Vector2i, Array] = {}
-
 
 func calculate(
 	enemies: Array[Enemy],
 	delta: float,
 	goal: Vector2,
 	has_goal: bool = true,
-) -> void:
-	_grid.clear()
-	var active_enemies: Array[Enemy] = []
+) -> PackedVector2Array:
+	var motions := PackedVector2Array()
+	motions.resize(enemies.size())
+	if delta <= 0.0 or enemies.size() <= 1:
+		return motions
+
+	var active_indices: PackedInt32Array = PackedInt32Array()
 	var largest_radius := 1.0
-	for enemy: Enemy in enemies:
+	for index in enemies.size():
+		var enemy := enemies[index]
 		if not is_instance_valid(enemy) or not enemy.is_active:
 			continue
-		enemy.set_crowd_motion(Vector2.ZERO)
-		active_enemies.append(enemy)
+		active_indices.append(index)
 		largest_radius = maxf(largest_radius, enemy.radius)
-	if delta <= 0.0 or active_enemies.size() <= 1:
-		return
+	if active_indices.size() <= 1:
+		return motions
 
 	var cell_size := largest_radius * 2.0 + avoidance_gap
-	for index in active_enemies.size():
-		var cell := _cell(active_enemies[index].center_position, cell_size)
-		if not _grid.has(cell):
-			_grid[cell] = []
-		_grid[cell].append(index)
+	var grid: Dictionary[Vector2i, Array] = {}
+	var cells: Array[Vector2i] = []
+	cells.resize(active_indices.size())
+	for active_pos in active_indices.size():
+		var enemy := enemies[active_indices[active_pos]]
+		var cell := _cell(enemy.center_position, cell_size)
+		cells[active_pos] = cell
+		if not grid.has(cell):
+			grid[cell] = []
+		grid[cell].append(active_pos)
 
-	for index in active_enemies.size():
-		var cell := _cell(active_enemies[index].center_position, cell_size)
+	for active_pos in active_indices.size():
+		var cell := cells[active_pos]
+		var index_a := active_indices[active_pos]
 		for x in range(cell.x - 1, cell.x + 2):
 			for y in range(cell.y - 1, cell.y + 2):
-				for other: int in _grid.get(Vector2i(x, y), []):
-					if other > index:
+				for other_pos: int in grid.get(Vector2i(x, y), []):
+					if other_pos > active_pos:
+						var index_b := active_indices[other_pos]
 						_separate(
-							active_enemies[index],
-							active_enemies[other],
-							index,
-							other,
+							enemies[index_a],
+							enemies[index_b],
+							index_a,
+							index_b,
+							active_pos,
+							other_pos,
 							delta,
 							goal,
 							has_goal,
+							motions,
 						)
 
 	var max_step := max_correction_speed * delta
-	for enemy: Enemy in active_enemies:
-		enemy.set_crowd_motion(enemy.get_crowd_motion().limit_length(max_step))
+	for index in active_indices:
+		motions[index] = motions[index].limit_length(max_step)
+	return motions
 
 
 func _separate(
@@ -61,9 +74,12 @@ func _separate(
 	b: Enemy,
 	index_a: int,
 	index_b: int,
+	order_a: int,
+	order_b: int,
 	delta: float,
 	goal: Vector2,
 	has_goal: bool,
+	motions: PackedVector2Array,
 ) -> void:
 	var offset := b.center_position - a.center_position
 	var distance := offset.length()
@@ -74,7 +90,7 @@ func _separate(
 	var normal := (
 		offset / distance
 		if distance > 0.0001
-		else Vector2.RIGHT.rotated(deg_to_rad(float((index_a * 73 + index_b * 151) % 360)))
+		else Vector2.RIGHT.rotated(deg_to_rad(float((order_a * 73 + order_b * 151) % 360)))
 	)
 	var correction := maxf(0.0, minimum - distance) * stiffness
 	if avoidance_gap > 0.0:
@@ -99,8 +115,8 @@ func _separate(
 		)
 		weight_a = 0.0 if a_first else 1.0
 	var motion := normal * correction
-	a.add_crowd_motion(-motion * weight_a)
-	b.add_crowd_motion(motion * (1.0 - weight_a))
+	motions[index_a] -= motion * weight_a
+	motions[index_b] += motion * (1.0 - weight_a)
 
 
 func _cell(point: Vector2, cell_size: float) -> Vector2i:

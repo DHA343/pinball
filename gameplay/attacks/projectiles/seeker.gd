@@ -1,4 +1,3 @@
-@tool
 extends Projectile
 ## 旋回時に減速し、接触中は外側へ旋回して離脱する誘導ミサイル。
 
@@ -62,8 +61,8 @@ var _escape_started_at: float = 0.0
 var _escape_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
-func spawn(origin: Vector2, initial_velocity: Vector2, seed_value: float) -> void:
-	super.spawn(origin, initial_velocity, seed_value)
+func spawn(world_origin: Vector2, initial_velocity: Vector2, seed_value: float) -> void:
+	super.spawn(world_origin, initial_velocity, seed_value)
 	phase = Phase.START if straight_enabled and straight_duration > 0.0 else Phase.PLAY
 	_direction = (
 		initial_velocity.normalized() if not initial_velocity.is_zero_approx() else Vector2.UP
@@ -88,7 +87,7 @@ func _move(delta: float) -> void:
 			_play(delta)
 		Phase.ESCAPE:
 			_escape(delta)
-	position += _velocity * delta
+	global_position += _velocity * delta
 
 
 func _on_hit(hurtbox: Hurtbox) -> void:
@@ -130,7 +129,7 @@ func _play(delta: float) -> void:
 		_target = _find_target(INF)
 	if get_target() != null:
 		state = State.HOMING
-		var desired := position.direction_to(_get_target_position())
+		var desired := global_position.direction_to(_get_target_position())
 		if not desired.is_zero_approx():
 			alignment = clampf(_direction.dot(desired), -1.0, 1.0)
 			_blend(desired, delta)

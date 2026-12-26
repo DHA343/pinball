@@ -4,6 +4,32 @@ extends RefCounted
 var _contacts: Dictionary[int, bool] = {}
 
 
+## 静止円と Hurtbox 群の重なりをステートレスに判定する。
+static func overlap(
+	center: Vector2,
+	radius: float,
+	hurtboxes: Array[Hurtbox],
+) -> Array[Contact]:
+	var hits: Array[Contact] = []
+	for hurtbox: Hurtbox in hurtboxes:
+		if not is_instance_valid(hurtbox) or not hurtbox.is_active():
+			continue
+		var shape := hurtbox.collision.shape
+		var id := hurtbox.get_instance_id()
+		if shape is RectangleShape2D:
+			var hit := _overlap_rectangle(center, radius, hurtbox, id, shape as RectangleShape2D)
+			if hit != null:
+				hits.append(hit)
+		elif shape is CircleShape2D:
+			var hit := _overlap_circle(center, radius, hurtbox, id, shape as CircleShape2D)
+			if hit != null:
+				hits.append(hit)
+		else:
+			push_error("Unsupported hurtbox shape.")
+	hits.sort_custom(_comes_before)
+	return hits
+
+
 func clear() -> void:
 	_contacts.clear()
 
@@ -27,87 +53,103 @@ func detect(
 	for hurtbox: Hurtbox in hurtboxes:
 		if not is_instance_valid(hurtbox) or not hurtbox.is_active():
 			continue
-		var rectangle := hurtbox.collision.shape as RectangleShape2D
-		if rectangle != null:
-			var hit := _sweep_rectangle(from, to, radius, hurtbox, rectangle, contacts)
+		var shape := hurtbox.collision.shape
+		var id := hurtbox.get_instance_id()
+		if shape is RectangleShape2D:
+			var hit := _sweep_rectangle(
+				from, to, radius, hurtbox, id, shape as RectangleShape2D, contacts
+			)
 			if hit != null:
 				hits.append(hit)
-			continue
-		var shape := hurtbox.collision.shape as CircleShape2D
-		assert(shape != null, "Expected a circle or rectangle.")
-		var center := hurtbox.collision.global_position
-		var target_radius := shape.radius * absf(hurtbox.collision.global_scale.x)
-		var reach := radius + target_radius
-		var id := hurtbox.get_instance_id()
-		if to.distance_squared_to(center) <= reach * reach:
-			contacts[id] = true
-		var starts_inside := from.distance_squared_to(center) <= reach * reach
-		if starts_inside and _contacts.has(id):
-			continue
-		var fraction := 0.0
-		if not starts_inside:
-			if from == to:
-				continue
-			fraction = Geometry2D.segment_intersects_circle(from, to, center, reach)
-			if fraction < 0.0:
-				continue
-
-		var contact := Contact.new()
-		contact.hurtbox = hurtbox
-		contact.id = id
-		contact.fraction = fraction
-		contact.center = from.lerp(to, fraction)
-		contact.normal = center.direction_to(contact.center)
-		if contact.normal == Vector2.ZERO:
-			contact.normal = to.direction_to(from)
-		var surface_normal := contact.normal if contact.normal != Vector2.ZERO else Vector2.RIGHT
-		contact.point = center + surface_normal * target_radius
-		hits.append(contact)
+		elif shape is CircleShape2D:
+			var hit := _sweep_circle(
+				from, to, radius, hurtbox, id, shape as CircleShape2D, contacts
+			)
+			if hit != null:
+				hits.append(hit)
+		else:
+			push_error("Unsupported hurtbox shape.")
 
 	_contacts = contacts
 	hits.sort_custom(_comes_before)
 	return hits
 
 
-func _sweep_rectangle(
-	from: Vector2,
-	to: Vector2,
+static func _overlap_circle(
+	center: Vector2,
 	radius: float,
 	hurtbox: Hurtbox,
+	id: int,
+	shape: CircleShape2D,
+) -> Contact:
+	var target_center := hurtbox.collision.global_position
+	var scale := hurtbox.collision.global_transform.get_scale().abs()
+	var target_radius := shape.radius * scale.x
+	var reach := radius + target_radius
+	if center.distance_squared_to(target_center) > reach * reach:
+		return null
+	return _make_circle_contact(hurtbox, id, target_center, target_radius, center, center, 0.0)
+
+
+static func _overlap_rectangle(
+	center: Vector2,
+	radius: float,
+	hurtbox: Hurtbox,
+	id: int,
 	shape: RectangleShape2D,
-	contacts: Dictionary[int, bool]
 ) -> Contact:
 	var transform := hurtbox.collision.global_transform
 	var half := shape.size * transform.get_scale().abs() * 0.5
 	var frame := transform.orthonormalized()
-	var inverse := frame.affine_inverse()
-	var start := inverse * from
-	var end := inverse * to
-	var id := hurtbox.get_instance_id()
-	if end.distance_squared_to(end.clamp(-half, half)) <= radius * radius:
-		contacts[id] = true
-	var fraction := 0.0
-	if start.distance_squared_to(start.clamp(-half, half)) <= radius * radius:
-		if _contacts.has(id):
-			return null
-	else:
-		fraction = _rectangle_entry(start, end, half, radius)
-		if fraction < 0:
-			return null
-	var center := start.lerp(end, fraction)
-	var point := center.clamp(-half, half)
-	var normal := point.direction_to(center)
-	if center == point:
+	var local := frame.affine_inverse() * center
+	if local.distance_squared_to(local.clamp(-half, half)) > radius * radius:
+		return null
+	return _make_rectangle_contact(hurtbox, id, frame, half, local, 0.0)
+
+
+static func _make_circle_contact(
+	hurtbox: Hurtbox,
+	id: int,
+	target_center: Vector2,
+	target_radius: float,
+	from: Vector2,
+	to: Vector2,
+	fraction: float,
+) -> Contact:
+	var contact := Contact.new()
+	contact.hurtbox = hurtbox
+	contact.id = id
+	contact.fraction = fraction
+	contact.center = from.lerp(to, fraction)
+	contact.normal = target_center.direction_to(contact.center)
+	if contact.normal == Vector2.ZERO:
+		contact.normal = to.direction_to(from)
+	var surface_normal := contact.normal if contact.normal != Vector2.ZERO else Vector2.RIGHT
+	contact.point = target_center + surface_normal * target_radius
+	return contact
+
+
+static func _make_rectangle_contact(
+	hurtbox: Hurtbox,
+	id: int,
+	frame: Transform2D,
+	half: Vector2,
+	local_center: Vector2,
+	fraction: float,
+) -> Contact:
+	var point := local_center.clamp(-half, half)
+	var normal := point.direction_to(local_center)
+	if local_center == point:
 		# 内部から始まった場合は最も近い辺を使う。
-		var gap := half - center.abs()
+		var gap := half - local_center.abs()
 		var axis := 0 if gap.x < gap.y else 1
-		normal[axis] = 1.0 if center[axis] >= 0 else -1.0
+		normal[axis] = 1.0 if local_center[axis] >= 0.0 else -1.0
 		point[axis] = half[axis] * normal[axis]
 	var hit := Contact.new()
 	hit.hurtbox = hurtbox
 	hit.id = id
 	hit.fraction = fraction
-	hit.center = frame * center
+	hit.center = frame * local_center
 	hit.point = frame * point
 	hit.normal = frame.basis_xform(normal)
 	return hit
@@ -142,6 +184,62 @@ static func _comes_before(left: Contact, right: Contact) -> bool:
 	if left.fraction == right.fraction:
 		return left.id < right.id
 	return left.fraction < right.fraction
+
+
+func _sweep_circle(
+	from: Vector2,
+	to: Vector2,
+	radius: float,
+	hurtbox: Hurtbox,
+	id: int,
+	shape: CircleShape2D,
+	contacts: Dictionary[int, bool],
+) -> Contact:
+	var target_center := hurtbox.collision.global_position
+	var scale := hurtbox.collision.global_transform.get_scale().abs()
+	var target_radius := shape.radius * scale.x
+	var reach := radius + target_radius
+	if to.distance_squared_to(target_center) <= reach * reach:
+		contacts[id] = true
+	var starts_inside := from.distance_squared_to(target_center) <= reach * reach
+	if starts_inside and _contacts.has(id):
+		return null
+	var fraction := 0.0
+	if not starts_inside:
+		if from == to:
+			return null
+		fraction = Geometry2D.segment_intersects_circle(from, to, target_center, reach)
+		if fraction < 0.0:
+			return null
+	return _make_circle_contact(hurtbox, id, target_center, target_radius, from, to, fraction)
+
+
+func _sweep_rectangle(
+	from: Vector2,
+	to: Vector2,
+	radius: float,
+	hurtbox: Hurtbox,
+	id: int,
+	shape: RectangleShape2D,
+	contacts: Dictionary[int, bool],
+) -> Contact:
+	var transform := hurtbox.collision.global_transform
+	var half := shape.size * transform.get_scale().abs() * 0.5
+	var frame := transform.orthonormalized()
+	var inverse := frame.affine_inverse()
+	var start := inverse * from
+	var end := inverse * to
+	if end.distance_squared_to(end.clamp(-half, half)) <= radius * radius:
+		contacts[id] = true
+	var fraction := 0.0
+	if start.distance_squared_to(start.clamp(-half, half)) <= radius * radius:
+		if _contacts.has(id):
+			return null
+	else:
+		fraction = _rectangle_entry(start, end, half, radius)
+		if fraction < 0.0:
+			return null
+	return _make_rectangle_contact(hurtbox, id, frame, half, start.lerp(end, fraction), fraction)
 
 
 class Contact:

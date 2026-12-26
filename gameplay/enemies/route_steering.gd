@@ -13,6 +13,17 @@ var _path_radius: float = -1.0
 var _repath_remaining: float = 0.0
 
 
+func _exit_tree() -> void:
+	_disconnect_enemy()
+
+
+func configure(enemy: Enemy, context: EnemyContext) -> void:
+	_disconnect_enemy()
+	super.configure(enemy, context)
+	if _enemy != null:
+		_enemy.damaged.connect(_on_enemy_damaged)
+
+
 func reset() -> void:
 	_path = PackedVector2Array()
 	_path_index = 0
@@ -63,5 +74,12 @@ func get_max_speed() -> float:
 	return move_speed
 
 
-func on_staggered() -> void:
-	_repath_remaining = 0.0
+func _on_enemy_damaged(result: HitResult) -> void:
+	if result.staggered or not result.knockback_velocity.is_zero_approx():
+		_repath_remaining = 0.0
+
+
+func _disconnect_enemy() -> void:
+	if is_instance_valid(_enemy):
+		_enemy.damaged.disconnect(_on_enemy_damaged)
+	_enemy = null

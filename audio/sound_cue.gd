@@ -45,18 +45,8 @@ func _init() -> void:
 	if not Engine.is_editor_hint():
 		return
 
-	if not AudioServer.bus_layout_changed.is_connected(_on_audio_bus_changed):
-		AudioServer.bus_layout_changed.connect(_on_audio_bus_changed)
-	if not AudioServer.bus_renamed.is_connected(_on_audio_bus_renamed):
-		AudioServer.bus_renamed.connect(_on_audio_bus_renamed)
-
-
-func roll_pitch_scale() -> float:
-	var total_semitones := pitch_semitones
-	if random_pitch_semitones > 0.0:
-		total_semitones += randf_range(-random_pitch_semitones, random_pitch_semitones)
-
-	return pow(2.0, total_semitones / 12.0)
+	AudioServer.bus_layout_changed.connect(_on_audio_bus_changed)
+	AudioServer.bus_renamed.connect(_on_audio_bus_renamed)
 
 
 func _validate_property(property: Dictionary) -> void:
@@ -69,12 +59,12 @@ func _validate_property(property: Dictionary) -> void:
 		property.hint_string = _get_audio_bus_hint()
 
 
-func _get_audio_bus_hint() -> String:
-	var bus_names: PackedStringArray = []
-	for bus_index in AudioServer.get_bus_count():
-		bus_names.append(AudioServer.get_bus_name(bus_index))
+func roll_pitch_scale() -> float:
+	var total_semitones := pitch_semitones
+	if random_pitch_semitones > 0.0:
+		total_semitones += randf_range(-random_pitch_semitones, random_pitch_semitones)
 
-	return ",".join(bus_names)
+	return pow(2.0, total_semitones / 12.0)
 
 
 func _on_audio_bus_changed() -> void:
@@ -83,3 +73,11 @@ func _on_audio_bus_changed() -> void:
 
 func _on_audio_bus_renamed(_bus_index: int, _old_name: StringName, _new_name: StringName) -> void:
 	notify_property_list_changed()
+
+
+func _get_audio_bus_hint() -> String:
+	var bus_names: PackedStringArray = []
+	for bus_index in AudioServer.get_bus_count():
+		bus_names.append(AudioServer.get_bus_name(bus_index))
+
+	return ",".join(bus_names)

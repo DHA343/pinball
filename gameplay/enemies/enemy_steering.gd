@@ -21,7 +21,3 @@ func compute_desired_velocity(_delta: float) -> Vector2:
 
 func get_max_speed() -> float:
 	return 0.0
-
-
-func on_staggered() -> void:
-	pass

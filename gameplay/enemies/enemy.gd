@@ -54,17 +54,14 @@ static func collect_hurtboxes(enemies: Array[Enemy]) -> Array[Hurtbox]:
 	for enemy: Enemy in enemies:
 		if not is_instance_valid(enemy) or not enemy.is_active:
 			continue
-		for box: Hurtbox in enemy.get_hurtboxes():
-			if is_instance_valid(box):
-				shapes.append(box)
+		for box: Hurtbox in enemy._hurtboxes:
+			shapes.append(box)
 	return shapes
 
 
 func _ready() -> void:
 	_discover_components()
 	_sync_shape()
-	if _health != null:
-		_health.reset()
 	if _motion != null:
 		_motion.configure(self)
 	for box: Hurtbox in _hurtboxes:
@@ -98,8 +95,10 @@ func start(context: EnemyContext) -> void:
 func prepare(delta: float) -> void:
 	if not is_active or delta <= 0.0:
 		return
-	_spawn_elapsed += delta
-	_sync_hurtbox_states()
+	if _spawn_elapsed < spawn_immunity_duration:
+		_spawn_elapsed += delta
+		if _spawn_elapsed >= spawn_immunity_duration:
+			_sync_hurtbox_states()
 	var desired := Vector2.ZERO
 	if _steering != null and (_motion == null or not _motion.is_staggered()):
 		desired = _steering.compute_desired_velocity(delta)
@@ -107,11 +106,11 @@ func prepare(delta: float) -> void:
 		_motion.update_desired_velocity(desired, delta)
 
 
-func advance(delta: float) -> void:
+func advance(delta: float, external_motion: Vector2 = Vector2.ZERO) -> void:
 	if not is_active or delta <= 0.0:
 		return
 	if _motion != null:
-		_motion.move(delta)
+		_motion.move(delta, external_motion)
 	step_completed.emit(delta)
 
 
@@ -119,10 +118,11 @@ func despawn(reason: ExitReason = ExitReason.ESCAPED) -> void:
 	if not is_active:
 		return
 	is_active = false
+	if reason == ExitReason.KILLED and death_cue != null:
+		Sound.request(SoundRequest.new(death_cue, center_position, self))
 	for box: Hurtbox in _hurtboxes:
-		if is_instance_valid(box):
-			box.active = false
-			box.trackable = false
+		box.active = false
+		box.trackable = false
 	visible = false
 	removed.emit(self, reason)
 	queue_free()
@@ -146,20 +146,6 @@ func get_move_speed() -> float:
 
 func can_move() -> bool:
 	return _motion != null
-
-
-func set_crowd_motion(motion: Vector2) -> void:
-	if _motion != null:
-		_motion.crowd_motion = motion
-
-
-func add_crowd_motion(motion: Vector2) -> void:
-	if _motion != null:
-		_motion.crowd_motion += motion
-
-
-func get_crowd_motion() -> Vector2:
-	return _motion.crowd_motion if _motion != null else Vector2.ZERO
 
 
 func can_receive_hit() -> bool:
@@ -211,18 +197,10 @@ func _receive_hit(hit: HitData) -> bool:
 
 	if killed:
 		despawn(ExitReason.KILLED)
-	elif staggered and _steering != null:
-		_steering.on_staggered()
 	return true
 
 
 func _discover_components() -> void:
-	_disconnect_health()
-	_health = null
-	_steering = null
-	_motion = null
-	_hurtboxes.clear()
-
 	for child in get_children():
 		if child is Health and _health == null:
 			_health = child as Health
@@ -233,21 +211,21 @@ func _discover_components() -> void:
 		elif child is Hurtbox:
 			_hurtboxes.append(child as Hurtbox)
 
-	if _health != null and not _health.health_changed.is_connected(_on_health_changed):
+	if _health != null:
 		_health.health_changed.connect(_on_health_changed)
 
 
 func _disconnect_health() -> void:
-	if is_instance_valid(_health) and _health.health_changed.is_connected(_on_health_changed):
+	if is_instance_valid(_health):
 		_health.health_changed.disconnect(_on_health_changed)
+	_health = null
 
 
 func _sync_hurtbox_states() -> void:
 	var trackable := can_be_tracked()
 	for box: Hurtbox in _hurtboxes:
-		if is_instance_valid(box):
-			box.active = is_active
-			box.trackable = trackable
+		box.active = is_active
+		box.trackable = trackable
 
 
 func _sync_shape() -> void:
@@ -261,14 +239,12 @@ func _sync_shape() -> void:
 
 	if sync_hurtbox_to_radius and _hurtboxes.size() == 1:
 		var box := _hurtboxes[0]
-		if is_instance_valid(box):
-			box.position = Vector2.UP * radius
-			if is_instance_valid(box.collision):
-				if _hurtbox_shape == null:
-					_hurtbox_shape = CircleShape2D.new()
-				_hurtbox_shape.radius = radius
-				if box.collision.shape != _hurtbox_shape:
-					box.collision.shape = _hurtbox_shape
+		box.position = Vector2.UP * radius
+		if _hurtbox_shape == null:
+			_hurtbox_shape = CircleShape2D.new()
+		_hurtbox_shape.radius = radius
+		if box.collision.shape != _hurtbox_shape:
+			box.collision.shape = _hurtbox_shape
 
 	shape_changed.emit()
 

@@ -2,8 +2,7 @@ class_name BallCombat
 extends Node
 ## Ball が公開する経由点列と接触イベントを参照し、敵への被弾判定・ノックバック状態・ヒット音を処理する。
 
-const BallVisual = preload("res://gameplay/balls/ball_visual.gd")
-const STRIKE_GAIN_EPSILON: float = 0.5
+signal knockback_active_changed(active: bool)
 
 @export_range(0.0, 2.0, 0.01, "suffix:s") var flip_knockback_duration: float = 0.38
 @export_range(0.0, 100.0, 1.0) var damage: float = 20.0
@@ -14,11 +13,11 @@ const STRIKE_GAIN_EPSILON: float = 0.5
 @export var hit_sound: SoundCue
 
 var _ball: Ball
-var _ball_visual: BallVisual
 var _sweep: CircleSweep = CircleSweep.new()
-var _step_contacts: Array[RecordedContact] = []
+var _step_contacts: Array[BallContact] = []
 var _physics_time: float = 0.0
 var _knockback_expires_at: float = -INF
+var _knockback_active: bool = false
 
 
 func _exit_tree() -> void:
@@ -30,27 +29,26 @@ func setup(target_ball: Ball) -> void:
 	_disconnect_ball()
 	_ball = target_ball
 	if _ball != null:
-		_ball_visual = _ball.get_node_or_null("Visual") as BallVisual
 		_ball.collided.connect(_on_ball_collided)
 		_ball.repositioned.connect(reset)
 		_ball.despawned.connect(reset)
 	reset()
 
 
-## 接触追跡履歴とフリッパー打球ノックバック状態を初期化する。
+## 接触追跡履歴と打球ノックバック状態を初期化する。
 func reset() -> void:
 	_sweep.clear()
 	_step_contacts.clear()
 	_physics_time = 0.0
 	_knockback_expires_at = -INF
-	_sync_visual_highlight()
+	_sync_knockback_state()
 
 
 ## 当該物理フレームの Ball 経由点列に沿って Hurtbox 群とのスイープ被弾判定を行う。
 func resolve_step(frame_delta: float, hurtboxes: Array[Hurtbox]) -> void:
 	if _ball == null or not _ball.is_active or frame_delta <= 0.0:
 		_step_contacts.clear()
-		_sync_visual_highlight()
+		_sync_knockback_state()
 		return
 
 	var waypoints := _ball.get_waypoints()
@@ -62,7 +60,7 @@ func resolve_step(frame_delta: float, hurtboxes: Array[Hurtbox]) -> void:
 
 		while (
 			contact_cursor < _step_contacts.size()
-			and _step_contacts[contact_cursor].contact.time_ratio <= start_wp.time_ratio + 0.000001
+			and _step_contacts[contact_cursor].time_ratio <= start_wp.time_ratio + 0.000001
 		):
 			_apply_contact_event(_step_contacts[contact_cursor], frame_delta)
 			contact_cursor += 1
@@ -119,30 +117,15 @@ func resolve_step(frame_delta: float, hurtboxes: Array[Hurtbox]) -> void:
 
 	_step_contacts.clear()
 	_physics_time += frame_delta
-	_sync_visual_highlight()
+	_sync_knockback_state()
 
 
 func _on_ball_collided(contact: BallContact) -> void:
-	# 後続サブステップで Flipper が上限停止しても失われないよう、衝突瞬間の回転状態を同時に記録する。
-	var flipper := contact.collider as Flipper
-	var flipper_was_raising := flipper != null and flipper.is_raising()
-	_step_contacts.append(RecordedContact.new(contact, flipper_was_raising))
+	_step_contacts.append(contact)
 
 
-func _apply_contact_event(record: RecordedContact, frame_delta: float) -> void:
-	var contact := record.contact
-	var flipper := contact.collider as Flipper
-	var passive_rebound := 0.0
-	if flipper != null and flipper.config != null:
-		passive_rebound = (
-			maxf(0.0, -contact.velocity_before.dot(contact.normal)) * flipper.config.restitution
-		)
-	var is_flip_shot := (
-		flipper != null
-		and record.flipper_was_raising
-		and contact.velocity_after.dot(contact.normal) > passive_rebound + STRIKE_GAIN_EPSILON
-	)
-	if is_flip_shot:
+func _apply_contact_event(contact: BallContact, frame_delta: float) -> void:
+	if contact.is_active_strike:
 		_knockback_expires_at = (
 			_physics_time + contact.time_ratio * frame_delta + flip_knockback_duration
 		)
@@ -150,28 +133,17 @@ func _apply_contact_event(record: RecordedContact, frame_delta: float) -> void:
 		_knockback_expires_at = -INF
 
 
-func _sync_visual_highlight() -> void:
-	if _ball_visual != null:
-		var active := _ball != null and _ball.is_active and _physics_time < _knockback_expires_at
-		_ball_visual.set_highlight_active(active)
+func _sync_knockback_state() -> void:
+	var active := _ball != null and _ball.is_active and _physics_time < _knockback_expires_at
+	if _knockback_active == active:
+		return
+	_knockback_active = active
+	knockback_active_changed.emit(_knockback_active)
 
 
 func _disconnect_ball() -> void:
 	if is_instance_valid(_ball):
-		if _ball.collided.is_connected(_on_ball_collided):
-			_ball.collided.disconnect(_on_ball_collided)
-		if _ball.repositioned.is_connected(reset):
-			_ball.repositioned.disconnect(reset)
-		if _ball.despawned.is_connected(reset):
-			_ball.despawned.disconnect(reset)
+		_ball.collided.disconnect(_on_ball_collided)
+		_ball.repositioned.disconnect(reset)
+		_ball.despawned.disconnect(reset)
 	_ball = null
-	_ball_visual = null
-
-
-class RecordedContact:
-	var contact: BallContact
-	var flipper_was_raising: bool
-
-	func _init(ball_contact: BallContact, raising: bool) -> void:
-		contact = ball_contact
-		flipper_was_raising = raising

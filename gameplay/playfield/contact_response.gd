@@ -13,3 +13,4 @@ var min_normal_speed: float = 0.0
 var surface_velocity: Vector2 = Vector2.ZERO
 var launch_velocity: Vector2 = Vector2.ZERO
 var ignore_after_contact: bool = false
+var is_active_strike: bool = false

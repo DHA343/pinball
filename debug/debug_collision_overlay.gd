@@ -12,12 +12,19 @@ const STROKE_WIDTH: float = 3.0
 @export var actors: CanvasItem
 @export var background_visual: CanvasItem
 
+var _session: GameSession
 var _display_mode: Commands.CollisionMode = Commands.CollisionMode.NORMAL
 var _actors_visible: bool = true
 var _playfield_visible: bool = true
 var _background_visible: bool = true
 var _boundary_visuals: Array[CanvasItem] = []
 var _boundary_alphas: Array[float] = []
+
+
+func _enter_tree() -> void:
+	_session = get_parent() as GameSession
+	if _session != null:
+		_session.playfield_changed.connect(set_playfield)
 
 
 func _ready() -> void:
@@ -31,6 +38,9 @@ func _process(_delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	if _session != null:
+		_session.playfield_changed.disconnect(set_playfield)
+		_session = null
 	set_display_mode(Commands.CollisionMode.NORMAL)
 
 

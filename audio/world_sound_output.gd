@@ -1,25 +1,15 @@
 class_name WorldSoundOutput
 extends Node2D
 
-signal sound_dropped(cue: SoundCue, reason: DropReason)
-
-enum DropReason {
-	CUE_LIMIT,
-	GLOBAL_LIMIT,
-}
-
 @export_range(1, 64, 1) var initial_pool_size: int = 16
 @export_range(1, 64, 1) var max_voices: int = 64
 
-var _players: Array[AudioStreamPlayer2D] = []
 var _available_players: Array[AudioStreamPlayer2D] = []
 var _pending_aggregations: Dictionary[StringName, PendingAggregation] = {}
 var _suppressed_frames: Dictionary[StringName, int] = {}
 var _cue_active_counts: Dictionary[int, int] = {}
 # 有効なボイスとそれぞれに対応する SoundCue は、この辞書を基準に管理する。
 var _player_cues: Dictionary[AudioStreamPlayer2D, SoundCue] = {}
-var _cue_limit_drop_count: int = 0
-var _global_limit_drop_count: int = 0
 
 
 func _enter_tree() -> void:
@@ -30,7 +20,7 @@ func _ready() -> void:
 	initial_pool_size = mini(initial_pool_size, max_voices)
 
 	for _index in initial_pool_size:
-		_create_player()
+		_available_players.append(_create_player())
 
 
 func _process(_delta: float) -> void:
@@ -91,24 +81,13 @@ func request(sound_request: SoundRequest) -> bool:
 	return true
 
 
-func get_active_voice_count() -> int:
-	return _player_cues.size()
+func _on_player_finished(player: AudioStreamPlayer2D) -> void:
+	var cue: SoundCue = _player_cues[player]
+	_player_cues.erase(player)
+	_set_cue_active_count(cue, _get_cue_active_count(cue) - 1)
 
-
-func get_allocated_voice_count() -> int:
-	return _players.size()
-
-
-func get_pending_aggregation_count() -> int:
-	return _pending_aggregations.size()
-
-
-func get_cue_limit_drop_count() -> int:
-	return _cue_limit_drop_count
-
-
-func get_global_limit_drop_count() -> int:
-	return _global_limit_drop_count
+	player.stream = null
+	_available_players.append(player)
 
 
 func _flush_expired_aggregations() -> void:
@@ -147,11 +126,9 @@ func _flush_pending_aggregation(aggregation_key: StringName) -> void:
 func _play(cue: SoundCue, world_position: Vector2) -> bool:
 	var active_cue_count := _get_cue_active_count(cue)
 	if cue.max_instances > 0 and active_cue_count >= cue.max_instances:
-		_register_drop(cue, DropReason.CUE_LIMIT)
 		return false
 
 	if _player_cues.size() >= max_voices:
-		_register_drop(cue, DropReason.GLOBAL_LIMIT)
 		return false
 
 	var player := _acquire_player()
@@ -169,7 +146,7 @@ func _play(cue: SoundCue, world_position: Vector2) -> bool:
 
 func _acquire_player() -> AudioStreamPlayer2D:
 	if _available_players.is_empty():
-		_create_player()
+		return _create_player()
 	return _available_players.pop_back()
 
 
@@ -179,19 +156,7 @@ func _create_player() -> AudioStreamPlayer2D:
 	player.max_polyphony = 1
 	player.finished.connect(_on_player_finished.bind(player))
 	add_child(player)
-
-	_players.append(player)
-	_available_players.append(player)
 	return player
-
-
-func _on_player_finished(player: AudioStreamPlayer2D) -> void:
-	var cue: SoundCue = _player_cues[player]
-	_player_cues.erase(player)
-	_set_cue_active_count(cue, _get_cue_active_count(cue) - 1)
-
-	player.stream = null
-	_available_players.append(player)
 
 
 func _get_aggregation_key(cue: SoundCue, source_id: int) -> StringName:
@@ -212,16 +177,6 @@ func _set_cue_active_count(cue: SoundCue, count: int) -> void:
 		_cue_active_counts.erase(cue_id)
 	else:
 		_cue_active_counts[cue_id] = count
-
-
-func _register_drop(cue: SoundCue, reason: DropReason) -> void:
-	match reason:
-		DropReason.CUE_LIMIT:
-			_cue_limit_drop_count += 1
-		DropReason.GLOBAL_LIMIT:
-			_global_limit_drop_count += 1
-
-	sound_dropped.emit(cue, reason)
 
 
 class PendingAggregation:

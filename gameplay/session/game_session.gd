@@ -2,11 +2,9 @@ class_name GameSession
 extends Node2D
 ## 盤面の明示構築・再インスタンス化・60Hz物理フレームとサブステップ分割の更新順を制御する上位セッション。
 
-signal bumper_hit(center: Vector2)
+signal playfield_changed(playfield: Playfield)
 
-const DebugCollisionOverlay = preload("res://debug/debug_collision_overlay.gd")
 const DEFAULT_PLAYFIELD_SCENE = preload("res://gameplay/playfield/playfield.tscn")
-const BUMPER_HIT_SOUND = preload("res://gameplay/playfield/bumpers/bumper_hit_cue.tres")
 const WAVE = preload("res://gameplay/attacks/shockwaves/shockwave.tscn")
 
 @export var playfield_scene: PackedScene = DEFAULT_PLAYFIELD_SCENE
@@ -29,9 +27,8 @@ var _respawn_remaining: float = 0.0
 @onready var _background: PlayfieldBackground = $Background
 @onready var _despawn_areas: Node2D = $DespawnAreas
 @onready var _ball_combat: BallCombat = $BallCombat
-@onready var _damage_numbers: DamageNumberSpawner = $DamageNumbers/Spawner
+@onready var _damage_numbers: DamageNumberSpawner = $DamageNumbers
 @onready var _shockwaves: Node2D = $Shockwaves
-@onready var _collision_overlay: DebugCollisionOverlay = $CollisionOverlay
 
 
 func _ready() -> void:
@@ -39,6 +36,7 @@ func _ready() -> void:
 	_connect_despawn_areas()
 	spawner.setup(_can_spawn_enemy)
 	spawner.enemy_spawned.connect(_on_enemy_spawned)
+	_ball_combat.knockback_active_changed.connect(ball.set_highlight_active)
 	_ball_combat.setup(ball)
 	_setup_playfield()
 	reset_ball()
@@ -83,7 +81,8 @@ func advance(delta: float) -> void:
 		flipper.commit_step()
 
 	# 4. 確定後の姿勢・移動経路を参照する外部処理
-	_ball_combat.resolve_step(delta, Enemy.collect_hurtboxes(enemies))
+	var hurtboxes := Enemy.collect_hurtboxes(enemies)
+	_ball_combat.resolve_step(delta, hurtboxes)
 
 	if not ball.is_active:
 		_respawn_remaining -= delta
@@ -91,9 +90,8 @@ func advance(delta: float) -> void:
 			reset_ball()
 
 	if _shockwaves.get_child_count() > 0:
-		var hurtboxes := Enemy.collect_hurtboxes(enemies)
 		for wave: Shockwave in _shockwaves.get_children():
-			if not wave.is_queued_for_deletion():
+			if wave.is_active:
 				wave.advance(delta, hurtboxes)
 
 	spawner.advance(delta)
@@ -152,9 +150,7 @@ func _on_enemy_damaged(result: HitResult) -> void:
 	_damage_numbers.spawn(result.damage, result.hit.point, result.knockback_velocity)
 
 
-func _on_enemy_removed(enemy: Enemy, reason: Enemy.ExitReason) -> void:
-	if reason == Enemy.ExitReason.KILLED and enemy.death_cue != null:
-		Sound.request(SoundRequest.new(enemy.death_cue, enemy.center_position, enemy))
+func _on_enemy_removed(enemy: Enemy, _reason: Enemy.ExitReason) -> void:
 	enemies.erase(enemy)
 
 
@@ -169,10 +165,8 @@ func _on_despawn_area_body_entered(body: Node2D) -> void:
 			enemy.despawn(Enemy.ExitReason.ESCAPED)
 
 
-func _on_bumper_hit(point: Vector2, bumper: Bumper) -> void:
+func _on_bumper_hit(_point: Vector2, bumper: Bumper) -> void:
 	CameraShake.request(0.35)
-	Sound.request(SoundRequest.new(BUMPER_HIT_SOUND, point, bumper))
-	bumper_hit.emit(bumper.global_position)
 	var wave := WAVE.instantiate() as Shockwave
 	wave.position = _shockwaves.to_local(bumper.global_position)
 	_shockwaves.add_child(wave)
@@ -181,7 +175,7 @@ func _on_bumper_hit(point: Vector2, bumper: Bumper) -> void:
 func _connect_despawn_areas() -> void:
 	for child in _despawn_areas.get_children():
 		var area := child as Area2D
-		if area != null and not area.body_entered.is_connected(_on_despawn_area_body_entered):
+		if area != null:
 			area.body_entered.connect(_on_despawn_area_body_entered)
 
 
@@ -205,15 +199,13 @@ func _setup_playfield() -> void:
 	for enemy: Enemy in enemies:
 		radii.append(enemy.radius)
 	navigation.prepare_radii(radii)
-	_collision_overlay.set_playfield(field)
+	playfield_changed.emit(field)
 
 
 func _disconnect_bumpers() -> void:
 	for bumper in _bumpers:
 		if is_instance_valid(bumper):
-			var handler := _on_bumper_hit.bind(bumper)
-			if bumper.hit.is_connected(handler):
-				bumper.hit.disconnect(handler)
+			bumper.hit.disconnect(_on_bumper_hit.bind(bumper))
 	_bumpers.clear()
 
 
@@ -232,9 +224,11 @@ func _create_enemy_context() -> EnemyContext:
 func _advance_enemies(delta: float) -> void:
 	for enemy: Enemy in enemies:
 		enemy.prepare(delta)
-	crowd.calculate(enemies, delta, _get_enemy_exit_target(), _has_enemy_exit())
-	for enemy: Enemy in enemies:
-		enemy.advance(delta)
+	var crowd_motions := crowd.calculate(
+		enemies, delta, _get_enemy_exit_target(), _has_enemy_exit()
+	)
+	for index in enemies.size():
+		enemies[index].advance(delta, crowd_motions[index])
 
 
 func _can_spawn_enemy(point: Vector2, radius: float) -> bool:

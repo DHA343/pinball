@@ -1,6 +1,9 @@
 class_name ImpactCamera
 extends Camera2D
 
+const NOISE_SPEED: float = 36.0
+const NOISE_Y_OFFSET: float = 1000.0
+
 @export_range(0.01, 0.5, 0.01, "suffix:s") var shake_duration: float = 0.16
 @export var shake_amplitude: Vector2 = Vector2(24.0, 16.0)
 
@@ -33,9 +36,9 @@ func _process(delta: float) -> void:
 		shake.elapsed += delta
 		if shake.elapsed >= shake_duration:
 			_shakes.remove_at(index)
-	var sample := Vector2(_noise.get_noise_1d(_phase), _noise.get_noise_1d(_phase + 1000.0))
+	var sample := Vector2(_noise.get_noise_1d(_phase), _noise.get_noise_1d(_phase + NOISE_Y_OFFSET))
 	offset = sample.limit_length() * shake_amplitude * strength
-	_phase += delta * 36.0
+	_phase += delta * NOISE_SPEED
 	force_update_scroll()
 
 

@@ -8,9 +8,10 @@ extends Node2D
 @export var fill_color: Color = Color(0.35, 0.8, 1.0, 0.18)
 @export var outline_color: Color = Color(0.65, 0.95, 1.0, 0.9)
 
+var is_active: bool = true
+
 var _radius: float = 0.0
 var _elapsed: float = 0.0
-var _contacts: CircleSweep = CircleSweep.new()
 var _attempted: Dictionary[int, bool] = {}
 
 
@@ -25,19 +26,16 @@ func _draw() -> void:
 
 
 func advance(delta: float, hurtboxes: Array[Hurtbox]) -> void:
-	if delta <= 0.0:
+	if not is_active or delta <= 0.0:
 		return
 	if duration <= 0.0:
-		queue_free()
+		_finish()
 		return
 	_elapsed = minf(_elapsed + delta, duration)
 	var remaining_ratio := 1.0 - _elapsed / duration
 	_radius = max_radius * (1.0 - remaining_ratio * remaining_ratio)
-	var position_in_world := global_position
-	for contact: CircleSweep.Contact in _contacts.detect(
-		position_in_world, position_in_world, _radius, hurtboxes
-	):
-		if _attempted.has(contact.id) or not is_instance_valid(contact.hurtbox):
+	for contact: CircleSweep.Contact in CircleSweep.overlap(global_position, _radius, hurtboxes):
+		if _attempted.has(contact.id):
 			continue
 		_attempted[contact.id] = true
 		var direction := -contact.normal if contact.normal != Vector2.ZERO else Vector2.RIGHT
@@ -59,4 +57,9 @@ func advance(delta: float, hurtboxes: Array[Hurtbox]) -> void:
 		)
 	queue_redraw()
 	if _elapsed >= duration:
-		queue_free()
+		_finish()
+
+
+func _finish() -> void:
+	is_active = false
+	queue_free()

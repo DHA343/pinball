@@ -107,8 +107,6 @@ script = ExtResource("5_audio")
 
 [node name="DamageNumbers" type="Node2D" parent="." unique_id=62790579]
 z_index = 50
-
-[node name="Spawner" type="Node2D" parent="DamageNumbers" unique_id=1047220906]
 script = ExtResource("29_numbers")
 damage_number_scene = ExtResource("30_number")
 

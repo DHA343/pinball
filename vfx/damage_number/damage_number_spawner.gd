@@ -41,8 +41,7 @@ func spawn(damage: float, hit_position: Vector2, knockback_velocity: Vector2) ->
 	var replaces_oldest := _available.is_empty()
 	var number: DamageNumber = _active.pop_front() if replaces_oldest else _available.pop_back()
 	_active.append(number)
-	number.global_position = hit_position
-	number.launch(damage, knockback_velocity)
+	number.launch(damage, hit_position, knockback_velocity)
 	if replaces_oldest:
 		_record_replacement()
 

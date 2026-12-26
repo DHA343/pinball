@@ -1,4 +1,3 @@
-@tool
 class_name Projectile
 extends Node2D
 
@@ -17,12 +16,12 @@ const Visuals = preload("res://gameplay/attacks/projectiles/projectile_visuals.g
 @export_range(3.0, 60.0, 0.3, "suffix:px") var hit_radius: float = 18.0
 @export_range(0.0, 1000.0, 1.0) var damage: float = 50.0
 ## 受理された命中の総数。0は無制限。
-@export_range(0, 13, 1, "or_greater") var max_hits: int = 1
+@export_range(0, 64, 1) var max_hits: int = 1
 @export_group("Appearance")
 @export var tint: Color = Color("e99cff")
 
 var state: State = State.STRAIGHT
-var active: bool = false
+var is_active: bool = false
 
 var _visual_seed: float = 0.0
 var _target: Hurtbox
@@ -38,17 +37,18 @@ var _candidates: Array[Hurtbox] = []
 
 
 func _ready() -> void:
-	if active:
+	if is_active:
 		_start_visuals()
 
 
-func spawn(origin: Vector2, initial_velocity: Vector2, seed_value: float) -> void:
-	_begin_flight(origin, initial_velocity, seed_value)
-	_start_visuals()
+func spawn(world_origin: Vector2, initial_velocity: Vector2, seed_value: float) -> void:
+	_begin_flight(world_origin, initial_velocity, seed_value)
+	if is_node_ready():
+		_start_visuals()
 
 
 func advance(delta: float, hurtboxes: Array[Hurtbox] = []) -> void:
-	if not active or delta <= 0.0:
+	if not is_active or delta <= 0.0:
 		return
 
 	_candidates = hurtboxes
@@ -58,9 +58,10 @@ func advance(delta: float, hurtboxes: Array[Hurtbox] = []) -> void:
 		_move(flight_delta)
 		var end_age := _age + flight_delta
 		_check_hits(previous_position, flight_delta, hurtboxes)
-		if active:
+		if is_active:
 			_age = end_age
-	if active and _age >= lifetime:
+			_visuals.record_step(global_position, _velocity.normalized())
+	if is_active and _age >= lifetime:
 		_finish_flight()
 	_candidates = []
 
@@ -73,31 +74,8 @@ func get_velocity() -> Vector2:
 	return _velocity
 
 
-func get_body_direction() -> Vector2:
-	return _velocity.normalized()
-
-
-func should_emit_exhaust() -> bool:
-	return true
-
-
-func get_guidance_state() -> Dictionary:
-	var target := get_target()
-	if state != State.HOMING or target == null:
-		return {}
-	var aim := _get_target_position()
-	return {
-		"method": "direct",
-		"origin": position,
-		"target": aim,
-		"aim": aim,
-		"direction": position.direction_to(aim),
-		"velocity": _velocity,
-	}
-
-
-func _begin_flight(origin: Vector2, initial_velocity: Vector2, seed_value: float) -> void:
-	position = origin
+func _begin_flight(world_origin: Vector2, initial_velocity: Vector2, seed_value: float) -> void:
+	global_position = world_origin
 	state = State.STRAIGHT
 	_target = null
 	_visual_seed = seed_value
@@ -105,24 +83,22 @@ func _begin_flight(origin: Vector2, initial_velocity: Vector2, seed_value: float
 	_age = 0.0
 	_sweep.clear()
 	_hit_count = 0
-	active = true
+	is_active = true
 
 
 func _move(delta: float) -> void:
-	position += _velocity * delta
+	global_position += _velocity * delta
 
 
 func _get_target_position() -> Vector2:
-	var center := _target.get_target_position()
-	var space := get_parent() as Node2D
-	return space.to_local(center) if space != null else center
+	return _target.get_target_position()
 
 
 func _find_target(search_range: float) -> Hurtbox:
 	var closest: Hurtbox
 	var minimum := search_range * search_range
 	for hurtbox: Hurtbox in _candidates:
-		if not is_instance_valid(hurtbox) or not hurtbox.is_trackable() or not _can_rehit(hurtbox):
+		if not is_instance_valid(hurtbox) or not hurtbox.is_trackable():
 			continue
 		var distance := global_position.distance_squared_to(hurtbox.get_target_position())
 		if distance < minimum:
@@ -146,14 +122,11 @@ func _check_hits(
 		if not is_instance_valid(contact.hurtbox):
 			continue
 		_age = start_age + duration * contact.fraction
-		if not _can_rehit(contact.hurtbox):
-			continue
 		global_position = contact.center
 		if not contact.hurtbox.receive_hit(HitData.new(self, damage, contact.point)):
 			continue
 		_hit_count += 1
-		if is_instance_valid(_visuals):
-			_visuals.impact(contact.point)
+		_visuals.impact(contact.point)
 		impacted.emit(contact.point, tint)
 		if not is_instance_valid(contact.hurtbox) or not contact.hurtbox.is_active():
 			_sweep.forget(contact.id)
@@ -165,31 +138,16 @@ func _check_hits(
 	global_position = end
 
 
-func _can_rehit(_hurtbox: Hurtbox) -> bool:
-	return true
-
-
 func _on_hit(_hurtbox: Hurtbox) -> void:
 	pass
 
 
 func _start_visuals() -> void:
-	if is_instance_valid(_visuals):
-		(
-			_visuals
-			. follow(
-				self,
-				get_velocity,
-				_visual_seed,
-				tint,
-				get_body_direction,
-				should_emit_exhaust,
-			)
-		)
+	_visuals.begin(global_position, _velocity.normalized(), _visual_seed, tint)
 
 
 func _finish_flight() -> void:
-	active = false
-	if is_instance_valid(_visuals):
-		_visuals.finish(false)
+	is_active = false
+	_visuals.record_step(global_position, _velocity.normalized())
+	_visuals.finish(get_parent())
 	queue_free()

@@ -27,13 +27,11 @@ var _height: float = 0.0
 var _height_speed: float = 0.0
 var _elapsed: float = 0.0
 var _lifetime: float = 0.7
-var _random := RandomNumberGenerator.new()
 
 @onready var _label: Label = $Label
 
 
 func _ready() -> void:
-	_random.randomize()
 	hide()
 	set_process(false)
 
@@ -63,10 +61,10 @@ func _process(delta: float) -> void:
 
 
 ## 攻撃値を整数で表示し、被弾直後のノックバック速度に応じて跳ねる。
-func launch(damage: float, knockback_velocity: Vector2) -> void:
+func launch(damage: float, origin: Vector2, knockback_velocity: Vector2) -> void:
 	_label.text = str(roundi(damage))
 	_lifetime = maxf(lifetime * _variation(lifetime_variation), 0.01)
-	_origin = global_position
+	_origin = origin
 	_elapsed = 0.0
 	_height = 0.0
 	modulate.a = 1.0
@@ -88,8 +86,8 @@ func launch(damage: float, knockback_velocity: Vector2) -> void:
 
 
 func _variation(amount: float) -> float:
-	return _random.randf_range(1.0 - amount, 1.0 + amount)
+	return randf_range(1.0 - amount, 1.0 + amount)
 
 
 func _random_angle() -> float:
-	return deg_to_rad(_random.randf_range(-direction_variation, direction_variation))
+	return deg_to_rad(randf_range(-direction_variation, direction_variation))

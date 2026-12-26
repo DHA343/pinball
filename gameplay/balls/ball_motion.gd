@@ -10,9 +10,6 @@ const MIN_REMAINING_TIME: float = 0.000001
 const RATIO_EPSILON: float = 0.000001
 
 var ball: Ball
-var radius: float = 24.0
-var gravity: float = 1500.0
-var max_speed: float = 3600.0
 var contact_resolved: Callable
 
 var _waypoints: Array[BallWaypoint] = []
@@ -24,13 +21,22 @@ func _init(owner_ball: Ball) -> void:
 	ball = owner_ball
 
 
+## 接触面の法線方向に対する相対接近速度を返す。
+static func approach_speed(
+	incoming: Vector2,
+	normal: Vector2,
+	surface_velocity: Vector2 = Vector2.ZERO,
+) -> float:
+	return -(incoming - surface_velocity).dot(normal)
+
+
 static func reflected_velocity(
 	incoming: Vector2,
 	normal: Vector2,
 	restitution: float,
 	surface_velocity: Vector2 = Vector2.ZERO,
 ) -> Vector2:
-	var speed := -(incoming - surface_velocity).dot(normal)
+	var speed := approach_speed(incoming, normal, surface_velocity)
 	return incoming + normal * maxf(0.0, speed) * (1.0 + restitution)
 
 
@@ -44,13 +50,6 @@ static func step_velocity(
 	return (current + Vector2.DOWN * acceleration * delta).limit_length(speed_limit)
 
 
-## フリッパー接触点への相対接近速度を返す。
-static func flipper_approach_speed(incoming: Vector2, hit: Dictionary) -> float:
-	var surface_velocity: Vector2 = hit.surface_velocity
-	var normal: Vector2 = hit.normal
-	return -(incoming - surface_velocity).dot(normal)
-
-
 ## フリッパー一覧の計画済み移動に対する最短接触を返す。
 static func first_flipper_contact(
 	flippers: Array[Flipper],
@@ -60,16 +59,16 @@ static func first_flipper_contact(
 	elapsed: float,
 	duration: float,
 	ignored: Array[Flipper] = [],
-) -> Dictionary:
-	var earliest := {}
+) -> Flipper.SweepContact:
+	var earliest: Flipper.SweepContact = null
 	var max_time := duration
 	for item in flippers:
 		if not is_instance_valid(item) or item in ignored:
 			continue
 		var hit := item.sweep_planned(center, velocity, ball_radius, elapsed, max_time)
-		if not hit.is_empty() and (earliest.is_empty() or float(hit.time) < max_time):
+		if hit != null and (earliest == null or hit.time < max_time):
 			earliest = hit
-			max_time = float(hit.time)
+			max_time = hit.time
 	return earliest
 
 
@@ -108,7 +107,7 @@ func advance_substep(
 		if is_instance_valid(item):
 			active_flippers.append(item)
 
-	ball.velocity = step_velocity(ball.velocity, sub_delta, gravity, max_speed)
+	ball.velocity = step_velocity(ball.velocity, sub_delta, ball.gravity, ball.max_speed)
 	var remaining := sub_delta
 	var has_flippers := not active_flippers.is_empty()
 
@@ -143,23 +142,22 @@ func advance_substep(
 				else remaining * clampf(travel.dot(motion) / motion.length_squared(), 0.0, 1.0)
 			)
 
-		var flipper_hit := {}
+		var flipper_hit: Flipper.SweepContact = null
 		if has_flippers:
 			flipper_hit = first_flipper_contact(
 				active_flippers,
 				ball.global_position,
 				ball.velocity,
-				radius,
+				ball.radius,
 				elapsed,
 				collision_time,
 				_ignored_flippers,
 			)
 
 		var flipper_first := (
-			not flipper_hit.is_empty()
-			and (not collided or float(flipper_hit.time) < collision_time)
+			flipper_hit != null and (not collided or flipper_hit.time < collision_time)
 		)
-		var travel_time: float = float(flipper_hit.time) if flipper_first else collision_time
+		var travel_time: float = flipper_hit.time if flipper_first else collision_time
 		var elapsed_after := elapsed + travel_time
 		var current_ratio := _substep_ratio(start_ratio, end_ratio, elapsed_after, sub_delta)
 		var segment_start := ball.global_position
@@ -171,10 +169,10 @@ func advance_substep(
 			ball.global_position = segment_end
 			_append_waypoint(segment_end, current_ratio)
 			_resolve_flipper_contact(flipper_hit, current_ratio)
-			var hit_flipper := flipper_hit.flipper as Flipper
+			var hit_flipper := flipper_hit.flipper
 			if hit_flipper not in _ignored_flippers:
-				var push_normal: Vector2 = flipper_hit.normal
-				var push_depth: float = flipper_hit.depth
+				var push_normal := flipper_hit.normal
+				var push_depth := flipper_hit.depth
 				var offset := push_normal * (push_depth + SEPARATION_MARGIN)
 				if (
 					(
@@ -210,15 +208,12 @@ func advance_substep(
 					active_flippers,
 					ball.global_position,
 					ball.velocity,
-					radius + CONTACT_MARGIN,
+					ball.radius + CONTACT_MARGIN,
 					elapsed_after,
 					0.0,
 					_ignored_flippers,
 				)
-				if (
-					not near.is_empty()
-					and _native_collision.get_normal().dot(near.normal as Vector2) < -0.9
-				):
+				if near != null and _native_collision.get_normal().dot(near.normal) < -0.9:
 					_slide_pinned(
 						_native_collision.get_normal(),
 						remaining - travel_time,
@@ -227,7 +222,6 @@ func advance_substep(
 					return
 
 		remaining -= travel_time
-		ball.velocity = ball.velocity.limit_length(max_speed)
 		if remaining < MIN_REMAINING_TIME:
 			break
 
@@ -279,11 +273,9 @@ func _refresh_ignored_flippers() -> void:
 		if not is_instance_valid(item):
 			_ignored_flippers.remove_at(i)
 			continue
-		if item.overlaps_motion_range(ball.global_position, radius):
+		if item.overlaps_motion_range(ball.global_position, ball.radius):
 			continue
-		var handler := _on_ignored_flipper_exiting.bind(item)
-		if item.tree_exiting.is_connected(handler):
-			item.tree_exiting.disconnect(handler)
+		item.tree_exiting.disconnect(_on_ignored_flipper_exiting.bind(item))
 		_ignored_flippers.remove_at(i)
 
 
@@ -293,8 +285,6 @@ func _substep_ratio(
 	elapsed: float,
 	sub_delta: float,
 ) -> float:
-	if sub_delta <= 0.0:
-		return end_ratio
 	return lerpf(start_ratio, end_ratio, clampf(elapsed / sub_delta, 0.0, 1.0))
 
 
@@ -312,10 +302,33 @@ func _append_waypoint(world_position: Vector2, ratio: float) -> void:
 func _slide_pinned(wall_normal: Vector2, remaining_time: float, end_ratio: float) -> void:
 	if remaining_time <= 0.0:
 		return
-	ball.velocity = ball.velocity.slide(wall_normal).limit_length(max_speed)
+	ball.velocity = ball.velocity.slide(wall_normal).limit_length(ball.max_speed)
 	var motion := ball.velocity * remaining_time
 	ball.move_and_collide(motion, false, CONTACT_MARGIN)
 	_append_waypoint(ball.global_position, end_ratio)
+
+
+func _apply_contact_response(response: ContactResponse, normal: Vector2) -> void:
+	if response == null:
+		ball.velocity = reflected_velocity(ball.velocity, normal, DEFAULT_RESTITUTION).limit_length(
+			ball.max_speed
+		)
+		return
+	match response.mode:
+		ContactResponse.Mode.BOUNCE:
+			ball.velocity = reflected_velocity(
+				ball.velocity,
+				normal,
+				clampf(response.restitution, 0.0, 1.0),
+				response.surface_velocity,
+			)
+			if response.min_normal_speed > 0.0:
+				var normal_speed := ball.velocity.dot(normal)
+				if normal_speed < response.min_normal_speed:
+					ball.velocity += normal * (response.min_normal_speed - normal_speed)
+			ball.velocity = ball.velocity.limit_length(ball.max_speed)
+		ContactResponse.Mode.LAUNCH:
+			ball.velocity = response.launch_velocity.limit_length(ball.max_speed)
 
 
 func _resolve_static_contact(collision: KinematicCollision2D, time_ratio: float) -> void:
@@ -323,8 +336,7 @@ func _resolve_static_contact(collision: KinematicCollision2D, time_ratio: float)
 	var normal := collision.get_normal()
 	var point := collision.get_position()
 	var before := ball.velocity
-	var incoming := -before.dot(normal)
-	if incoming <= 0.0:
+	if approach_speed(before, normal) <= 0.0:
 		return
 
 	var contact_body := collider as ContactBody
@@ -333,30 +345,26 @@ func _resolve_static_contact(collision: KinematicCollision2D, time_ratio: float)
 		if contact_body != null
 		else null
 	)
-	if response != null:
-		ball.apply_contact_response(response, normal)
-	else:
-		ball.velocity = reflected_velocity(before, normal, DEFAULT_RESTITUTION).limit_length(
-			max_speed
-		)
-
-	_emit_contact(collider, point, normal, before, ball.velocity, time_ratio)
+	_apply_contact_response(response, normal)
+	var is_active_strike := response != null and response.is_active_strike
+	_emit_contact(collider, point, normal, before, ball.velocity, time_ratio, is_active_strike)
 
 
-func _resolve_flipper_contact(hit: Dictionary, time_ratio: float) -> void:
+func _resolve_flipper_contact(hit: Flipper.SweepContact, time_ratio: float) -> void:
 	var before := ball.velocity
-	var approach := flipper_approach_speed(before, hit)
-	if approach <= 0.0:
+	if approach_speed(before, hit.normal, hit.surface_velocity) <= 0.0:
 		return
 
-	var item := hit.flipper as Flipper
+	var item := hit.flipper
 	var response := item.create_contact_response(before, hit)
-	ball.apply_contact_response(response, hit.normal)
+	_apply_contact_response(response, hit.normal)
 	if response.ignore_after_contact and item not in _ignored_flippers:
 		_ignored_flippers.append(item)
 		item.tree_exiting.connect(_on_ignored_flipper_exiting.bind(item), CONNECT_ONE_SHOT)
 
-	_emit_contact(item, hit.point, hit.normal, before, ball.velocity, time_ratio)
+	_emit_contact(
+		item, hit.point, hit.normal, before, ball.velocity, time_ratio, response.is_active_strike
+	)
 
 
 func _emit_contact(
@@ -366,6 +374,9 @@ func _emit_contact(
 	before: Vector2,
 	after: Vector2,
 	time_ratio: float,
+	is_active_strike: bool,
 ) -> void:
 	if contact_resolved.is_valid():
-		contact_resolved.call(BallContact.new(collider, point, normal, before, after, time_ratio))
+		contact_resolved.call(
+			BallContact.new(collider, point, normal, before, after, time_ratio, is_active_strike)
+		)

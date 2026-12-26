@@ -21,6 +21,9 @@ signal hit(point: Vector2)
 		min_rebound_speed = value
 		_request_editor_rebuild()
 
+@export_group("Audio")
+@export var hit_sound: SoundCue
+
 @onready var _body: ContactBody = $Body
 
 
@@ -34,6 +37,8 @@ func get_contact_body() -> ContactBody:
 
 
 func _on_body_contacted(point: Vector2) -> void:
+	if hit_sound != null:
+		Sound.request(SoundRequest.new(hit_sound, point, self))
 	hit.emit(point)
 
 

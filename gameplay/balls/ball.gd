@@ -8,12 +8,16 @@ signal step_completed(frame_delta: float)
 signal repositioned
 signal despawned
 signal shape_changed
+signal highlight_changed(active: bool)
+
+const MIN_RADIUS: float = 1.0
 
 @export_range(6.0, 48.0, 1.0, "suffix:px") var radius: float = 24.0:
 	set(value):
-		if is_equal_approx(radius, value):
+		var clamped := maxf(value, MIN_RADIUS)
+		if is_equal_approx(radius, clamped):
 			return
-		radius = value
+		radius = clamped
 		_sync_shape()
 
 @export_range(0.0, 4200.0, 30.0, "suffix:px/s²") var gravity: float = 1500.0
@@ -24,6 +28,7 @@ var is_active: bool = true
 var _motion: BallMotion
 var _shape_owner_id: int = -1
 var _circle_shape: CircleShape2D
+var _highlighted: bool = false
 
 
 func _init() -> void:
@@ -35,7 +40,6 @@ func _ready() -> void:
 	_sync_shape()
 	if not Engine.is_editor_hint():
 		_validate_transform()
-		_sync_motion_parameters()
 		_motion.reset_at(global_position)
 
 
@@ -51,7 +55,6 @@ func place_at(world_position: Vector2, initial_velocity: Vector2 = Vector2.ZERO)
 	velocity = initial_velocity.limit_length(max_speed)
 	is_active = true
 	visible = true
-	_sync_motion_parameters()
 	_motion.reset_at(world_position)
 	force_update_transform()
 	repositioned.emit()
@@ -64,37 +67,22 @@ func despawn() -> void:
 	is_active = false
 	velocity = Vector2.ZERO
 	_motion.clear_ignored_flippers()
+	set_highlight_active(false)
 	despawned.emit()
 
 
-func apply_contact_response(response: ContactResponse, normal: Vector2) -> void:
-	if response == null:
+## 見た目用のハイライト状態を更新し、変化時のみ通知する。
+func set_highlight_active(active: bool) -> void:
+	if _highlighted == active:
 		return
-	match response.mode:
-		ContactResponse.Mode.BOUNCE:
-			velocity = (
-				BallMotion
-				. reflected_velocity(
-					velocity,
-					normal,
-					clampf(response.restitution, 0.0, 1.0),
-					response.surface_velocity,
-				)
-			)
-			if response.min_normal_speed > 0.0:
-				var normal_speed := velocity.dot(normal)
-				if normal_speed < response.min_normal_speed:
-					velocity += normal * (response.min_normal_speed - normal_speed)
-			velocity = velocity.limit_length(max_speed)
-		ContactResponse.Mode.LAUNCH:
-			velocity = response.launch_velocity.limit_length(max_speed)
+	_highlighted = active
+	highlight_changed.emit(_highlighted)
 
 
 ## 1物理フレームのサブステップループ開始前に呼び出し、始点経由点を初期化する。
 func begin_step() -> void:
 	if not is_active:
 		return
-	_sync_motion_parameters()
 	_motion.begin_step()
 
 
@@ -106,7 +94,6 @@ func advance_substep(
 ) -> void:
 	if not is_active:
 		return
-	_sync_motion_parameters()
 	_motion.advance_substep(sub_delta, start_ratio, end_ratio, flippers)
 
 
@@ -142,12 +129,6 @@ func _on_motion_contact_resolved(contact: BallContact) -> void:
 func _validate_transform() -> void:
 	if is_inside_tree() and not PlayfieldGeometry.has_rigid_transform(global_transform):
 		push_error("Scale or skew is not allowed.")
-
-
-func _sync_motion_parameters() -> void:
-	_motion.radius = radius
-	_motion.gravity = gravity
-	_motion.max_speed = max_speed
 
 
 func _clear_collision() -> void:

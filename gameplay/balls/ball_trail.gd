@@ -18,6 +18,7 @@ var _ages: Gradient = Gradient.new()
 var _last_step_delta: float = 0.0
 var _despawned: bool = false
 var _despawn_elapsed: float = 0.0
+var _palette: GradientTexture1D
 
 
 func _ready() -> void:
@@ -27,16 +28,12 @@ func _ready() -> void:
 	width_curve = _widths
 	gradient = _ages
 	if texture is GradientTexture1D:
-		var palette := texture as GradientTexture1D
-		if not palette.changed.is_connected(sync_head_color):
-			palette.changed.connect(sync_head_color)
+		_palette = texture as GradientTexture1D
+		_palette.changed.connect(sync_head_color)
 		sync_head_color()
 
 
 func _process(delta: float) -> void:
-	# 親ノード移動の影響を完全に遮断し、頂点座標をそのままワールド座標として扱う。
-	global_transform = Transform2D.IDENTITY
-
 	if _history.is_empty():
 		if get_point_count() > 0:
 			clear_points()
@@ -113,6 +110,12 @@ func _process(delta: float) -> void:
 	_ages.colors = ages
 	width = radius * width_scale * 2.0
 	points = centers
+
+
+func _exit_tree() -> void:
+	if _palette != null:
+		_palette.changed.disconnect(sync_head_color)
+		_palette = null
 
 
 func record_step(waypoints: Array[BallWaypoint], frame_delta: float) -> void:

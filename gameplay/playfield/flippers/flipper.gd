@@ -10,6 +10,7 @@ enum InputSide {
 
 const CONTACT_EPSILON: float = 0.0001
 const TIME_EPSILON: float = 1.0e-12
+const STRIKE_GAIN_EPSILON: float = 0.5
 const CIRCLE_SAMPLES: int = 32
 const TOP_SAMPLE_INDEX: int = 24
 
@@ -92,11 +93,6 @@ func get_hull_polygon() -> PackedVector2Array:
 	return _hull.duplicate()
 
 
-## 現在進行中の移動計画が上昇方向へ回転中であるかを返す。
-func is_raising() -> bool:
-	return _planned_swing != null and _planned_swing.raising and _planned_swing.omega != 0.0
-
-
 ## Engine.get_physics_interpolation_fraction() に基づく2区間補間後のローカル回転角を返す。
 func get_interpolated_rotation() -> float:
 	if Engine.is_editor_hint() or not _has_runtime_rest:
@@ -112,7 +108,7 @@ func get_interpolated_rotation() -> float:
 ## 指定したワールド座標の円が静止姿勢〜最大振り上げ角の全可動域と重なるかを返す。
 func overlaps_motion_range(center: Vector2, ball_radius: float) -> bool:
 	var full_swing := _make_swing(0.0, true, 0.0)
-	return not (
+	return (
 		sweep_swing(
 			full_swing,
 			center,
@@ -121,7 +117,7 @@ func overlaps_motion_range(center: Vector2, ball_radius: float) -> bool:
 			0.0,
 			full_swing.stop,
 		)
-		. is_empty()
+		!= null
 	)
 
 
@@ -146,14 +142,14 @@ func sweep_planned(
 	ball_radius: float,
 	elapsed: float,
 	duration: float,
-) -> Dictionary:
+) -> SweepContact:
 	var swing := (
 		_planned_swing if _planned_swing != null else _make_swing(_current_offset, false, duration)
 	)
 	return sweep_swing(swing, center, velocity, ball_radius, elapsed, duration)
 
 
-## 指定した Swing に対するボールの連続掃引衝突判定を行う。接触なしの場合は空辞書を返す。
+## 指定した Swing に対するボールの連続掃引衝突判定を行う。接触なしの場合は null を返す。
 func sweep_swing(
 	swing: Swing,
 	center: Vector2,
@@ -161,24 +157,24 @@ func sweep_swing(
 	ball_radius: float,
 	elapsed: float,
 	duration: float,
-) -> Dictionary:
+) -> SweepContact:
 	if _hull.is_empty() or not center.is_finite() or not velocity.is_finite():
-		return {}
+		return null
 	if not is_finite(duration) or duration < 0.0 or not is_finite(ball_radius) or ball_radius < 0.0:
-		return {}
+		return null
 
 	var rest := _get_world_rest_transform()
 	var origin := rest.origin
 	var end := center + velocity * duration
 	if not end.is_finite():
-		return {}
+		return null
 
 	var near := (
 		center if end == center else Geometry2D.get_closest_point_to_segment(origin, center, end)
 	)
 	var span := _reach + ball_radius + CONTACT_EPSILON
 	if near.distance_squared_to(origin) > span * span:
-		return {}
+		return null
 
 	var stop := maxf(swing.stop - elapsed, 0.0)
 	var omega := swing.velocity_at(elapsed)
@@ -195,8 +191,8 @@ func sweep_swing(
 		var pose := rest * Transform2D(swing.angle_at(elapsed + time), Vector2.ZERO)
 		var position_at_time := center + velocity * time
 		var nearest := _nearest_on_hull(position_at_time, pose)
-		var gap: float = nearest.distance - ball_radius
-		var normal: Vector2 = nearest.normal
+		var gap := nearest.distance - ball_radius
+		var normal := nearest.normal
 		if gap <= CONTACT_EPSILON:
 			return _build_contact(nearest, gap, pose, origin, omega, swing.raising, time)
 		if time >= duration:
@@ -212,30 +208,47 @@ func sweep_swing(
 			time = minf(time + step, duration)
 		else:
 			time = minf(time + step, minf(stop, duration))
-	return {}
+	return null
 
 
-func create_contact_response(incoming_velocity: Vector2, contact: Dictionary) -> ContactResponse:
+func create_contact_response(incoming_velocity: Vector2, contact: SweepContact) -> ContactResponse:
 	var response := ContactResponse.new()
 	if config == null:
 		return response
+	var passive_rebound := maxf(0.0, -incoming_velocity.dot(contact.normal)) * config.restitution
 	if (
 		config.shot_mode == FlipperConfig.ShotMode.CUSTOM
 		and _is_flip_strike(contact, incoming_velocity)
 	):
-		var ratio: float = contact.ratio
+		var ratio := contact.ratio
 		var speed := lerpf(config.root_speed, config.tip_speed, ratio)
 		var offset_rad := deg_to_rad(lerpf(config.root_offset, config.tip_offset, ratio))
 		var sign_to_tip := -1.0 if mirrored else 1.0
-		var dir := (contact.normal as Vector2).rotated(offset_rad * sign_to_tip)
+		var dir := contact.normal.rotated(offset_rad * sign_to_tip)
 		response.mode = ContactResponse.Mode.LAUNCH
 		response.launch_velocity = dir * speed
 		response.ignore_after_contact = true
+		response.is_active_strike = (
+			response.launch_velocity.dot(contact.normal) > passive_rebound + STRIKE_GAIN_EPSILON
+		)
 	else:
 		response.mode = ContactResponse.Mode.BOUNCE
 		response.restitution = config.restitution
 		response.surface_velocity = contact.surface_velocity
 		response.ignore_after_contact = false
+		var reflected := (
+			BallMotion
+			. reflected_velocity(
+				incoming_velocity,
+				contact.normal,
+				clampf(config.restitution, 0.0, 1.0),
+				contact.surface_velocity,
+			)
+		)
+		response.is_active_strike = (
+			contact.raising
+			and reflected.dot(contact.normal) > passive_rebound + STRIKE_GAIN_EPSILON
+		)
 	return response
 
 
@@ -299,11 +312,11 @@ func _get_watched_resources() -> Array[Resource]:
 	return [config]
 
 
-func _is_flip_strike(contact: Dictionary, incoming_velocity: Vector2) -> bool:
-	var surface_velocity: Vector2 = contact.surface_velocity
-	var normal: Vector2 = contact.normal
-	var approach_speed := -(incoming_velocity - surface_velocity).dot(normal)
-	return bool(contact.raising) and approach_speed > 0.0 and surface_velocity.dot(normal) > 0.0
+func _is_flip_strike(contact: SweepContact, incoming_velocity: Vector2) -> bool:
+	var approach := BallMotion.approach_speed(
+		incoming_velocity, contact.normal, contact.surface_velocity
+	)
+	return contact.raising and approach > 0.0 and contact.surface_velocity.dot(contact.normal) > 0.0
 
 
 func _target_offset(pressed: bool) -> float:
@@ -374,7 +387,7 @@ func _compute_hull() -> PackedVector2Array:
 	return PlayfieldGeometry.normalize_clockwise(hull)
 
 
-func _nearest_on_hull(center: Vector2, pose: Transform2D) -> Dictionary:
+func _nearest_on_hull(center: Vector2, pose: Transform2D) -> HullNearest:
 	var local := pose.basis_xform_inv(center - pose.origin)
 	var nearest_point := Vector2.ZERO
 	var normal := Vector2.ZERO
@@ -398,37 +411,76 @@ func _nearest_on_hull(center: Vector2, pose: Transform2D) -> Dictionary:
 		normal = local - nearest_point
 	normal = pose.basis_xform(normal.normalized())
 	var distance := sqrt(best_squared)
-	return {
-		"point": nearest_point,
-		"normal": normal,
-		"distance": -distance if inside else distance,
-	}
+	return HullNearest.new(nearest_point, normal, -distance if inside else distance)
 
 
 func _build_contact(
-	nearest: Dictionary,
+	nearest: HullNearest,
 	gap: float,
 	pose: Transform2D,
 	origin: Vector2,
 	omega: float,
 	raising: bool,
 	time: float,
-) -> Dictionary:
-	var local_point: Vector2 = nearest.point
+) -> SweepContact:
+	var local_point := nearest.point
 	var world_point := pose * local_point
 	var along := -local_point.x if mirrored else local_point.x
 	var length := config.length if config != null else 1.0
-	return {
-		"flipper": self,
-		"raising": raising,
-		"point": world_point,
-		"normal": nearest.normal,
-		"pose": pose,
-		"time": time,
-		"depth": maxf(-gap, 0.0),
-		"ratio": clampf(along / length, 0.0, 1.0),
-		"surface_velocity": (origin - world_point).orthogonal() * omega,
-	}
+	return (
+		SweepContact
+		. new(
+			self,
+			raising,
+			world_point,
+			nearest.normal,
+			time,
+			maxf(-gap, 0.0),
+			clampf(along / length, 0.0, 1.0),
+			(origin - world_point).orthogonal() * omega,
+		)
+	)
+
+
+class SweepContact:
+	var flipper: Flipper
+	var raising: bool
+	var point: Vector2
+	var normal: Vector2
+	var time: float
+	var depth: float
+	var ratio: float
+	var surface_velocity: Vector2
+
+	func _init(
+		hit_flipper: Flipper,
+		is_raising_swing: bool,
+		world_point: Vector2,
+		hit_normal: Vector2,
+		hit_time: float,
+		penetration_depth: float,
+		length_ratio: float,
+		surface_vel: Vector2,
+	) -> void:
+		flipper = hit_flipper
+		raising = is_raising_swing
+		point = world_point
+		normal = hit_normal
+		time = hit_time
+		depth = penetration_depth
+		ratio = length_ratio
+		surface_velocity = surface_vel
+
+
+class HullNearest:
+	var point: Vector2
+	var normal: Vector2
+	var distance: float
+
+	func _init(local_point: Vector2, world_normal: Vector2, signed_distance: float) -> void:
+		point = local_point
+		normal = world_normal
+		distance = signed_distance
 
 
 class Swing:

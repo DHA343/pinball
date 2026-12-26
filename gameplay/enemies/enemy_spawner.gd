@@ -24,7 +24,6 @@ func _ready() -> void:
 
 func setup(can_spawn: Callable) -> void:
 	_can_spawn = can_spawn
-	refresh_entries()
 
 
 func refresh_entries() -> void:
