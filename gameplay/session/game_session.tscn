@@ -2,16 +2,16 @@
 
 [ext_resource type="Script" uid="uid://bf68tj2oh7sco" path="res://gameplay/session/game_session.gd" id="1_main"]
 [ext_resource type="PackedScene" uid="uid://pmum1c8lc28c" path="res://gameplay/playfield/playfield.tscn" id="2_field"]
-[ext_resource type="PackedScene" path="res://gameplay/balls/ball.tscn" id="3_ball"]
+[ext_resource type="PackedScene" uid="uid://ra503f6bam6e" path="res://gameplay/balls/ball.tscn" id="3_ball"]
 [ext_resource type="Script" uid="uid://c5kwg1yvfye3h" path="res://gameplay/combat/ball_combat.gd" id="4_ball_combat"]
 [ext_resource type="Script" uid="uid://bsop2brtcjspr" path="res://audio/world_sound_output.gd" id="5_audio"]
 [ext_resource type="PackedScene" uid="uid://1cph7125gclc" path="res://rendering/post_processing/post_processing.tscn" id="6_post"]
 [ext_resource type="Resource" path="res://gameplay/balls/ball_hit_cue.tres" id="7_ball_hit_sound"]
 [ext_resource type="PackedScene" path="res://gameplay/enemies/enemy.tscn" id="9_enemy"]
-[ext_resource type="Script" path="res://gameplay/spawning/spawn_area.gd" id="10_spawn_area"]
+[ext_resource type="Script" uid="uid://c4myeaoe80x8n" path="res://gameplay/spawning/spawn_area.gd" id="10_spawn_area"]
 [ext_resource type="Script" uid="uid://chw0eypgejfm3" path="res://gameplay/enemies/enemy_spawner.gd" id="11_spawner"]
-[ext_resource type="Script" path="res://gameplay/spawning/spawn_entry.gd" id="12_spawn_entry"]
-[ext_resource type="Script" path="res://gameplay/navigation/playfield_navigation.gd" id="12_navigation"]
+[ext_resource type="Script" uid="uid://b2jpkjt7sv5lu" path="res://gameplay/navigation/playfield_navigation.gd" id="12_navigation"]
+[ext_resource type="Script" uid="uid://cljb4nl6aabmh" path="res://gameplay/spawning/spawn_entry.gd" id="12_spawn_entry"]
 [ext_resource type="Script" uid="uid://bn2q3aont3gnx" path="res://gameplay/enemies/enemy_crowd.gd" id="13_crowd"]
 [ext_resource type="PackedScene" path="res://gameplay/playfield/background/playfield_background.tscn" id="27_background"]
 [ext_resource type="Script" uid="uid://bg6xcak13rp8j" path="res://rendering/camera/impact_camera.gd" id="28_camera"]
@@ -20,7 +20,7 @@
 [ext_resource type="Script" uid="uid://b2vmsfy0r20hs" path="res://debug/debug_collision_overlay.gd" id="31_collision_overlay"]
 [ext_resource type="PackedScene" uid="uid://dnefu5dgrglyh" path="res://rendering/perspective/perspective_view.tscn" id="32_perspective"]
 [ext_resource type="PackedScene" uid="uid://sghoruwisaap" path="res://gameplay/pickups/pickup.tscn" id="33_pickup"]
-[ext_resource type="Script" path="res://gameplay/pickups/pickup_spawner.gd" id="34_pickup_spawner"]
+[ext_resource type="Script" uid="uid://dsnw53rtw2lj" path="res://gameplay/pickups/pickup_spawner.gd" id="34_pickup_spawner"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_ball_despawn"]
 size = Vector2(240, 200)
@@ -59,19 +59,9 @@ position = Vector2(780, 540)
 [node name="Enemies" type="Node2D" parent="Actors" unique_id=1405321490]
 y_sort_enabled = true
 
-[node name="Pickups" type="Node2D" parent="Actors"]
+[node name="Pickups" type="Node2D" parent="Actors" unique_id=1733253984]
 
 [node name="Shockwaves" type="Node2D" parent="." unique_id=904414299]
-
-[node name="EnemySpawnArea" type="Node2D" parent="." unique_id=1165301394]
-position = Vector2(960, 120)
-script = ExtResource("10_spawn_area")
-
-[node name="PickupSpawnArea" type="Node2D" parent="."]
-position = Vector2(960, 528)
-script = ExtResource("10_spawn_area")
-size = Vector2(957, 1044)
-editor_color = Color(0.95, 0.8, 0.25, 1)
 
 [node name="DespawnAreas" type="Node2D" parent="." unique_id=1480831001]
 
@@ -96,14 +86,26 @@ shape = SubResource("RectangleShape2D_enemy_despawn")
 [node name="EnemySpawner" type="Node" parent="." unique_id=1347142709 node_paths=PackedStringArray("spawn_area", "spawn_parent")]
 script = ExtResource("11_spawner")
 entries = Array[ExtResource("12_spawn_entry")]([SubResource("Resource_default_enemy")])
-spawn_area = NodePath("../EnemySpawnArea")
+spawn_area = NodePath("EnemySpawnArea")
 spawn_parent = NodePath("../Actors/Enemies")
 
-[node name="PickupSpawner" type="Node" parent="." node_paths=PackedStringArray("spawn_area", "spawn_parent")]
+[node name="EnemySpawnArea" type="Node2D" parent="EnemySpawner" unique_id=1165301394]
+position = Vector2(960, 120)
+script = ExtResource("10_spawn_area")
+
+[node name="PickupSpawner" type="Node" parent="." unique_id=2022180636 node_paths=PackedStringArray("spawn_area", "spawn_parent")]
 script = ExtResource("34_pickup_spawner")
+interval = 0.1
+max_active = 200
 entries = Array[ExtResource("12_spawn_entry")]([SubResource("Resource_default_pickup")])
-spawn_area = NodePath("../PickupSpawnArea")
+spawn_area = NodePath("PickupSpawnArea")
 spawn_parent = NodePath("../Actors/Pickups")
+
+[node name="PickupSpawnArea" type="Node2D" parent="PickupSpawner" unique_id=316109564]
+position = Vector2(960, 528)
+script = ExtResource("10_spawn_area")
+size = Vector2(957, 1044)
+editor_color = Color(0.95, 0.8, 0.25, 1)
 
 [node name="EnemyTarget" type="Marker2D" parent="." unique_id=1816604570]
 position = Vector2(960, 1190)
