@@ -4,7 +4,7 @@
 
 ## `verify.py`
 
-シェーダーの `#include` パス検査と、ヘッドレス Godot による `.gd` / `.tscn` / `.tres` の読み込み検証を行う。内部で `verify_project.gd` を使用する。
+シェーダーの `#include` パス検査と、ヘッドレス Godot（`--debug --ignore-error-breaks`）による `.gd` / `.tscn` / `.tres` の読み込み検証および GDScript 警告の検出を行う。内部で `verify_project.gd` を使用する。
 
 ```powershell
 python tools/verify.py

@@ -27,6 +27,17 @@ Sound="*res://audio/sound.gd"
 DebugDock="*res://addons/debug_dock/autoload.gd"
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 
+[debug]
+
+gdscript/warnings/untyped_declaration=1
+gdscript/warnings/unsafe_property_access=1
+gdscript/warnings/unsafe_method_access=1
+gdscript/warnings/missing_tool=2
+gdscript/warnings/missing_await=2
+gdscript/warnings/confusable_capture_reassignment=2
+gdscript/warnings/confusable_temporary_modification=2
+settings/gdscript/always_track_call_stacks.debug=true
+
 [debug_dock]
 
 dock_scene="res://debug/debug_dock.tscn"

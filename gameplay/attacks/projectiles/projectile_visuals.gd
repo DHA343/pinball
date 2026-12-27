@@ -9,7 +9,7 @@ const TAIL_LIFETIME: float = 1.2
 	set(value):
 		show_halo = value
 		if is_node_ready():
-			_particles.material.set_shader_parameter(&"show_halo", show_halo)
+			_sync_halo_parameter()
 
 var _tint: Color = Color("e99cff")
 var _random: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -64,7 +64,7 @@ func begin(
 	_flying = true
 	set_process(false)
 	_particles.restart()
-	_particles.material.set_shader_parameter(&"show_halo", show_halo)
+	_sync_halo_parameter()
 	queue_redraw()
 
 
@@ -163,3 +163,9 @@ func _add_particle(
 		| GPUParticles2D.EMIT_FLAG_CUSTOM
 	)
 	_particles.emit_particle(Transform2D(0.0, point), velocity, tint, custom, flags)
+
+
+func _sync_halo_parameter() -> void:
+	var particle_material := _particles.material as ShaderMaterial
+	assert(particle_material != null, "Expected a ShaderMaterial on Particles.")
+	particle_material.set_shader_parameter(&"show_halo", show_halo)

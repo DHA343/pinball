@@ -24,6 +24,8 @@ PACKED_STRING_ITEM_RE = re.compile(r'"([^"]*)"')
 GODOT_ERROR_RE = re.compile(
     r"(?:^|\s)(?:SCRIPT ERROR:|ERROR:|Parse Error:|Compile Error:|\[verify_project\] ERROR:)"
 )
+GODOT_WARNING_RE = re.compile(r"(?:^|\s)WARNING:")
+GDSCRIPT_WARNING_AT_RE = re.compile(r"^at:\s+.*\((res://.+\.gd):\d+\)")
 VERIFY_MARKER_RE = re.compile(r"\[verify_project\] Checked=(\d+) Failed=(\d+)")
 GODOT_EDITOR_NAME_RE = re.compile(r"^godot(?:4)?(?:[._-].*)?(?:\.exe)?$", re.IGNORECASE)
 
@@ -356,6 +358,57 @@ def check_shader_includes(project_root: Path) -> tuple[int, list[str]]:
     return len(shader_files), errors
 
 
+def is_excluded_res_path(res_path: str, project_root: Path) -> bool:
+    if not res_path.startswith("res://"):
+        return False
+    rel = Path(res_path.removeprefix("res://"))
+    current = project_root
+    for part in rel.parts[:-1]:
+        current = current / part
+        if is_excluded_dir(current, project_root):
+            return True
+    return False
+
+
+def extract_godot_warnings(
+    stdout: str, stderr: str, project_root: Path
+) -> list[str]:
+    warnings: list[str] = []
+    seen: set[str] = set()
+    for stream in (stderr, stdout):
+        lines = stream.splitlines()
+        i = 0
+        while i < len(lines):
+            line = lines[i]
+            if GODOT_WARNING_RE.search(line):
+                entry = line.strip()
+                gdscript_res_path: str | None = None
+                at_detail: str | None = None
+                j = i + 1
+                while j < len(lines) and (
+                    lines[j].startswith(" ") or lines[j].startswith("\t")
+                ):
+                    detail = lines[j].strip()
+                    if detail.startswith("at:"):
+                        match = GDSCRIPT_WARNING_AT_RE.match(detail)
+                        if match:
+                            gdscript_res_path = match.group(1)
+                            at_detail = detail
+                    j += 1
+                if (
+                    gdscript_res_path is not None
+                    and not is_excluded_res_path(gdscript_res_path, project_root)
+                ):
+                    formatted = f"{entry} ({at_detail})"
+                    if formatted not in seen:
+                        seen.add(formatted)
+                        warnings.append(formatted)
+                i = j
+            else:
+                i += 1
+    return warnings
+
+
 def extract_godot_errors(stdout: str, stderr: str) -> list[str]:
     error_lines: list[str] = []
     for stream in (stderr, stdout):
@@ -432,6 +485,8 @@ def run_godot_load_check(
         cmd = [
             str(godot_bin),
             "--headless",
+            "--debug",
+            "--ignore-error-breaks",
             "--path",
             str(project_root),
             "--log-file",
@@ -456,6 +511,10 @@ def run_godot_load_check(
         )
 
     errors = extract_godot_errors(completed.stdout, completed.stderr)
+    warnings = extract_godot_warnings(
+        completed.stdout, completed.stderr, project_root
+    )
+    errors.extend(warnings)
     marker = VERIFY_MARKER_RE.search(completed.stdout)
     if marker is None:
         errors.append(

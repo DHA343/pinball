@@ -2,6 +2,9 @@
 
 # Decisions Index
 
+## ./
+- 0018-GDScript警告の段階設定とverify.pyによる警告検出.md
+
 ## addons/playfield_editor/
 - 0009-PlayfieldEditorの最小補助スコープと全面暗幕ガイド.md
 - 0014-デスポーンエリア分離・Lane導入と物理レイヤー再編成.md
@@ -90,3 +93,6 @@
 
 ## rendering/post_processing/
 - 0005-拡大後のCRT適用とBloomの同フレーム再描画.md
+
+## tools/
+- 0018-GDScript警告の段階設定とverify.pyによる警告検出.md
