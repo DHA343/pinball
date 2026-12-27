@@ -26,6 +26,8 @@ GODOT_ERROR_RE = re.compile(
 )
 GODOT_WARNING_RE = re.compile(r"(?:^|\s)WARNING:")
 GDSCRIPT_WARNING_AT_RE = re.compile(r"^at:\s+.*\((res://.+\.gd):\d+\)")
+RESOURCE_UID_WARNING_RE = re.compile(r"\binvalid UID\b", re.IGNORECASE)
+RES_PATH_RE = re.compile(r"res://[^\s:\"'()]+")
 VERIFY_MARKER_RE = re.compile(r"\[verify_project\] Checked=(\d+) Failed=(\d+)")
 GODOT_EDITOR_NAME_RE = re.compile(r"^godot(?:4)?(?:[._-].*)?(?:\.exe)?$", re.IGNORECASE)
 
@@ -72,6 +74,15 @@ def normalize_path_str(path_str: str) -> str:
     return os.path.normcase(os.path.normpath(path_str)).rstrip("\\/")
 
 
+def _natural_sort_key(text: str) -> list[tuple[int, int | str]]:
+    parts = re.split(r"(\d+)", text)
+    return [
+        (0, int(part)) if part.isdigit() else (1, part.lower())
+        for part in parts
+        if part
+    ]
+
+
 def resolve_godot_bin(explicit: str | None) -> Path | None:
     if explicit:
         candidate = Path(explicit)
@@ -86,28 +97,29 @@ def resolve_godot_bin(explicit: str | None) -> Path | None:
         if candidate.is_file():
             return candidate
         found = shutil.which(env_bin)
-        if found:
-            return Path(found)
+        return Path(found) if found else None
 
-    for name in ("godot_console", "godot4_console"):
+    for name in ("godot4_console", "godot_console"):
         found = shutil.which(name)
         if found:
             return Path(found)
 
     if os.name == "nt":
-        console_matches: list[Path] = []
         for entry in os.environ.get("PATH", "").split(os.pathsep):
             if not entry:
                 continue
-            for match in glob.glob(os.path.join(entry, "Godot*_console.exe")):
-                p = Path(match)
-                if p.is_file():
-                    console_matches.append(p)
-        if console_matches:
-            console_matches.sort(key=lambda p: p.name.lower(), reverse=True)
-            return console_matches[0]
+            console_matches = [
+                Path(match)
+                for match in glob.glob(os.path.join(entry, "Godot*_console.exe"))
+                if Path(match).is_file()
+            ]
+            if console_matches:
+                console_matches.sort(
+                    key=lambda p: _natural_sort_key(p.name), reverse=True
+                )
+                return console_matches[0]
 
-    for name in ("godot", "godot4"):
+    for name in ("godot4", "godot"):
         found = shutil.which(name)
         if found:
             return Path(found)
@@ -403,6 +415,14 @@ def extract_godot_warnings(
                     if formatted not in seen:
                         seen.add(formatted)
                         warnings.append(formatted)
+                elif RESOURCE_UID_WARNING_RE.search(entry):
+                    res_match = RES_PATH_RE.search(entry)
+                    if res_match is None or not is_excluded_res_path(
+                        res_match.group(0), project_root
+                    ):
+                        if entry not in seen:
+                            seen.add(entry)
+                            warnings.append(entry)
                 i = j
             else:
                 i += 1

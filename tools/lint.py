@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import argparse
 import os
-import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 EXCLUDED_ADDONS: frozenset[str] = frozenset({"godot_ai"})
@@ -97,27 +95,14 @@ def resolve_tool_command(tool_name: str, project_root: Path) -> list[str] | None
         if candidate.is_file():
             return [str(candidate)]
 
-    on_path = shutil.which(tool_name)
-    if on_path:
-        return [on_path]
-
-    uvx = shutil.which("uvx")
-    if uvx:
-        return [uvx, "--from", "gdtoolkit>=4,<5", tool_name]
-
     return None
 
 
-def build_tool_env(base_cmd: list[str], project_root: Path) -> dict[str, str]:
+def build_tool_env(project_root: Path) -> dict[str, str]:
     env = os.environ.copy()
-    exe_name = Path(base_cmd[0]).name.lower()
-    if os.name == "nt" and not exe_name.startswith("uvx"):
-        venv_dir = project_root / ".venv"
-        if venv_dir.is_dir():
-            cache_base = venv_dir / ".cache"
-            cache_base.mkdir(parents=True, exist_ok=True)
-        else:
-            cache_base = Path(tempfile.gettempdir())
+    if os.name == "nt":
+        cache_base = project_root / ".venv" / ".cache"
+        cache_base.mkdir(parents=True, exist_ok=True)
         env["LOCALAPPDATA"] = str(cache_base)
     return env
 
@@ -129,7 +114,7 @@ def run_chunked(
     project_root: Path,
 ) -> int:
     exit_code = 0
-    env = build_tool_env(base_cmd, project_root)
+    env = build_tool_env(project_root)
     for i in range(0, len(targets), CHUNK_SIZE):
         chunk = [str(p) for p in targets[i : i + CHUNK_SIZE]]
         cmd = [*base_cmd, *extra_args, *chunk]
@@ -184,8 +169,9 @@ def main(argv: list[str] | None = None) -> int:
     gdlint_cmd = resolve_tool_command("gdlint", project_root)
     if gdformat_cmd is None or gdlint_cmd is None:
         print(
-            "[lint] ERROR: gdformat/gdlint not found in .venv, PATH, or uvx.\n"
-            "Install gdtoolkit (e.g. `uv tool install gdtoolkit` or into `.venv`).",
+            "[lint] ERROR: gdformat/gdlint not found in .venv.\n"
+            'Install gdtoolkit into .venv (e.g. `python -m venv .venv` and '
+            '`.venv\\Scripts\\pip install "gdtoolkit>=4,<5"`).',
             file=sys.stderr,
             flush=True,
         )
