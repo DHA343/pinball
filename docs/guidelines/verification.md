@@ -8,16 +8,12 @@
 - 結果に影響する変更がない限り、同じ検証を繰り返さない。
 - Godot AI の呼び出しで接続エラーが出た場合は追加確認せず、Godot AI 非接続として扱う。
 
-### Godot AI 接続時
+### 検証項目
 
-- **すべての変更**: `python tools/verify.py` を実行する。ファイルの追加・移動・削除、`class_name` の変更、新規素材の追加を行った場合は、先に Godot AI の `filesystem_manage`（`op="scan"`）でファイルシステムを再スキャンする。
+- **すべての変更**: `python tools/verify.py` を実行する。
+  - ファイルの追加・移動・削除、`class_name` の変更、新規素材の追加がある場合は、**接続時**は先に `filesystem_manage`（`op="scan"`）で再スキャンし、**非接続時**は `verify.py` に `--import` を付ける。
 - **GDScript の追加・変更**: 対象ファイルを引数に渡して `python tools/lint.py` を実行する。
-- **シェーダーの追加・変更**: 対象に Godot AI の `material_manage`（`op="shader_validate"`）を実行する。`.gdshaderinc` を変更した場合は、参照元の `.gdshader` も対象にする。
-
-### Godot AI 非接続時
-
-- **すべての変更**: `python tools/verify.py` を実行する。ファイルの追加・移動・削除、`class_name` の変更、新規素材の追加を行った場合は、`--import` を付けて実行する。
-- **GDScript の追加・変更**: 対象ファイルを引数に渡して `python tools/lint.py` を実行する。
+- **シェーダーの追加・変更（Godot AI 接続時のみ）**: 対象に `material_manage`（`op="shader_validate"`）を実行する（`.gdshaderinc` 変更時は参照元の `.gdshader` も対象）。
 
 ## 結果の扱い
 
