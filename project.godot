@@ -47,9 +47,11 @@ session_script="res://debug/debug_session.gd"
 
 window/size/viewport_width=1920
 window/size/viewport_height=1080
+window/size/mode=3
 window/size/window_width_override=1920
 window/size/window_height_override=1080
 window/stretch/mode="canvas_items"
+window/size/mode.editor=0
 
 [editor_plugins]
 
@@ -183,6 +185,7 @@ joypads/ignore_joypad_on_unfocused_application=true
 
 [physics]
 
+common/physics_jitter_fix=0.0
 3d/physics_engine="Jolt Physics"
 
 [rendering]
