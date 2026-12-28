@@ -21,6 +21,7 @@
 [ext_resource type="PackedScene" uid="uid://dnefu5dgrglyh" path="res://rendering/perspective/perspective_view.tscn" id="32_perspective"]
 [ext_resource type="PackedScene" uid="uid://sghoruwisaap" path="res://gameplay/pickups/pickup.tscn" id="33_pickup"]
 [ext_resource type="Script" uid="uid://dsnw53rtw2lj" path="res://gameplay/pickups/pickup_spawner.gd" id="34_pickup_spawner"]
+[ext_resource type="Script" path="res://gameplay/attacks/attacks.gd" id="35_attacks"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_ball_despawn"]
 size = Vector2(240, 200)
@@ -61,7 +62,8 @@ y_sort_enabled = true
 
 [node name="Pickups" type="Node2D" parent="Actors" unique_id=1733253984]
 
-[node name="Shockwaves" type="Node2D" parent="." unique_id=904414299]
+[node name="Attacks" type="Node2D" parent="." unique_id=904414299]
+script = ExtResource("35_attacks")
 
 [node name="DespawnAreas" type="Node2D" parent="." unique_id=1480831001]
 
@@ -139,5 +141,5 @@ z_index = 100
 script = ExtResource("31_collision_overlay")
 playfield_visual = NodePath("../Playfield")
 actors = NodePath("../Actors")
-extra_roots = [NodePath("../Shockwaves")]
+extra_roots = [NodePath("../Attacks")]
 background_visual = NodePath("../Background")

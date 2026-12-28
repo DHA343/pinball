@@ -17,9 +17,14 @@
 - 0002-攻撃コンテンツの集約とバンパーからの責務分離.md
 - 0015-敵のコンポジション分離とナビゲーション・被弾APIの汎用化.md
 - 0019-更新方式の分離とHitbox・NodeGroupによる自律化.md
+- 0020-攻撃発動基盤とProjectileコンポジション化・Attacks導入.md
 
 ## gameplay/attacks/projectiles/
 - 0003-追尾弾の連続ヒット抑制と軌道調整の方式.md
+- 0020-攻撃発動基盤とProjectileコンポジション化・Attacks導入.md
+
+## gameplay/attacks/shockwaves/
+- 0020-攻撃発動基盤とProjectileコンポジション化・Attacks導入.md
 
 ## gameplay/balls/
 - 0001-物理衝突と被弾判定の分離.md
@@ -70,6 +75,7 @@
 - 0002-攻撃コンテンツの集約とバンパーからの責務分離.md
 - 0010-盤面要素の物理ボディ子分離と複数Boundary・Drain導入.md
 - 0013-盤面要素の擬似立体化と3D空間描画の見送り.md
+- 0020-攻撃発動基盤とProjectileコンポジション化・Attacks導入.md
 
 ## gameplay/playfield/flippers/
 - 0004-指定打球直後のフリッパー衝突除外と解除条件.md
@@ -88,9 +94,13 @@
 - 0016-スポーン領域と重み付き抽選の汎用化.md
 - 0017-拾えるオブジェクト基盤とPickupArea・pickupレイヤーの導入.md
 - 0019-更新方式の分離とHitbox・NodeGroupによる自律化.md
+- 0020-攻撃発動基盤とProjectileコンポジション化・Attacks導入.md
 
 ## gameplay/spawning/
 - 0016-スポーン領域と重み付き抽選の汎用化.md
+
+## rendering/
+- 0020-攻撃発動基盤とProjectileコンポジション化・Attacks導入.md
 
 ## rendering/perspective/
 - 0012-2D盤面の拡張SubViewportと3D平面板による斜め投影.md

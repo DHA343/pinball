@@ -20,6 +20,8 @@ var _shape: CircleShape2D
 
 
 func _ready() -> void:
+	z_as_relative = false
+	z_index = RenderLayers.LAYER_1_ATTACKS
 	_shape = _collision_shape.shape as CircleShape2D
 	assert(_shape != null, "CollisionShape2D must have a CircleShape2D.")
 	_hitbox.monitoring = false

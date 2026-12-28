@@ -8,6 +8,8 @@
 [ext_resource type="PackedScene" path="res://gameplay/playfield/lanes/lane.tscn" id="6_lane"]
 [ext_resource type="Resource" path="res://gameplay/playfield/low_bounce_surface.tres" id="7_low_bounce"]
 [ext_resource type="PackedScene" path="res://gameplay/playfield/blocks/block.tscn" id="8_w1sm7"]
+[ext_resource type="Script" path="res://gameplay/attacks/attack_emitter.gd" id="9_attack_emitter"]
+[ext_resource type="PackedScene" path="res://gameplay/attacks/shockwaves/shockwave.tscn" id="10_shockwave"]
 
 [sub_resource type="Resource" id="Resource_w1sm7"]
 script = ExtResource("3_vertex")
@@ -71,14 +73,30 @@ input_side = 1
 position = Vector2(-255, 282)
 radius = 54.0
 
+[node name="AttackEmitter" type="Node2D" parent="Bumper"]
+script = ExtResource("9_attack_emitter")
+attack_scene = ExtResource("10_shockwave")
+
 [node name="Bumper2" parent="." unique_id=1489094805 instance=ExtResource("5_bumper")]
 position = Vector2(255, 282)
 radius = 54.0
+
+[node name="AttackEmitter" type="Node2D" parent="Bumper2"]
+script = ExtResource("9_attack_emitter")
+attack_scene = ExtResource("10_shockwave")
 
 [node name="Bumper3" parent="." unique_id=1694713747 instance=ExtResource("5_bumper")]
 position = Vector2(0, 468)
 radius = 60.0
 
+[node name="AttackEmitter" type="Node2D" parent="Bumper3"]
+script = ExtResource("9_attack_emitter")
+attack_scene = ExtResource("10_shockwave")
+
 [node name="Block" parent="." unique_id=782867780 instance=ExtResource("8_w1sm7")]
 position = Vector2(0, 16)
 vertices = PackedVector2Array(-64, -16, 64, -16, 0, 112)
+
+[connection signal="hit" from="Bumper" to="Bumper/AttackEmitter" method="trigger" unbinds=1]
+[connection signal="hit" from="Bumper2" to="Bumper2/AttackEmitter" method="trigger" unbinds=1]
+[connection signal="hit" from="Bumper3" to="Bumper3/AttackEmitter" method="trigger" unbinds=1]

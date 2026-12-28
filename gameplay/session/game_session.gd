@@ -5,14 +5,12 @@ extends Node2D
 signal playfield_changed(playfield: Playfield)
 
 const DEFAULT_PLAYFIELD_SCENE = preload("res://gameplay/playfield/playfield.tscn")
-const WAVE = preload("res://gameplay/attacks/shockwaves/shockwave.tscn")
 
 @export var playfield_scene: PackedScene = DEFAULT_PLAYFIELD_SCENE
 @export_range(1, 8, 1) var physics_substeps: int = 2
 @export_range(0.0, 1.0, 0.05, "suffix:s") var respawn_delay: float = 0.45
 
 var _flippers: Array[Flipper] = []
-var _bumpers: Array[Bumper] = []
 var _interior_polygons: Array[PackedVector2Array] = []
 var _spawn_position: Vector2
 var _respawn_remaining: float = 0.0
@@ -27,7 +25,7 @@ var _respawn_remaining: float = 0.0
 @onready var _despawn_areas: Node2D = $DespawnAreas
 @onready var _ball_combat: BallCombat = $BallCombat
 @onready var _damage_numbers: DamageNumberSpawner = $DamageNumbers
-@onready var _shockwaves: Node2D = $Shockwaves
+@onready var _attacks: Attacks = $Attacks
 @onready var _pickups: Node2D = $Actors/Pickups
 
 
@@ -102,7 +100,7 @@ func rebuild_playfield() -> void:
 			instance.free()
 		return
 
-	_disconnect_bumpers()
+	_attacks.clear()
 	_flippers.clear()
 
 	var previous_transform := Transform2D.IDENTITY
@@ -151,13 +149,6 @@ func _on_despawn_area_body_entered(body: Node2D) -> void:
 			enemy.despawn(Enemy.ExitReason.ESCAPED)
 
 
-func _on_bumper_hit(_point: Vector2, bumper: Bumper) -> void:
-	CameraShake.request(0.35)
-	var wave := WAVE.instantiate() as Shockwave
-	wave.position = _shockwaves.to_local(bumper.global_position)
-	_shockwaves.add_child(wave)
-
-
 func _connect_despawn_areas() -> void:
 	for child in _despawn_areas.get_children():
 		var area := child as Area2D
@@ -166,7 +157,6 @@ func _connect_despawn_areas() -> void:
 
 
 func _setup_playfield() -> void:
-	_disconnect_bumpers()
 	_flippers.clear()
 
 	field.build()
@@ -175,10 +165,6 @@ func _setup_playfield() -> void:
 	for element in field.get_elements():
 		if element is Flipper:
 			_flippers.append(element as Flipper)
-		elif element is Bumper:
-			var bumper := element as Bumper
-			_bumpers.append(bumper)
-			bumper.hit.connect(_on_bumper_hit.bind(bumper))
 
 	_background.refresh(field)
 	navigation.setup(field)
@@ -187,13 +173,6 @@ func _setup_playfield() -> void:
 		radii.append(enemy.radius)
 	navigation.prepare_radii(radii)
 	playfield_changed.emit(field)
-
-
-func _disconnect_bumpers() -> void:
-	for bumper in _bumpers:
-		if is_instance_valid(bumper):
-			bumper.hit.disconnect(_on_bumper_hit.bind(bumper))
-	_bumpers.clear()
 
 
 func _has_enemy_exit() -> bool:

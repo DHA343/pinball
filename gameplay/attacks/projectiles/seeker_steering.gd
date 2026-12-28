@@ -1,5 +1,6 @@
-extends Projectile
-## 旋回時に減速し、接触中は外側へ旋回して離脱する誘導ミサイル。
+class_name SeekerSteering
+extends ProjectileSteering
+## 旋回時に減速し、接触中は外側へ旋回して離脱する誘導ミサイルの操舵制御。
 
 enum Phase {
 	START,
@@ -13,11 +14,6 @@ enum FollowMethod {
 }
 
 @export_group("Launch")
-@export_range(1, 12, 1) var volley_size: int = 3
-@export_range(0.0, 0.5, 0.01, "suffix:s") var shot_interval: float = 0.12
-@export_range(0.0, 360.0, 1.0, "suffix:°") var spread_angle: float = 360.0
-@export_range(0.0, 2400.0, 10.0, "suffix:px/s") var launch_speed_min: float = 420.0
-@export_range(0.0, 2400.0, 10.0, "suffix:px/s") var launch_speed_max: float = 720.0
 @export var straight_enabled: bool = true
 @export_range(0.0, 1.0, 0.01, "suffix:s") var straight_duration: float = 0.3
 @export_range(0.1, 2.5, 0.01) var straight_end_speed_scale: float = 0.36
@@ -50,6 +46,8 @@ enum FollowMethod {
 
 var phase: Phase = Phase.PLAY
 
+var _target: Hurtbox
+var _sway_phase: float = 0.0
 var _elapsed: float = 0.0
 var _direction: Vector2 = Vector2.UP
 var _entry: Vector2 = Vector2.ZERO
@@ -58,11 +56,13 @@ var _tangent: Vector2 = Vector2.ZERO
 var _escape_speed: float = 0.0
 var _escape_turn_rate: float = 0.0
 var _escape_started_at: float = 0.0
-var _escape_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
-func spawn(world_origin: Vector2, initial_velocity: Vector2, seed_value: float) -> void:
-	super.spawn(world_origin, initial_velocity, seed_value)
+func start(initial_velocity: Vector2) -> void:
+	_rng.randomize()
+	_sway_phase = _rng.randf_range(0.0, TAU)
+	_target = null
 	phase = Phase.START if straight_enabled and straight_duration > 0.0 else Phase.PLAY
 	_direction = (
 		initial_velocity.normalized() if not initial_velocity.is_zero_approx() else Vector2.UP
@@ -70,74 +70,93 @@ func spawn(world_origin: Vector2, initial_velocity: Vector2, seed_value: float) 
 	_entry = initial_velocity
 	_elapsed = 0.0
 	_escape_turn_rate = 0.0
-	_escape_rng.seed = hash(seed_value) ^ 0x35CA9E
 
 
-func _move(delta: float) -> void:
-	if phase == Phase.ESCAPE and not _hitbox.has_overlapping_areas():
+func step(delta: float, velocity: Vector2) -> Vector2:
+	if phase == Phase.ESCAPE and not _projectile.has_overlapping_hurtboxes():
 		phase = Phase.PLAY
 	_elapsed += delta
 	match phase:
 		Phase.START:
 			var t := smoothstep(0.0, straight_duration, _elapsed)
-			_velocity = _entry * lerpf(1.0, straight_end_speed_scale, t)
+			var next_velocity := _entry * lerpf(1.0, straight_end_speed_scale, t)
 			if _elapsed >= straight_duration:
-				_resume()
+				_resume(next_velocity)
+			return next_velocity
 		Phase.PLAY:
-			_play(delta)
+			return _play(delta, velocity)
 		Phase.ESCAPE:
-			_escape(delta)
-	global_position += _velocity * delta
+			return _escape(delta)
+	return velocity
 
 
-func _on_hit(hurtbox: Hurtbox) -> void:
-	state = State.STRAIGHT
+func on_hit(hurtbox: Hurtbox) -> void:
 	_target = null
 	if not is_instance_valid(hurtbox) or not hurtbox.is_active():
 		return
 	# 密集地帯では最初の旋回方向を保つ。
 	if phase == Phase.ESCAPE:
 		return
+	var current_velocity := _projectile.get_velocity()
 	if phase == Phase.START:
-		_resume()
+		_resume(current_velocity)
 	phase = Phase.ESCAPE
-	_escape_started_at = _age
-	_escape_speed = _velocity.length()
+	_escape_started_at = _projectile.get_age()
+	_escape_speed = current_velocity.length()
 	var low := minf(escape_turn_min, escape_turn_max)
 	var high := maxf(escape_turn_min, escape_turn_max)
-	_escape_turn_rate = deg_to_rad(_escape_rng.randf_range(low, high))
-	var to_target := global_position.direction_to(hurtbox.get_target_position())
+	_escape_turn_rate = deg_to_rad(_rng.randf_range(low, high))
+	var to_target := _projectile.global_position.direction_to(hurtbox.get_target_position())
 	_inward = to_target if not to_target.is_zero_approx() else _direction
-	var heading := _velocity.normalized() if not _velocity.is_zero_approx() else _direction
+	var heading := (
+		current_velocity.normalized() if not current_velocity.is_zero_approx() else _direction
+	)
 	var cross := _inward.cross(heading)
 	var side := signf(cross)
 	if is_zero_approx(cross):
-		side = -1.0 if _visual_seed < PI else 1.0
+		side = -1.0 if _sway_phase < PI else 1.0
 	_tangent = _inward.rotated(side * PI / 2.0)
 
 
-func _resume() -> void:
+func get_target() -> Hurtbox:
+	return _target if is_instance_valid(_target) and _target.is_trackable() else null
+
+
+func _resume(current_velocity: Vector2) -> void:
 	phase = Phase.PLAY
 	_elapsed = 0.0
-	_entry = _velocity
-	if not _velocity.is_zero_approx():
-		_direction = _velocity.normalized()
+	_entry = current_velocity
+	if not current_velocity.is_zero_approx():
+		_direction = current_velocity.normalized()
 
 
-func _play(delta: float) -> void:
+func _play(delta: float, current_velocity: Vector2) -> Vector2:
 	var alignment := 1.0
 	if get_target() == null:
 		_target = _find_target(INF)
-	if get_target() != null:
-		state = State.HOMING
-		var desired := global_position.direction_to(_get_target_position())
+	var target := get_target()
+	if target != null:
+		var desired := _projectile.global_position.direction_to(target.get_target_position())
 		if not desired.is_zero_approx():
 			alignment = clampf(_direction.dot(desired), -1.0, 1.0)
 			_blend(desired, delta)
-	else:
-		state = State.STRAIGHT
-	var speed := _turn_speed(_velocity.length(), alignment, delta)
-	_velocity = _direction.rotated(_sway()) * speed
+	var speed := _turn_speed(current_velocity.length(), alignment, delta)
+	return _direction.rotated(_sway()) * speed
+
+
+func _find_target(search_range: float) -> Hurtbox:
+	var closest: Hurtbox
+	var minimum := search_range * search_range
+	for hurtbox in Hurtbox.get_active(_projectile.get_tree()):
+		if not hurtbox.is_trackable():
+			continue
+		var distance := _projectile.global_position.distance_squared_to(
+			hurtbox.get_target_position()
+		)
+		if distance < minimum:
+			minimum = distance
+			closest = hurtbox
+	return closest
 
 
 func _turn_speed(current: float, alignment: float, delta: float) -> float:
@@ -174,8 +193,8 @@ func _rotate_direction(turn: float, delta: float) -> void:
 	_direction = _direction.rotated(turn)
 
 
-func _escape(delta: float) -> void:
-	var elapsed := _age - _escape_started_at + delta * 0.5
+func _escape(delta: float) -> Vector2:
+	var elapsed := _projectile.get_age() - _escape_started_at + delta * 0.5
 	var ramp := 1.0 if escape_ramp_time <= 0.0 else smoothstep(0.0, escape_ramp_time, elapsed)
 	var sway := _sway()
 	var heading := _direction.rotated(sway)
@@ -186,10 +205,10 @@ func _escape(delta: float) -> void:
 			if escape_taper_angle <= 0.0
 			else smoothstep(0.0, deg_to_rad(escape_taper_angle), absf(turn))
 		)
-		var step := _escape_turn_rate * delta * ramp * taper
-		_direction = _direction.rotated(clampf(turn, -step, step))
+		var step_angle := _escape_turn_rate * delta * ramp * taper
+		_direction = _direction.rotated(clampf(turn, -step_angle, step_angle))
 	_entry = _direction * _escape_speed
-	_velocity = _entry.rotated(sway)
+	return _entry.rotated(sway)
 
 
 func _sway() -> float:
@@ -197,4 +216,4 @@ func _sway() -> float:
 		return 0.0
 	var ramp := 1.0 if sway_ramp_time <= 0.0 else smoothstep(0.0, sway_ramp_time, _elapsed)
 	var amplitude := deg_to_rad(sway_angle) * ramp
-	return amplitude * sin(_elapsed * TAU * sway_frequency + _visual_seed)
+	return amplitude * sin(_elapsed * TAU * sway_frequency + _sway_phase)
