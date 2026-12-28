@@ -113,8 +113,9 @@ position = Vector2(960, 1190)
 [node name="Navigation" type="Node" parent="." unique_id=1098445792]
 script = ExtResource("12_navigation")
 
-[node name="EnemyCrowd" type="Node" parent="." unique_id=1059045130]
+[node name="EnemyCrowd" type="Node" parent="." unique_id=1059045130 node_paths=PackedStringArray("exit_target")]
 script = ExtResource("13_crowd")
+exit_target = NodePath("../EnemyTarget")
 
 [node name="BallCombat" type="Node" parent="." unique_id=1135401356]
 script = ExtResource("4_ball_combat")
@@ -132,10 +133,11 @@ z_index = 50
 script = ExtResource("29_numbers")
 damage_number_scene = ExtResource("30_number")
 
-[node name="CollisionOverlay" type="Node2D" parent="." unique_id=1084714488 node_paths=PackedStringArray("playfield_visual", "actors", "background_visual")]
+[node name="CollisionOverlay" type="Node2D" parent="." unique_id=1084714488 node_paths=PackedStringArray("playfield_visual", "actors", "extra_roots", "background_visual")]
 visible = false
 z_index = 100
 script = ExtResource("31_collision_overlay")
 playfield_visual = NodePath("../Playfield")
 actors = NodePath("../Actors")
+extra_roots = [NodePath("../Shockwaves")]
 background_visual = NodePath("../Background")

@@ -23,21 +23,21 @@ func _ready() -> void:
 	refresh_entries()
 
 
-func setup(can_spawn: Callable) -> void:
-	_can_spawn = can_spawn
-
-
-func refresh_entries() -> void:
-	_table.rebuild(entries)
-
-
-func advance(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if not enabled or not _table.has_weighted_entries():
 		return
 	_elapsed += delta
 	while _elapsed + 0.000001 >= interval:
 		_elapsed = maxf(0.0, _elapsed - interval)
 		_spawn_one()
+
+
+func setup(can_spawn: Callable) -> void:
+	_can_spawn = can_spawn
+
+
+func refresh_entries() -> void:
+	_table.rebuild(entries)
 
 
 func _spawn_one() -> void:
@@ -51,8 +51,8 @@ func _spawn_one() -> void:
 		return
 	var pickup := entry.scene.instantiate() as Pickup
 	assert(pickup != null, "Pickup scene must have a Pickup root.")
-	pickup.global_position = sample.point
 	spawn_parent.add_child(pickup)
+	pickup.global_position = sample.point
 	pickup_spawned.emit(pickup)
 
 

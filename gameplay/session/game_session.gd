@@ -1,6 +1,6 @@
 class_name GameSession
 extends Node2D
-## 盤面の明示構築・再インスタンス化・60Hz物理フレームとサブステップ分割の更新順を制御する上位セッション。
+## 盤面の明示構築・再インスタンス化・Playfield と Ball 関連のサブステップ更新を制御する上位セッション。
 
 signal playfield_changed(playfield: Playfield)
 
@@ -10,8 +10,6 @@ const WAVE = preload("res://gameplay/attacks/shockwaves/shockwave.tscn")
 @export var playfield_scene: PackedScene = DEFAULT_PLAYFIELD_SCENE
 @export_range(1, 8, 1) var physics_substeps: int = 2
 @export_range(0.0, 1.0, 0.05, "suffix:s") var respawn_delay: float = 0.45
-
-var enemies: Array[Enemy] = []
 
 var _flippers: Array[Flipper] = []
 var _bumpers: Array[Bumper] = []
@@ -24,7 +22,6 @@ var _respawn_remaining: float = 0.0
 @onready var spawner: EnemySpawner = $EnemySpawner
 @onready var pickup_spawner: PickupSpawner = $PickupSpawner
 @onready var navigation: PlayfieldNavigation = $Navigation
-@onready var crowd: EnemyCrowd = $EnemyCrowd
 @onready var _enemy_target: Marker2D = get_node_or_null("EnemyTarget") as Marker2D
 @onready var _background: PlayfieldBackground = $Background
 @onready var _despawn_areas: Node2D = $DespawnAreas
@@ -50,15 +47,14 @@ func _physics_process(delta: float) -> void:
 	advance(delta)
 
 
-## 1物理フレーム分のシミュレーションを確定順序で進行させる。
+## Playfield と Ball 関連の1物理フレーム分のシミュレーションを確定順序で進行させる。
 func advance(delta: float) -> void:
 	if delta <= 0.0:
 		return
 
-	# 1. 入力の読み取りと、ボール・フリッパー以外のアクター移動
+	# 1. 入力の読み取り
 	var left_pressed := Input.is_action_pressed(&"pinball_left")
 	var right_pressed := Input.is_action_pressed(&"pinball_right")
-	_advance_enemies(delta)
 
 	# 2. ボール・フリッパーのサブステップ分割ループ
 	var substep_count := maxi(physics_substeps, 1)
@@ -85,21 +81,12 @@ func advance(delta: float) -> void:
 		flipper.commit_step()
 
 	# 4. 確定後の姿勢・移動経路を参照する外部処理
-	var hurtboxes := Enemy.collect_hurtboxes(enemies)
-	_ball_combat.resolve_step(delta, hurtboxes)
+	_ball_combat.resolve_step(delta)
 
 	if not ball.is_active:
 		_respawn_remaining -= delta
 		if _respawn_remaining <= 0.0:
 			reset_ball()
-
-	if _shockwaves.get_child_count() > 0:
-		for wave: Shockwave in _shockwaves.get_children():
-			if wave.is_active:
-				wave.advance(delta, hurtboxes)
-
-	spawner.advance(delta)
-	pickup_spawner.advance(delta)
 
 
 ## 現在の Playfield を破棄して playfield.tscn から再インスタンス化し、外部モジュール群を再同期する。
@@ -145,18 +132,12 @@ func reset_ball() -> void:
 
 
 func _on_enemy_spawned(enemy: Enemy) -> void:
-	enemies.append(enemy)
-	enemy.removed.connect(_on_enemy_removed)
 	enemy.damaged.connect(_on_enemy_damaged)
 	enemy.start(_create_enemy_context())
 
 
 func _on_enemy_damaged(result: HitResult) -> void:
 	_damage_numbers.spawn(result.damage, result.hit.point, result.knockback_velocity)
-
-
-func _on_enemy_removed(enemy: Enemy, _reason: Enemy.ExitReason) -> void:
-	enemies.erase(enemy)
 
 
 func _on_despawn_area_body_entered(body: Node2D) -> void:
@@ -202,7 +183,7 @@ func _setup_playfield() -> void:
 	_background.refresh(field)
 	navigation.setup(field)
 	var radii := spawner.get_registered_radii()
-	for enemy: Enemy in enemies:
+	for enemy in Enemy.get_active(get_tree()):
 		radii.append(enemy.radius)
 	navigation.prepare_radii(radii)
 	playfield_changed.emit(field)
@@ -227,16 +208,6 @@ func _create_enemy_context() -> EnemyContext:
 	return EnemyContext.new(navigation, _has_enemy_exit(), _get_enemy_exit_target())
 
 
-func _advance_enemies(delta: float) -> void:
-	for enemy: Enemy in enemies:
-		enemy.prepare(delta)
-	var crowd_motions := crowd.calculate(
-		enemies, delta, _get_enemy_exit_target(), _has_enemy_exit()
-	)
-	for index in enemies.size():
-		enemies[index].advance(delta, crowd_motions[index])
-
-
 func _can_spawn_enemy(point: Vector2, radius: float) -> bool:
 	var is_navigable := (
 		navigation.can_reach(point, _get_enemy_exit_target(), radius)
@@ -259,7 +230,7 @@ func _can_spawn_enemy(point: Vector2, radius: float) -> bool:
 		return false
 	if ball.is_active and point.distance_to(ball.global_position) < clearance_radius + ball.radius:
 		return false
-	for enemy: Enemy in enemies:
+	for enemy in Enemy.get_active(get_tree()):
 		if point.distance_to(enemy.center_position) < clearance_radius + enemy.radius:
 			return false
 	return true

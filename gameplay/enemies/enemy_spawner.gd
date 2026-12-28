@@ -22,6 +22,15 @@ func _ready() -> void:
 	refresh_entries()
 
 
+func _physics_process(delta: float) -> void:
+	if not enabled or delta <= 0.0 or interval <= 0.0 or not _table.has_weighted_entries():
+		return
+	_elapsed += delta
+	while _elapsed + 0.000001 >= interval:
+		_elapsed = maxf(0.0, _elapsed - interval)
+		_spawn_one()
+
+
 func setup(can_spawn: Callable) -> void:
 	_can_spawn = can_spawn
 
@@ -61,15 +70,6 @@ func get_registered_radii() -> Array[float]:
 		if not exists:
 			radii.append(radius)
 	return radii
-
-
-func advance(delta: float) -> void:
-	if not enabled or delta <= 0.0 or interval <= 0.0 or not _table.has_weighted_entries():
-		return
-	_elapsed += delta
-	while _elapsed + 0.000001 >= interval:
-		_elapsed = maxf(0.0, _elapsed - interval)
-		_spawn_one()
 
 
 ## 定期生成の判定と経過時間から独立して指定座標へ配置する。

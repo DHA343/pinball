@@ -4,42 +4,8 @@ extends RefCounted
 var _contacts: Dictionary[int, bool] = {}
 
 
-## 静止円と Hurtbox 群の重なりをステートレスに判定する。
-static func overlap(
-	center: Vector2,
-	radius: float,
-	hurtboxes: Array[Hurtbox],
-) -> Array[Contact]:
-	var hits: Array[Contact] = []
-	for hurtbox: Hurtbox in hurtboxes:
-		if not is_instance_valid(hurtbox) or not hurtbox.is_active():
-			continue
-		var shape := hurtbox.collision.shape
-		var id := hurtbox.get_instance_id()
-		if shape is RectangleShape2D:
-			var hit := _overlap_rectangle(center, radius, hurtbox, id, shape as RectangleShape2D)
-			if hit != null:
-				hits.append(hit)
-		elif shape is CircleShape2D:
-			var hit := _overlap_circle(center, radius, hurtbox, id, shape as CircleShape2D)
-			if hit != null:
-				hits.append(hit)
-		else:
-			push_error("Unsupported hurtbox shape.")
-	hits.sort_custom(_comes_before)
-	return hits
-
-
 func clear() -> void:
 	_contacts.clear()
-
-
-func forget(hurtbox_id: int) -> void:
-	_contacts.erase(hurtbox_id)
-
-
-func has_contacts() -> bool:
-	return not _contacts.is_empty()
 
 
 func detect(
@@ -73,38 +39,6 @@ func detect(
 	_contacts = contacts
 	hits.sort_custom(_comes_before)
 	return hits
-
-
-static func _overlap_circle(
-	center: Vector2,
-	radius: float,
-	hurtbox: Hurtbox,
-	id: int,
-	shape: CircleShape2D,
-) -> Contact:
-	var target_center := hurtbox.collision.global_position
-	var scale := hurtbox.collision.global_transform.get_scale().abs()
-	var target_radius := shape.radius * scale.x
-	var reach := radius + target_radius
-	if center.distance_squared_to(target_center) > reach * reach:
-		return null
-	return _make_circle_contact(hurtbox, id, target_center, target_radius, center, center, 0.0)
-
-
-static func _overlap_rectangle(
-	center: Vector2,
-	radius: float,
-	hurtbox: Hurtbox,
-	id: int,
-	shape: RectangleShape2D,
-) -> Contact:
-	var transform := hurtbox.collision.global_transform
-	var half := shape.size * transform.get_scale().abs() * 0.5
-	var frame := transform.orthonormalized()
-	var local := frame.affine_inverse() * center
-	if local.distance_squared_to(local.clamp(-half, half)) > radius * radius:
-		return null
-	return _make_rectangle_contact(hurtbox, id, frame, half, local, 0.0)
 
 
 static func _make_circle_contact(

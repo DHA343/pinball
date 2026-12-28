@@ -2,10 +2,26 @@ class_name EnemyCrowd
 extends Node
 ## 近接する敵同士の分離移動量を算出し、出口がある場合は出口に近い個体の通行を優先する。
 
+@export var exit_target: Marker2D
 @export_range(0.0, 96.0, 3.0, "suffix:px") var avoidance_gap: float = 24.0
 @export_range(0.0, 600.0, 15.0, "suffix:px/s") var separation_speed: float = 105.0
 @export_range(0.0, 1.0, 0.05) var stiffness: float = 0.8
 @export_range(0.0, 1800.0, 30.0, "suffix:px/s") var max_correction_speed: float = 450.0
+
+
+func _physics_process(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	var enemies := Enemy.get_active(get_tree())
+	if enemies.is_empty():
+		return
+	for enemy in enemies:
+		enemy.prepare(delta)
+	var has_goal := is_instance_valid(exit_target)
+	var goal := exit_target.global_position if has_goal else Vector2.ZERO
+	var crowd_motions := calculate(enemies, delta, goal, has_goal)
+	for index in enemies.size():
+		enemies[index].advance(delta, crowd_motions[index])
 
 
 func calculate(

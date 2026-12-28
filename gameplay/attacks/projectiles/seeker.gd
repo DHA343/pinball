@@ -74,7 +74,7 @@ func spawn(world_origin: Vector2, initial_velocity: Vector2, seed_value: float) 
 
 
 func _move(delta: float) -> void:
-	if phase == Phase.ESCAPE and not _sweep.has_contacts():
+	if phase == Phase.ESCAPE and not _hitbox.has_overlapping_areas():
 		phase = Phase.PLAY
 	_elapsed += delta
 	match phase:
@@ -106,7 +106,8 @@ func _on_hit(hurtbox: Hurtbox) -> void:
 	var low := minf(escape_turn_min, escape_turn_max)
 	var high := maxf(escape_turn_min, escape_turn_max)
 	_escape_turn_rate = deg_to_rad(_escape_rng.randf_range(low, high))
-	_inward = -_contact_normal
+	var to_target := global_position.direction_to(hurtbox.get_target_position())
+	_inward = to_target if not to_target.is_zero_approx() else _direction
 	var heading := _velocity.normalized() if not _velocity.is_zero_approx() else _direction
 	var cross := _inward.cross(heading)
 	var side := signf(cross)

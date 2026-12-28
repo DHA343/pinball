@@ -10,6 +10,7 @@ signal removed(enemy: Enemy, reason: ExitReason)
 
 enum ExitReason { KILLED, ESCAPED }
 
+const GROUP_NAME: StringName = &"enemies"
 const MIN_RADIUS: float = 1.0
 
 @export_group("Body")
@@ -49,14 +50,17 @@ var _hurtbox_shape: CircleShape2D
 var _spawn_elapsed: float = 0.0
 
 
-static func collect_hurtboxes(enemies: Array[Enemy]) -> Array[Hurtbox]:
-	var shapes: Array[Hurtbox] = []
-	for enemy: Enemy in enemies:
-		if not is_instance_valid(enemy) or not enemy.is_active:
-			continue
-		for box: Hurtbox in enemy._hurtboxes:
-			shapes.append(box)
-	return shapes
+static func get_active(tree: SceneTree) -> Array[Enemy]:
+	var result: Array[Enemy] = []
+	for node in tree.get_nodes_in_group(GROUP_NAME):
+		var enemy := node as Enemy
+		if enemy != null and enemy.is_active:
+			result.append(enemy)
+	return result
+
+
+func _enter_tree() -> void:
+	add_to_group(GROUP_NAME)
 
 
 func _ready() -> void:

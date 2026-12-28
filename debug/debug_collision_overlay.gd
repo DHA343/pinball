@@ -6,15 +6,19 @@ const STROKE: Color = Color(1.0, 0.73, 0.28)
 const FILL: Color = Color(1.0, 0.73, 0.28, 0.25)
 const HURTBOX_STROKE: Color = Color(0.28, 0.85, 1.0)
 const HURTBOX_FILL: Color = Color(0.28, 0.85, 1.0, 0.2)
+const HITBOX_STROKE: Color = Color(1.0, 0.32, 0.32)
+const HITBOX_FILL: Color = Color(1.0, 0.32, 0.32, 0.2)
 const STROKE_WIDTH: float = 3.0
 
 @export var playfield_visual: Playfield
 @export var actors: CanvasItem
+@export var extra_roots: Array[CanvasItem] = []
 @export var background_visual: CanvasItem
 
 var _session: GameSession
 var _display_mode: Commands.CollisionMode = Commands.CollisionMode.NORMAL
 var _actors_visible: bool = true
+var _extra_roots_visible: Array[bool] = []
 var _playfield_visible: bool = true
 var _background_visible: bool = true
 var _boundary_visuals: Array[CanvasItem] = []
@@ -50,6 +54,9 @@ func _draw() -> void:
 		_draw_collisions(playfield_visual, to_overlay)
 	if is_instance_valid(actors):
 		_draw_collisions(actors, to_overlay)
+	for root in extra_roots:
+		if is_instance_valid(root):
+			_draw_collisions(root, to_overlay)
 
 
 func get_display_mode() -> Commands.CollisionMode:
@@ -79,6 +86,9 @@ func set_display_mode(mode: Commands.CollisionMode) -> void:
 		return
 	if _display_mode == Commands.CollisionMode.NORMAL:
 		_actors_visible = actors.visible if is_instance_valid(actors) else true
+		_extra_roots_visible.clear()
+		for root in extra_roots:
+			_extra_roots_visible.append(root.visible if is_instance_valid(root) else true)
 		_playfield_visible = (
 			playfield_visual.visible if is_instance_valid(playfield_visual) else true
 		)
@@ -122,6 +132,13 @@ func _apply_display_mode() -> void:
 		playfield_visual.visible = _playfield_visible and not collision_only
 	if is_instance_valid(actors):
 		actors.visible = _actors_visible and not collision_only
+	for i in extra_roots.size():
+		var root := extra_roots[i]
+		if is_instance_valid(root):
+			var initial_visible := (
+				_extra_roots_visible[i] if i < _extra_roots_visible.size() else true
+			)
+			root.visible = initial_visible and not collision_only
 	if is_instance_valid(background_visual):
 		background_visual.visible = _background_visible and not collision_only
 	queue_redraw()
@@ -135,9 +152,17 @@ func _draw_collisions(node: Node, to_overlay: Transform2D) -> void:
 			return
 		if node is Hurtbox and not (node as Hurtbox).is_active():
 			return
+		if node is Hitbox and not (node as Hitbox).monitoring:
+			return
 		var body := node as CollisionObject2D
-		var stroke := HURTBOX_STROKE if node is Hurtbox else STROKE
-		var fill := HURTBOX_FILL if node is Hurtbox else FILL
+		var stroke := STROKE
+		var fill := FILL
+		if node is Hurtbox:
+			stroke = HURTBOX_STROKE
+			fill = HURTBOX_FILL
+		elif node is Hitbox:
+			stroke = HITBOX_STROKE
+			fill = HITBOX_FILL
 		var transform_to_overlay: Transform2D = to_overlay * body.global_transform
 		for owner_id in body.get_shape_owners():
 			if body.is_shape_owner_disabled(owner_id):

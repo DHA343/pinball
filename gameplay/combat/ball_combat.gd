@@ -44,13 +44,14 @@ func reset() -> void:
 	_sync_knockback_state()
 
 
-## 当該物理フレームの Ball 経由点列に沿って Hurtbox 群とのスイープ被弾判定を行う。
-func resolve_step(frame_delta: float, hurtboxes: Array[Hurtbox]) -> void:
+## 当該物理フレームの Ball 経由点列に沿って有効な Hurtbox 群とのスイープ被弾判定を行う。
+func resolve_step(frame_delta: float) -> void:
 	if _ball == null or not _ball.is_active or frame_delta <= 0.0:
 		_step_contacts.clear()
 		_sync_knockback_state()
 		return
 
+	var hurtboxes := Hurtbox.get_active(get_tree())
 	var waypoints := _ball.get_waypoints()
 	var contact_cursor := 0
 
