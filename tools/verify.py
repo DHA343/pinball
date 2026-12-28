@@ -431,6 +431,7 @@ def extract_godot_warnings(
 
 def extract_godot_errors(stdout: str, stderr: str) -> list[str]:
     error_lines: list[str] = []
+    seen: set[str] = set()
     for stream in (stderr, stdout):
         lines = stream.splitlines()
         i = 0
@@ -446,7 +447,9 @@ def extract_godot_errors(stdout: str, stderr: str) -> list[str]:
                     if detail.startswith("at:"):
                         entry = f"{entry} ({detail})"
                     j += 1
-                error_lines.append(entry)
+                if entry not in seen:
+                    seen.add(entry)
+                    error_lines.append(entry)
                 i = j
             else:
                 i += 1
@@ -465,7 +468,6 @@ def run_godot_import(godot_bin: Path, project_root: Path) -> list[str]:
             str(log_file),
             "--import",
         ]
-        print("[verify] Running Godot --import...", flush=True)
         completed = subprocess.run(
             cmd,
             cwd=project_root,
@@ -516,10 +518,6 @@ def run_godot_load_check(
             "--",
             f"--targets-file={targets_file}",
         ]
-        print(
-            f"[verify] Loading {len(res_paths)} resource(s) via headless Godot...",
-            flush=True,
-        )
         completed = subprocess.run(
             cmd,
             cwd=project_root,
@@ -646,7 +644,6 @@ def main(argv: list[str] | None = None) -> int:
     all_errors.extend(f"[project.godot] {e}" for e in project_errors)
 
     shader_count, shader_errors = check_shader_includes(project_root)
-    print(f"[verify] Checked {shader_count} shader file(s) for #include paths.", flush=True)
     all_errors.extend(f"[shader] {e}" for e in shader_errors)
 
     load_targets = walk_project_files(project_root, LOAD_EXTENSIONS)

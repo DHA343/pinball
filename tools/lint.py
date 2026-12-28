@@ -112,15 +112,36 @@ def run_chunked(
     extra_args: list[str],
     targets: list[Path],
     project_root: Path,
+    *,
+    emit_reformatted: bool = False,
 ) -> int:
     exit_code = 0
     env = build_tool_env(project_root)
     for i in range(0, len(targets), CHUNK_SIZE):
         chunk = [str(p) for p in targets[i : i + CHUNK_SIZE]]
         cmd = [*base_cmd, *extra_args, *chunk]
-        completed = subprocess.run(cmd, cwd=project_root, env=env, check=False)
+        completed = subprocess.run(
+            cmd,
+            cwd=project_root,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
         if completed.returncode != 0:
             exit_code = completed.returncode
+            if completed.stdout:
+                sys.stdout.write(completed.stdout)
+                sys.stdout.flush()
+            if completed.stderr:
+                sys.stderr.write(completed.stderr)
+                sys.stderr.flush()
+        elif emit_reformatted and completed.stdout:
+            for line in completed.stdout.splitlines():
+                if line.startswith("reformatted "):
+                    print(line, flush=True)
     return exit_code
 
 
@@ -178,11 +199,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     format_args = [] if args.fix else ["--check"]
-    format_label = "gdformat" if args.fix else "gdformat --check"
-    print(f"[lint] Running {format_label} on {len(targets)} file(s)...", flush=True)
-    format_rc = run_chunked(gdformat_cmd, format_args, targets, project_root)
-
-    print(f"[lint] Running gdlint on {len(targets)} file(s)...", flush=True)
+    format_rc = run_chunked(
+        gdformat_cmd,
+        format_args,
+        targets,
+        project_root,
+        emit_reformatted=args.fix,
+    )
     lint_rc = run_chunked(gdlint_cmd, [], targets, project_root)
 
     if format_rc != 0 or lint_rc != 0:
@@ -193,7 +216,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    print("[lint] OK", flush=True)
+    unit = "file" if len(targets) == 1 else "files"
+    print(f"[lint] OK ({len(targets)} {unit})", flush=True)
     return 0
 
 
