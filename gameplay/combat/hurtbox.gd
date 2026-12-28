@@ -1,5 +1,6 @@
 class_name Hurtbox
 extends Area2D
+## 被弾形状の窓口。ノード自体を形状中心へ配置し、子 CollisionShape2D にオフセットを持たせない。
 
 const GROUP_NAME: StringName = &"hurtboxes"
 
@@ -11,7 +12,6 @@ var active: bool = true:
 		if is_node_ready():
 			set_deferred(&"monitorable", active)
 
-var trackable: bool = true
 var receiver: Callable
 
 @onready var collision: CollisionShape2D = $CollisionShape2D
@@ -31,6 +31,10 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	assert(
+		collision.position.is_zero_approx(),
+		"CollisionShape2D must not have a local offset.",
+	)
 	monitoring = false
 	monitorable = active
 
@@ -42,16 +46,6 @@ func is_active() -> bool:
 		and not collision.disabled
 		and collision.shape != null
 	)
-
-
-func is_trackable() -> bool:
-	return is_active() and trackable
-
-
-func get_target_position() -> Vector2:
-	if is_instance_valid(collision):
-		return collision.global_position
-	return global_position
 
 
 func receive_hit(hit: HitData) -> bool:

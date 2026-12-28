@@ -126,7 +126,6 @@ func despawn(reason: ExitReason = ExitReason.ESCAPED) -> void:
 		Sound.request(SoundRequest.new(death_cue, center_position, self))
 	for box: Hurtbox in _hurtboxes:
 		box.active = false
-		box.trackable = false
 	visible = false
 	removed.emit(self, reason)
 	queue_free()
@@ -158,10 +157,6 @@ func can_receive_hit() -> bool:
 		and _spawn_elapsed >= spawn_immunity_duration
 		and (_health == null or not _health.is_depleted())
 	)
-
-
-func can_be_tracked() -> bool:
-	return is_active and _spawn_elapsed >= spawn_immunity_duration
 
 
 func _on_health_changed(current: float, maximum: float) -> void:
@@ -226,10 +221,9 @@ func _disconnect_health() -> void:
 
 
 func _sync_hurtbox_states() -> void:
-	var trackable := can_be_tracked()
+	var hurtbox_active := can_receive_hit()
 	for box: Hurtbox in _hurtboxes:
-		box.active = is_active
-		box.trackable = trackable
+		box.active = hurtbox_active
 
 
 func _sync_shape() -> void:

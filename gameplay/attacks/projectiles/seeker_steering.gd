@@ -106,7 +106,7 @@ func on_hit(hurtbox: Hurtbox) -> void:
 	var low := minf(escape_turn_min, escape_turn_max)
 	var high := maxf(escape_turn_min, escape_turn_max)
 	_escape_turn_rate = deg_to_rad(_rng.randf_range(low, high))
-	var to_target := _projectile.global_position.direction_to(hurtbox.get_target_position())
+	var to_target := _projectile.global_position.direction_to(hurtbox.global_position)
 	_inward = to_target if not to_target.is_zero_approx() else _direction
 	var heading := (
 		current_velocity.normalized() if not current_velocity.is_zero_approx() else _direction
@@ -119,7 +119,7 @@ func on_hit(hurtbox: Hurtbox) -> void:
 
 
 func get_target() -> Hurtbox:
-	return _target if is_instance_valid(_target) and _target.is_trackable() else null
+	return _target if is_instance_valid(_target) and _target.is_active() else null
 
 
 func _resume(current_velocity: Vector2) -> void:
@@ -136,7 +136,7 @@ func _play(delta: float, current_velocity: Vector2) -> Vector2:
 		_target = _find_target(INF)
 	var target := get_target()
 	if target != null:
-		var desired := _projectile.global_position.direction_to(target.get_target_position())
+		var desired := _projectile.global_position.direction_to(target.global_position)
 		if not desired.is_zero_approx():
 			alignment = clampf(_direction.dot(desired), -1.0, 1.0)
 			_blend(desired, delta)
@@ -148,11 +148,7 @@ func _find_target(search_range: float) -> Hurtbox:
 	var closest: Hurtbox
 	var minimum := search_range * search_range
 	for hurtbox in Hurtbox.get_active(_projectile.get_tree()):
-		if not hurtbox.is_trackable():
-			continue
-		var distance := _projectile.global_position.distance_squared_to(
-			hurtbox.get_target_position()
-		)
+		var distance := _projectile.global_position.distance_squared_to(hurtbox.global_position)
 		if distance < minimum:
 			minimum = distance
 			closest = hurtbox

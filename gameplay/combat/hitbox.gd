@@ -14,5 +14,5 @@ func _ready() -> void:
 
 func _on_area_entered(area: Area2D) -> void:
 	var hurtbox := area as Hurtbox
-	if hurtbox != null:
+	if hurtbox != null and hurtbox.is_active():
 		hurtbox_detected.emit(hurtbox)

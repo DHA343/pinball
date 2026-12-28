@@ -18,6 +18,7 @@
 - 0015-敵のコンポジション分離とナビゲーション・被弾APIの汎用化.md
 - 0019-更新方式の分離とHitbox・NodeGroupによる自律化.md
 - 0020-攻撃発動基盤とProjectileコンポジション化・Attacks導入.md
+- 0021-Hurtbox最小化と出現中無敵のactive統一.md
 
 ## gameplay/attacks/projectiles/
 - 0003-追尾弾の連続ヒット抑制と軌道調整の方式.md
@@ -38,6 +39,7 @@
 - 0011-ContactResponseによるボール接触応答の分離とFlipperレイヤー独立.md
 - 0015-敵のコンポジション分離とナビゲーション・被弾APIの汎用化.md
 - 0019-更新方式の分離とHitbox・NodeGroupによる自律化.md
+- 0021-Hurtbox最小化と出現中無敵のactive統一.md
 
 ## gameplay/enemies/
 - 0001-物理衝突と被弾判定の分離.md
@@ -45,6 +47,7 @@
 - 0015-敵のコンポジション分離とナビゲーション・被弾APIの汎用化.md
 - 0016-スポーン領域と重み付き抽選の汎用化.md
 - 0019-更新方式の分離とHitbox・NodeGroupによる自律化.md
+- 0021-Hurtbox最小化と出現中無敵のactive統一.md
 
 ## gameplay/navigation/
 - 0015-敵のコンポジション分離とナビゲーション・被弾APIの汎用化.md

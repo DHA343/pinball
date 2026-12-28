@@ -12,7 +12,7 @@ var is_active: bool = true
 
 var _radius: float = 0.0
 var _elapsed: float = 0.0
-var _attempted: Dictionary[int, bool] = {}
+var _hit_ids: Dictionary[int, bool] = {}
 var _shape: CircleShape2D
 
 @onready var _hitbox: Hitbox = $Hitbox
@@ -60,14 +60,13 @@ func _on_hurtbox_detected(hurtbox: Hurtbox) -> void:
 	if not is_active or not is_instance_valid(hurtbox):
 		return
 	var id := hurtbox.get_instance_id()
-	if _attempted.has(id):
+	if _hit_ids.has(id):
 		return
-	_attempted[id] = true
-	var target_pos := hurtbox.get_target_position()
+	var target_pos := hurtbox.global_position
 	var direction := global_position.direction_to(target_pos)
 	if direction.is_zero_approx():
 		direction = Vector2.RIGHT
-	(
+	if (
 		hurtbox
 		. receive_hit(
 			(
@@ -81,7 +80,8 @@ func _on_hurtbox_detected(hurtbox: Hurtbox) -> void:
 				)
 			)
 		)
-	)
+	):
+		_hit_ids[id] = true
 
 
 func _finish() -> void:
