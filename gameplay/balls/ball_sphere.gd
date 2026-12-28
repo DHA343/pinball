@@ -4,17 +4,12 @@ extends Node2D
 
 const MAX_ROLL_SPEED: float = 36.0
 
-## ハイライト有効時に差し替える本体色。アルファが 0 のときは差し替えない。
-@export var highlight_color: Color = Color.TRANSPARENT
-
 var radius: float = 24.0:
 	set(value):
 		radius = value
 		queue_redraw()
 
 var _orientation: Quaternion = Quaternion.IDENTITY
-var _highlight_active: bool = false
-var _base_body_color: Color
 var _surface: ShaderMaterial
 
 
@@ -50,27 +45,10 @@ func record_waypoints(waypoints: Array[BallWaypoint], frame_delta: float) -> voi
 	_update_surface_basis()
 
 
-## 転がり姿勢とハイライト状態を初期状態へ戻す。
+## 転がり姿勢を初期状態へ戻す。
 func reset_roll() -> void:
 	_orientation = Quaternion.IDENTITY
 	_update_surface_basis()
-	set_highlight_active(false)
-
-
-func set_highlight_active(active: bool) -> void:
-	var show_highlight := active and highlight_color.a > 0.0
-	if show_highlight == _highlight_active:
-		return
-	if show_highlight:
-		_base_body_color = _surface.get_shader_parameter(&"body_color")
-	(
-		_surface
-		. set_shader_parameter(
-			&"body_color",
-			highlight_color if show_highlight else _base_body_color,
-		)
-	)
-	_highlight_active = show_highlight
 
 
 func _update_surface_basis() -> void:

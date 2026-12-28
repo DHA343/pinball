@@ -9,6 +9,10 @@
 [ext_resource type="Shader" uid="uid://dj0yhpolusyxb" path="res://gameplay/balls/ball_trail.gdshader" id="7_trail_shader"]
 [ext_resource type="Script" uid="uid://c2u5qrf72mtbb" path="res://gameplay/balls/ball_trail.gd" id="8_trail"]
 [ext_resource type="PackedScene" path="res://gameplay/pickups/pickup_area.tscn" id="9_pickup_area"]
+[ext_resource type="Script" path="res://gameplay/balls/ball_motion.gd" id="10_motion"]
+[ext_resource type="Script" path="res://gameplay/balls/ball_hitbox.gd" id="11_hitbox"]
+[ext_resource type="Script" path="res://gameplay/balls/ball_impact_attack.gd" id="12_impact_attack"]
+[ext_resource type="Resource" path="res://gameplay/balls/ball_hit_cue.tres" id="13_hit_sound"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_trail"]
 shader = ExtResource("7_trail_shader")
@@ -26,6 +30,16 @@ collision_layer = 8
 script = ExtResource("1_ball")
 metadata/_edit_group_ = true
 
+[node name="Motion" type="Node" parent="."]
+script = ExtResource("10_motion")
+
+[node name="Hitbox" type="Node" parent="."]
+script = ExtResource("11_hitbox")
+
+[node name="ImpactAttack" type="Node" parent="Hitbox"]
+script = ExtResource("12_impact_attack")
+hit_sound = ExtResource("13_hit_sound")
+
 [node name="Visual" type="Node2D" parent="." unique_id=543922942]
 script = ExtResource("2_visual")
 
@@ -39,7 +53,6 @@ script = ExtResource("4_outline")
 [node name="Sphere" type="Node2D" parent="Visual" unique_id=1266069448]
 material = ExtResource("5_band")
 script = ExtResource("6_sphere")
-highlight_color = Color(0.96, 0.18, 0.2, 1)
 
 [node name="Trail" type="Line2D" parent="Visual" unique_id=1772912489]
 top_level = true

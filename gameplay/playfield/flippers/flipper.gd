@@ -10,7 +10,6 @@ enum InputSide {
 
 const CONTACT_EPSILON: float = 0.0001
 const TIME_EPSILON: float = 1.0e-12
-const STRIKE_GAIN_EPSILON: float = 0.5
 const CIRCLE_SAMPLES: int = 32
 const TOP_SAMPLE_INDEX: int = 24
 
@@ -215,7 +214,6 @@ func create_contact_response(incoming_velocity: Vector2, contact: SweepContact) 
 	var response := ContactResponse.new()
 	if config == null:
 		return response
-	var passive_rebound := maxf(0.0, -incoming_velocity.dot(contact.normal)) * config.restitution
 	if (
 		config.shot_mode == FlipperConfig.ShotMode.CUSTOM
 		and _is_flip_strike(contact, incoming_velocity)
@@ -228,27 +226,11 @@ func create_contact_response(incoming_velocity: Vector2, contact: SweepContact) 
 		response.mode = ContactResponse.Mode.LAUNCH
 		response.launch_velocity = dir * speed
 		response.ignore_after_contact = true
-		response.is_active_strike = (
-			response.launch_velocity.dot(contact.normal) > passive_rebound + STRIKE_GAIN_EPSILON
-		)
 	else:
 		response.mode = ContactResponse.Mode.BOUNCE
 		response.restitution = config.restitution
 		response.surface_velocity = contact.surface_velocity
 		response.ignore_after_contact = false
-		var reflected := (
-			BallMotion
-			. reflected_velocity(
-				incoming_velocity,
-				contact.normal,
-				clampf(config.restitution, 0.0, 1.0),
-				contact.surface_velocity,
-			)
-		)
-		response.is_active_strike = (
-			contact.raising
-			and reflected.dot(contact.normal) > passive_rebound + STRIKE_GAIN_EPSILON
-		)
 	return response
 
 

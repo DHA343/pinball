@@ -33,6 +33,7 @@
 - 0011-ContactResponseによるボール接触応答の分離とFlipperレイヤー独立.md
 - 0014-デスポーンエリア分離・Lane導入と物理レイヤー再編成.md
 - 0017-拾えるオブジェクト基盤とPickupArea・pickupレイヤーの導入.md
+- 0022-Ballのコンポジション化とGameSession仲介の解消.md
 
 ## gameplay/combat/
 - 0001-物理衝突と被弾判定の分離.md
@@ -40,6 +41,7 @@
 - 0015-敵のコンポジション分離とナビゲーション・被弾APIの汎用化.md
 - 0019-更新方式の分離とHitbox・NodeGroupによる自律化.md
 - 0021-Hurtbox最小化と出現中無敵のactive統一.md
+- 0022-Ballのコンポジション化とGameSession仲介の解消.md
 
 ## gameplay/enemies/
 - 0001-物理衝突と被弾判定の分離.md
@@ -62,6 +64,7 @@
 - 0011-ContactResponseによるボール接触応答の分離とFlipperレイヤー独立.md
 - 0013-盤面要素の擬似立体化と3D空間描画の見送り.md
 - 0014-デスポーンエリア分離・Lane導入と物理レイヤー再編成.md
+- 0022-Ballのコンポジション化とGameSession仲介の解消.md
 
 ## gameplay/playfield/background/
 - 0010-盤面要素の物理ボディ子分離と複数Boundary・Drain導入.md
@@ -98,6 +101,7 @@
 - 0017-拾えるオブジェクト基盤とPickupArea・pickupレイヤーの導入.md
 - 0019-更新方式の分離とHitbox・NodeGroupによる自律化.md
 - 0020-攻撃発動基盤とProjectileコンポジション化・Attacks導入.md
+- 0022-Ballのコンポジション化とGameSession仲介の解消.md
 
 ## gameplay/spawning/
 - 0016-スポーン領域と重み付き抽選の汎用化.md

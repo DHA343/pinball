@@ -3,10 +3,8 @@
 [ext_resource type="Script" uid="uid://bf68tj2oh7sco" path="res://gameplay/session/game_session.gd" id="1_main"]
 [ext_resource type="PackedScene" uid="uid://pmum1c8lc28c" path="res://gameplay/playfield/playfield.tscn" id="2_field"]
 [ext_resource type="PackedScene" uid="uid://ra503f6bam6e" path="res://gameplay/balls/ball.tscn" id="3_ball"]
-[ext_resource type="Script" uid="uid://c5kwg1yvfye3h" path="res://gameplay/combat/ball_combat.gd" id="4_ball_combat"]
 [ext_resource type="Script" uid="uid://bsop2brtcjspr" path="res://audio/world_sound_output.gd" id="5_audio"]
 [ext_resource type="PackedScene" uid="uid://1cph7125gclc" path="res://rendering/post_processing/post_processing.tscn" id="6_post"]
-[ext_resource type="Resource" path="res://gameplay/balls/ball_hit_cue.tres" id="7_ball_hit_sound"]
 [ext_resource type="PackedScene" path="res://gameplay/enemies/enemy.tscn" id="9_enemy"]
 [ext_resource type="Script" uid="uid://c4myeaoe80x8n" path="res://gameplay/spawning/spawn_area.gd" id="10_spawn_area"]
 [ext_resource type="Script" uid="uid://chw0eypgejfm3" path="res://gameplay/enemies/enemy_spawner.gd" id="11_spawner"]
@@ -118,10 +116,6 @@ script = ExtResource("12_navigation")
 [node name="EnemyCrowd" type="Node" parent="." unique_id=1059045130 node_paths=PackedStringArray("exit_target")]
 script = ExtResource("13_crowd")
 exit_target = NodePath("../EnemyTarget")
-
-[node name="BallCombat" type="Node" parent="." unique_id=1135401356]
-script = ExtResource("4_ball_combat")
-hit_sound = ExtResource("7_ball_hit_sound")
 
 [node name="WorldSoundOutput" type="Node2D" parent="." unique_id=850030289]
 script = ExtResource("5_audio")

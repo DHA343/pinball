@@ -1,14 +1,12 @@
 @tool
 class_name Ball
 extends CharacterBody2D
-## 盤面内を運動する物理アクター。接触応答適用・折れ線補間・経由点列・接触イベントを公開する。
+## 盤面内を運動する物理アクター。子コンポーネントを協調し、折れ線補間と経由点列を公開する。
 
-signal collided(contact: BallContact)
 signal step_completed(frame_delta: float)
 signal repositioned
 signal despawned
 signal shape_changed
-signal highlight_changed(active: bool)
 
 const MIN_RADIUS: float = 1.0
 
@@ -20,31 +18,26 @@ const MIN_RADIUS: float = 1.0
 		radius = clamped
 		_sync_shape()
 
-@export_range(0.0, 4200.0, 30.0, "suffix:px/s²") var gravity: float = 1500.0
-@export_range(300.0, 4800.0, 30.0, "suffix:px/s") var max_speed: float = 3600.0
-
 var is_active: bool = true
 
 var _motion: BallMotion
+var _hitbox: BallHitbox
 var _shape_owner_id: int = -1
 var _circle_shape: CircleShape2D
-var _highlighted: bool = false
-
-
-func _init() -> void:
-	_motion = BallMotion.new(self)
-	_motion.contact_resolved = _on_motion_contact_resolved
 
 
 func _ready() -> void:
 	_sync_shape()
 	if not Engine.is_editor_hint():
+		_discover_components()
 		_validate_transform()
-		_motion.reset_at(global_position)
+		if _motion != null:
+			_motion.reset_at(global_position)
 
 
 func _exit_tree() -> void:
-	_motion.clear_ignored_flippers()
+	if _motion != null:
+		_motion.clear_ignored_flippers()
 	_clear_collision()
 
 
@@ -52,10 +45,13 @@ func _exit_tree() -> void:
 func place_at(world_position: Vector2, initial_velocity: Vector2 = Vector2.ZERO) -> void:
 	_validate_transform()
 	global_position = world_position
-	velocity = initial_velocity.limit_length(max_speed)
+	velocity = (_motion.clamp_velocity(initial_velocity) if _motion != null else initial_velocity)
 	is_active = true
 	visible = true
-	_motion.reset_at(world_position)
+	if _motion != null:
+		_motion.reset_at(world_position)
+	if _hitbox != null:
+		_hitbox.reset()
 	force_update_transform()
 	repositioned.emit()
 
@@ -66,22 +62,16 @@ func despawn() -> void:
 		return
 	is_active = false
 	velocity = Vector2.ZERO
-	_motion.clear_ignored_flippers()
-	set_highlight_active(false)
+	if _motion != null:
+		_motion.clear_ignored_flippers()
+	if _hitbox != null:
+		_hitbox.reset()
 	despawned.emit()
-
-
-## 見た目用のハイライト状態を更新し、変化時のみ通知する。
-func set_highlight_active(active: bool) -> void:
-	if _highlighted == active:
-		return
-	_highlighted = active
-	highlight_changed.emit(_highlighted)
 
 
 ## 1物理フレームのサブステップループ開始前に呼び出し、始点経由点を初期化する。
 func begin_step() -> void:
-	if not is_active:
+	if not is_active or _motion == null:
 		return
 	_motion.begin_step()
 
@@ -92,28 +82,33 @@ func advance_substep(
 	end_ratio: float,
 	flippers: Array[Flipper] = [],
 ) -> void:
-	if not is_active:
+	if not is_active or _motion == null:
 		return
 	_motion.advance_substep(sub_delta, start_ratio, end_ratio, flippers)
 
 
-## 全サブステップ完了後に呼び出し、フレーム移動経路の確定通知を行う。
+## 全サブステップ完了後に呼び出し、フレーム移動経路の確定と命中処理を行う。
 func commit_step(frame_delta: float) -> void:
 	if not is_active:
 		return
-	_motion.commit_step()
+	if _motion != null:
+		_motion.commit_step()
+	if _hitbox != null:
+		_hitbox.resolve_step(get_waypoints(), frame_delta)
 	step_completed.emit(frame_delta)
 
 
 ## Engine.get_physics_interpolation_fraction() に基づく折れ線補間後のワールド中心座標を返す。
 func get_interpolated_position() -> Vector2:
-	if Engine.is_editor_hint():
+	if Engine.is_editor_hint() or _motion == null:
 		return global_position
 	return _motion.get_interpolated_position(Engine.get_physics_interpolation_fraction())
 
 
 ## 当該物理フレームの経由点列の複製を返す。
 func get_waypoints() -> Array[BallWaypoint]:
+	if _motion == null:
+		return []
 	return _motion.get_waypoints()
 
 
@@ -122,8 +117,14 @@ func get_collision_shape() -> Shape2D:
 	return _circle_shape
 
 
-func _on_motion_contact_resolved(contact: BallContact) -> void:
-	collided.emit(contact)
+func _discover_components() -> void:
+	for child in get_children():
+		if child is BallMotion and _motion == null:
+			_motion = child as BallMotion
+			_motion.configure(self)
+		elif child is BallHitbox and _hitbox == null:
+			_hitbox = child as BallHitbox
+			_hitbox.configure(self)
 
 
 func _validate_transform() -> void:

@@ -32,7 +32,6 @@ func _enter_tree() -> void:
 	_ball.step_completed.connect(_on_ball_step_completed)
 	_ball.repositioned.connect(_on_ball_repositioned)
 	_ball.despawned.connect(_on_ball_despawned)
-	_ball.highlight_changed.connect(_on_ball_highlight_changed)
 
 
 func _ready() -> void:
@@ -61,7 +60,6 @@ func _exit_tree() -> void:
 			_ball.step_completed.disconnect(_on_ball_step_completed)
 			_ball.repositioned.disconnect(_on_ball_repositioned)
 			_ball.despawned.disconnect(_on_ball_despawned)
-			_ball.highlight_changed.disconnect(_on_ball_highlight_changed)
 	_ball = null
 
 
@@ -85,10 +83,6 @@ func _on_ball_repositioned() -> void:
 func _on_ball_despawned() -> void:
 	_set_body_visible(false)
 	_trail.begin_despawn()
-
-
-func _on_ball_highlight_changed(active: bool) -> void:
-	_sphere.set_highlight_active(active)
 
 
 func _on_trail_head_color_changed(head_color: Color) -> void:

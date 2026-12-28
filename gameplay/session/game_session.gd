@@ -23,7 +23,6 @@ var _respawn_remaining: float = 0.0
 @onready var _enemy_target: Marker2D = get_node_or_null("EnemyTarget") as Marker2D
 @onready var _background: PlayfieldBackground = $Background
 @onready var _despawn_areas: Node2D = $DespawnAreas
-@onready var _ball_combat: BallCombat = $BallCombat
 @onready var _damage_numbers: DamageNumberSpawner = $DamageNumbers
 @onready var _attacks: Attacks = $Attacks
 @onready var _pickups: Node2D = $Actors/Pickups
@@ -35,8 +34,6 @@ func _ready() -> void:
 	spawner.setup(_can_spawn_enemy)
 	spawner.enemy_spawned.connect(_on_enemy_spawned)
 	pickup_spawner.setup(_can_spawn_pickup)
-	_ball_combat.knockback_active_changed.connect(ball.set_highlight_active)
-	_ball_combat.setup(ball)
 	_setup_playfield()
 	reset_ball()
 
@@ -78,9 +75,7 @@ func advance(delta: float) -> void:
 	for flipper in _flippers:
 		flipper.commit_step()
 
-	# 4. 確定後の姿勢・移動経路を参照する外部処理
-	_ball_combat.resolve_step(delta)
-
+	# 4. 非アクティブ時のリスポーン待機
 	if not ball.is_active:
 		_respawn_remaining -= delta
 		if _respawn_remaining <= 0.0:
