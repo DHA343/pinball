@@ -3,7 +3,7 @@
 ## 書式・命名
 
 - インデントにはタブを使用する。
-- ファイル名・`uniform`・関数・変数は `snake_case`、定数は `CONSTANT_CASE` とする。
+- `uniform`・関数・変数は `snake_case`、定数は `CONSTANT_CASE` とする。
 - Godot Shader Language の予約語、組み込み変数、組み込み関数、uniform ヒントを識別子に使用しない。
 
 ## エントリ関数の制約
