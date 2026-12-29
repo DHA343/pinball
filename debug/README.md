@@ -20,9 +20,8 @@
 
 ## 盤面とドックの接続
 
-ゲームとプラグインの接続先は `project.godot` の `[debug_dock]` に指定する。
+エディター側のドックシーンは `project.godot` の `[debug_dock]` に指定し、ゲーム側の `debug_session.gd` はデバッグ対象のシーン末尾に直接配置する。
 
 - `debug_dock.tscn` と `debug_dock.gd` に操作項目を置き、ゲームとドックで共有する操作名は `debug_commands.gd` に定義する。
-- `debug_session.gd` は起動時とシーン切り替え時にルート直下の `EnemySpawner` と `CollisionOverlay` を型付きで取得する。対象がない場合やツリーから外れた場合は、対応する操作だけを無効にする。同じシーン内で後から追加した対象は再探索しない。
-- `debug_enemy_placement.gd` はクリック位置をワールド座標に変換し、`EnemySpawner.spawn_at()` に渡す。盤面固有の描画は `debug_collision_overlay.gd` が担当する。
+- `debug_session.gd` は `@export` で `CollisionOverlay`、`EnemySpawner`、`PerspectiveView` を受け取る。クリックによる敵配置は `PerspectiveView.unproject_screen_to_world()` を通して盤面上の座標へ変換し、`EnemySpawner.spawn_at()` に渡す。盤面固有の描画は `debug_collision_overlay.gd` が担当する。
 - `debug_session.gd` の `_receive()` で操作を処理し、`_get_state()` で操作可否と現在値を返す。通信と実行対象の管理は [Debug Dock](../addons/debug_dock/README.md) が担当する。

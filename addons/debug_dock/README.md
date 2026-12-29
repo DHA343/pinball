@@ -8,9 +8,10 @@ Godot エディターのドックと実行中のゲームを接続する。プ�
 2. `dock_base.gd` を継承する `@tool` の `EditorDock` シーンを作る。
    - 複数実行の切り替えには `session_selector` に `OptionButton` を指定する。省略時は最初の実行を選ぶ。
    - `state_changed` に表示更新を接続してから `super._ready()` を呼ぶ。
-3. `runtime.gd` を継承するゲーム側のスクリプトを作る。
+3. `runtime.gd` を継承するゲーム側のスクリプトを作り、デバッグ対象のシーンに配置する。
    - `_ready()` や `_exit_tree()` を上書きする場合は親の処理も呼ぶ。
-4. `project.godot` の `[debug_dock]` に `dock_scene` と `session_script` のパスを設定する。
+   - 1 つの実行プロセス内で同時に存在できるランタイムノードは 1 つまで。
+4. `project.godot` の `[debug_dock]` に `dock_scene` のパスを設定する。
 5. プロジェクト設定で Debug Dock を有効にする。
    - 接続先を変更した場合はプラグインを再起動する。
 

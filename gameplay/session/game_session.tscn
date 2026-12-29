@@ -20,6 +20,7 @@
 [ext_resource type="PackedScene" uid="uid://sghoruwisaap" path="res://gameplay/pickups/pickup.tscn" id="33_pickup"]
 [ext_resource type="Script" uid="uid://dsnw53rtw2lj" path="res://gameplay/pickups/pickup_spawner.gd" id="34_pickup_spawner"]
 [ext_resource type="Script" path="res://gameplay/attacks/attacks.gd" id="35_attacks"]
+[ext_resource type="Script" uid="uid://crrxfed34whir" path="res://debug/debug_session.gd" id="36_debug_session"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_ball_despawn"]
 size = Vector2(240, 200)
@@ -137,3 +138,9 @@ playfield_visual = NodePath("../Playfield")
 actors = NodePath("../Actors")
 extra_roots = [NodePath("../Attacks")]
 background_visual = NodePath("../Background")
+
+[node name="DebugSession" type="Node" parent="." unique_id=1876543210 node_paths=PackedStringArray("collision_overlay", "enemy_spawner", "perspective_view")]
+script = ExtResource("36_debug_session")
+collision_overlay = NodePath("../CollisionOverlay")
+enemy_spawner = NodePath("../EnemySpawner")
+perspective_view = NodePath("../PerspectiveView")

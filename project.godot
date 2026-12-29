@@ -24,7 +24,6 @@ buses/default_bus_layout="res://audio/default_bus_layout.tres"
 
 CameraShake="*res://rendering/camera/camera_shake.gd"
 Sound="*res://audio/sound.gd"
-DebugDock="*res://addons/debug_dock/autoload.gd"
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 
 [debug]
@@ -41,7 +40,6 @@ settings/gdscript/always_track_call_stacks.debug=true
 [debug_dock]
 
 dock_scene="res://debug/debug_dock.tscn"
-session_script="res://debug/debug_session.gd"
 
 [display]
 

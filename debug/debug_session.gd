@@ -2,112 +2,90 @@ extends "res://addons/debug_dock/runtime.gd"
 
 const Commands = preload("debug_commands.gd")
 const CollisionOverlay = preload("debug_collision_overlay.gd")
-const EnemyPlacement = preload("debug_enemy_placement.gd")
 
-var _placement: EnemyPlacement
-var _overlay: CollisionOverlay
+@export var collision_overlay: CollisionOverlay
+@export var enemy_spawner: EnemySpawner
+@export var perspective_view: PerspectiveView
+
+var _placing_enemy: bool = false
+var _buttons_to_release: int = 0
 
 
 func _ready() -> void:
+	if not OS.is_debug_build():
+		queue_free()
+		return
+	set_process_input(false)
 	super._ready()
-	_placement = EnemyPlacement.new()
-	_placement.name = &"DebugEnemyPlacement"
-	_placement.placement_finished.connect(send_state)
-	# 盤面より先に入力を受け取れるよう Viewport の末尾に置く。
-	_attach_placement.call_deferred()
 
 
-func _exit_tree() -> void:
-	_disconnect_scene_targets()
-	var tree := get_tree()
-	if tree.scene_changed.is_connected(_connect_scene):
-		tree.scene_changed.disconnect(_connect_scene)
-	if _placement != null:
-		_placement.queue_free()
-		_placement = null
-	super._exit_tree()
+func _input(event: InputEvent) -> void:
+	var click := event as InputEventMouseButton
+	if click == null or click.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		return
+
+	var is_left := click.button_index == MOUSE_BUTTON_LEFT
+	var button_mask := MOUSE_BUTTON_MASK_LEFT if is_left else MOUSE_BUTTON_MASK_RIGHT
+	if click.pressed:
+		if not _placing_enemy:
+			# ウィンドウ外で解放した場合でも、次の通常クリックは押下と解放を通す。
+			_buttons_to_release &= ~button_mask
+			set_process_input(_buttons_to_release != 0)
+			return
+		_buttons_to_release |= button_mask
+		get_viewport().set_input_as_handled()
+		if is_left and is_instance_valid(enemy_spawner):
+			var world_point := _screen_to_world(click.position)
+			if world_point.is_finite():
+				enemy_spawner.spawn_at(world_point)
+		else:
+			_set_enemy_placement(false)
+			send_state()
+	elif (_buttons_to_release & button_mask) != 0:
+		get_viewport().set_input_as_handled()
+		_buttons_to_release &= ~button_mask
+		set_process_input(_placing_enemy or _buttons_to_release != 0)
 
 
 func _get_state() -> Dictionary:
-	var has_overlay := is_instance_valid(_overlay)
-	var has_spawner := (
-		is_instance_valid(_placement.spawner) and _placement.spawner.has_enabled_entries()
-	)
+	var has_overlay := is_instance_valid(collision_overlay)
+	var has_spawner := is_instance_valid(enemy_spawner) and enemy_spawner.has_enabled_entries()
 	return {
 		"can_show_collision": has_overlay,
 		"can_spawn_enemy": has_spawner,
 		"collision_mode":
-		_overlay.get_display_mode() if has_overlay else Commands.CollisionMode.NORMAL,
-		"placing_enemy": _placement.is_placing_enemy(),
+		collision_overlay.get_display_mode() if has_overlay else Commands.CollisionMode.NORMAL,
+		"placing_enemy": _placing_enemy,
 	}
 
 
 func _receive(command: String, data: Array) -> bool:
 	match command:
 		Commands.SET_COLLISION_MODE:
-			if is_instance_valid(_overlay) and data.size() == 1 and data[0] is int:
+			if is_instance_valid(collision_overlay) and data.size() == 1 and data[0] is int:
 				var mode: int = data[0]
 				if Commands.CollisionMode.values().has(mode):
-					_overlay.set_display_mode(mode as Commands.CollisionMode)
+					collision_overlay.set_display_mode(mode as Commands.CollisionMode)
 		Commands.SET_ENEMY_PLACEMENT:
-			if _placement.is_inside_tree() and data.size() == 1 and data[0] is bool:
-				_placement.set_enemy_placement(data[0])
+			if data.size() == 1 and data[0] is bool:
+				_set_enemy_placement(data[0])
 		_:
 			return false
 	return true
 
 
 func _reset() -> void:
-	if is_instance_valid(_overlay):
-		_overlay.set_display_mode(Commands.CollisionMode.NORMAL)
-	_placement.set_enemy_placement(false)
+	if is_instance_valid(collision_overlay):
+		collision_overlay.set_display_mode(Commands.CollisionMode.NORMAL)
+	_set_enemy_placement(false)
 
 
-func _on_spawner_exiting() -> void:
-	_placement.set_enemy_placement(false)
-	_placement.spawner = null
-	send_state()
+func _set_enemy_placement(enabled: bool) -> void:
+	_placing_enemy = enabled and is_instance_valid(enemy_spawner)
+	set_process_input(_placing_enemy or _buttons_to_release != 0)
 
 
-func _on_overlay_exiting() -> void:
-	_overlay = null
-	send_state()
-
-
-func _attach_placement() -> void:
-	if not is_inside_tree():
-		return
-	get_viewport().add_child(_placement, false, Node.INTERNAL_MODE_BACK)
-	get_tree().scene_changed.connect(_connect_scene)
-	_connect_scene()
-
-
-func _connect_scene() -> void:
-	_disconnect_scene_targets()
-	_placement.set_enemy_placement(false)
-	_placement.spawner = null
-	_overlay = null
-	var scene := get_tree().current_scene
-	if scene != null:
-		_placement.spawner = scene.get_node_or_null(^"EnemySpawner") as EnemySpawner
-		if is_instance_valid(_placement.spawner):
-			_watch_exit(_placement.spawner, _on_spawner_exiting)
-		_overlay = scene.get_node_or_null(^"CollisionOverlay") as CollisionOverlay
-		if is_instance_valid(_overlay):
-			_watch_exit(_overlay, _on_overlay_exiting)
-	send_state()
-
-
-func _disconnect_scene_targets() -> void:
-	if _placement != null and is_instance_valid(_placement.spawner):
-		if _placement.spawner.tree_exiting.is_connected(_on_spawner_exiting):
-			_placement.spawner.tree_exiting.disconnect(_on_spawner_exiting)
-	if is_instance_valid(_overlay):
-		if _overlay.tree_exiting.is_connected(_on_overlay_exiting):
-			_overlay.tree_exiting.disconnect(_on_overlay_exiting)
-
-
-func _watch_exit(target: Node, callback: Callable) -> void:
-	# 初回の接続と scene_changed が同じシーンを指す場合がある。
-	if not target.tree_exiting.is_connected(callback):
-		target.tree_exiting.connect(callback, CONNECT_ONE_SHOT)
+func _screen_to_world(screen_position: Vector2) -> Vector2:
+	if is_instance_valid(perspective_view):
+		return perspective_view.unproject_screen_to_world(screen_position)
+	return get_viewport().canvas_transform.affine_inverse() * screen_position

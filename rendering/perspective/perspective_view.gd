@@ -114,6 +114,54 @@ func project_world_to_screen(world_position: Vector2) -> Vector2:
 	return stage_uv * _main_viewport.get_visible_rect().size
 
 
+## 斜め投影後の仮想画面座標を、盤面平面上の 2D ワールド座標へ逆変換する。
+## レイが盤面平面と交わらない場合は Vector2.INF を返す。
+func unproject_screen_to_world(screen_position: Vector2) -> Vector2:
+	if _main_viewport == null:
+		return screen_position
+	if not enabled:
+		return _main_viewport.canvas_transform.affine_inverse() * screen_position
+
+	_sync_board_transform()
+	var visible_size := _main_viewport.get_visible_rect().size
+	var stage_size := Vector2(_stage_viewport.size)
+	var board_size := Vector2(_board_viewport.size)
+	if (
+		visible_size.x <= 0.0
+		or visible_size.y <= 0.0
+		or stage_size.x <= 0.0
+		or stage_size.y <= 0.0
+		or board_size.x <= 0.0
+		or board_size.y <= 0.0
+		or _quad_mesh.size.x <= 0.0
+		or _quad_mesh.size.y <= 0.0
+	):
+		return Vector2.INF
+
+	var stage_uv := screen_position / visible_size
+	var stage_pixel := stage_uv * stage_size
+	var ray_origin := _camera_3d.project_ray_origin(stage_pixel)
+	var ray_normal := _camera_3d.project_ray_normal(stage_pixel)
+
+	var plane_normal := _board_mesh.global_basis.z
+	var denominator := ray_normal.dot(plane_normal)
+	if is_zero_approx(denominator):
+		return Vector2.INF
+
+	var distance := (_board_mesh.global_position - ray_origin).dot(plane_normal) / denominator
+	if distance < 0.0:
+		return Vector2.INF
+
+	var world_3d := ray_origin + ray_normal * distance
+	var local_point := _board_mesh.to_local(world_3d)
+	var uv := Vector2(
+		local_point.x / _quad_mesh.size.x + 0.5,
+		0.5 - local_point.y / _quad_mesh.size.y,
+	)
+	var board_pixel := uv * board_size
+	return _board_viewport.canvas_transform.affine_inverse() * board_pixel
+
+
 func _bind_board_viewport() -> void:
 	_board_viewport.world_2d = _main_viewport.world_2d
 	_board_viewport.canvas_cull_mask = _main_viewport.canvas_cull_mask

@@ -9,10 +9,13 @@ func _ready() -> void:
 	if OS.is_debug_build() and EngineDebugger.is_active():
 		EngineDebugger.register_message_capture(Protocol.CAPTURE, _capture)
 		_listening = true
+		send_state.call_deferred()
 
 
 func _exit_tree() -> void:
 	if _listening:
+		if EngineDebugger.is_active():
+			EngineDebugger.send_message(Protocol.message(Protocol.STATE), [{}])
 		EngineDebugger.unregister_message_capture(Protocol.CAPTURE)
 		_listening = false
 

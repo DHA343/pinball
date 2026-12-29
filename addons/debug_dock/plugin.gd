@@ -4,8 +4,6 @@ extends EditorPlugin
 const Debugger = preload("debugger.gd")
 const Dock = preload("dock_base.gd")
 const Protocol = preload("protocol.gd")
-const AUTOLOAD: String = "DebugDock"
-const AUTOLOAD_SCRIPT: String = "res://addons/debug_dock/autoload.gd"
 const DOCK_SETTING: String = "debug_dock/dock_scene"
 
 var _debugger: Debugger
@@ -43,12 +41,3 @@ func _exit_tree() -> void:
 	_dock.queue_free()
 	_dock = null
 	_debugger = null
-
-
-func _enable_plugin() -> void:
-	if not ProjectSettings.has_setting("autoload/" + AUTOLOAD):
-		add_autoload_singleton(AUTOLOAD, AUTOLOAD_SCRIPT)
-
-
-func _disable_plugin() -> void:
-	remove_autoload_singleton(AUTOLOAD)
