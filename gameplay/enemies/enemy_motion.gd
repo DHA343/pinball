@@ -15,6 +15,7 @@ var _movement_velocity: Vector2 = Vector2.ZERO
 var _stagger_remaining: float = 0.0
 var _knockback_initial: Vector2 = Vector2.ZERO
 var _knockback_elapsed: float = 0.0
+var _last_contact_normal: Vector2 = Vector2.ZERO
 
 
 func configure(body: CharacterBody2D) -> void:
@@ -27,6 +28,11 @@ func reset() -> void:
 	_stagger_remaining = 0.0
 	_knockback_initial = Vector2.ZERO
 	_knockback_elapsed = 0.0
+	_last_contact_normal = Vector2.ZERO
+
+
+func get_last_contact_normal() -> Vector2:
+	return _last_contact_normal
 
 
 func is_staggered() -> bool:
@@ -55,11 +61,14 @@ func move(delta: float, external_motion: Vector2 = Vector2.ZERO) -> void:
 		return
 	var before := _body.global_position
 	var motion := (_movement_velocity + get_knockback_velocity()) * delta + external_motion
+	_last_contact_normal = Vector2.ZERO
 	for _contact in MAX_CONTACTS:
 		var collision := _body.move_and_collide(motion, false, 0.03, true)
 		if collision == null:
 			break
 		var normal := collision.get_normal()
+		if _last_contact_normal.is_zero_approx():
+			_last_contact_normal = normal
 		motion = collision.get_remainder().slide(normal)
 		if _movement_velocity.dot(normal) < 0.0:
 			_movement_velocity = _movement_velocity.slide(normal)

@@ -2,20 +2,22 @@ class_name EnemySpawner
 extends Node
 
 signal enemy_spawned(enemy: Enemy)
-signal spawn_skipped
 
 const MAX_ATTEMPTS: int = 16
 
 @export var enabled: bool = true
 @export_range(0.1, 30.0, 0.1, "suffix:s") var interval: float = 1.0
+@export_range(0.0, 32.0, 0.5, "suffix:px") var clearance: float = 1.5
+## 出現位置の重なり判定で避ける物理レイヤー。
+@export_flags_2d_physics var blocking_mask: int
 @export var entries: Array[SpawnEntry] = []
+@export var playfield: Playfield
 @export var spawn_area: SpawnArea
 @export var spawn_parent: Node2D
+@export var target: Node2D
 
 var _elapsed: float = 0.0
-var _can_spawn: Callable
 var _table: SpawnTable = SpawnTable.new()
-var _radius_by_scene: Dictionary[PackedScene, float] = {}
 
 
 func _ready() -> void:
@@ -26,50 +28,21 @@ func _physics_process(delta: float) -> void:
 	if not enabled or delta <= 0.0 or interval <= 0.0 or not _table.has_weighted_entries():
 		return
 	_elapsed += delta
-	while _elapsed + 0.000001 >= interval:
-		_elapsed = maxf(0.0, _elapsed - interval)
+	if _elapsed + 0.000001 >= interval:
+		_elapsed = minf(maxf(0.0, _elapsed - interval), interval)
 		_spawn_one()
 
 
-func setup(can_spawn: Callable) -> void:
-	_can_spawn = can_spawn
+func set_playfield(target_playfield: Playfield) -> void:
+	playfield = target_playfield
 
 
 func refresh_entries() -> void:
-	_radius_by_scene.clear()
-	var valid_entries: Array[SpawnEntry] = []
-	for entry: SpawnEntry in entries:
-		if entry == null or not entry.enabled or entry.scene == null:
-			continue
-		if not _radius_by_scene.has(entry.scene):
-			var instance := entry.scene.instantiate()
-			var template := instance as Enemy
-			if template == null:
-				push_error("Enemy scene must have an Enemy root.")
-				if instance != null:
-					instance.free()
-				continue
-			_radius_by_scene[entry.scene] = template.radius
-			template.free()
-		valid_entries.append(entry)
-	_table.rebuild(valid_entries)
+	_table.rebuild(entries)
 
 
 func has_enabled_entries() -> bool:
 	return not _table.is_empty()
-
-
-func get_registered_radii() -> Array[float]:
-	var radii: Array[float] = []
-	for radius: float in _radius_by_scene.values():
-		var exists := false
-		for value: float in radii:
-			if is_equal_approx(value, radius):
-				exists = true
-				break
-		if not exists:
-			radii.append(radius)
-	return radii
 
 
 ## 定期生成の判定と経過時間から独立して指定座標へ配置する。
@@ -78,21 +51,45 @@ func spawn_at(point: Vector2, entry_index: int = -1) -> Enemy:
 	var entry := _table.resolve(entry_index)
 	if entry == null or spawn_parent == null:
 		return null
-	return _instantiate_and_place(entry.scene, point)
+	var enemy := _instantiate_enemy(entry.scene)
+	if enemy == null:
+		return null
+	_place_enemy(enemy, point)
+	return enemy
 
 
 func _spawn_one() -> void:
 	var entry := _table.pick_weighted()
-	if entry == null or spawn_area == null or spawn_parent == null:
-		spawn_skipped.emit()
+	if entry == null or spawn_area == null or spawn_parent == null or playfield == null:
 		return
-	var radius: float = _radius_by_scene.get(entry.scene, 0.0)
-	var sample := spawn_area.find_point(radius, _can_spawn, MAX_ATTEMPTS)
-	if not sample.found or _instantiate_and_place(entry.scene, sample.point) == null:
-		spawn_skipped.emit()
+	var enemy := _instantiate_enemy(entry.scene)
+	if enemy == null:
+		return
+	var sample := spawn_area.find_point(enemy.radius, _can_place, MAX_ATTEMPTS)
+	if not sample.found:
+		enemy.free()
+		return
+	_place_enemy(enemy, sample.point)
 
 
-func _instantiate_and_place(enemy_scene: PackedScene, world_center: Vector2) -> Enemy:
+func _can_place(point: Vector2, radius: float) -> bool:
+	if not playfield.contains_point(point):
+		return false
+	if blocking_mask == 0:
+		return true
+	var world := spawn_area.get_world_2d()
+	if world == null:
+		return false
+	var shape := CircleShape2D.new()
+	shape.radius = radius + clearance
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = shape
+	query.transform = Transform2D(0.0, point)
+	query.collision_mask = blocking_mask
+	return world.direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+func _instantiate_enemy(enemy_scene: PackedScene) -> Enemy:
 	var instance := enemy_scene.instantiate()
 	var enemy := instance as Enemy
 	if enemy == null:
@@ -100,7 +97,11 @@ func _instantiate_and_place(enemy_scene: PackedScene, world_center: Vector2) -> 
 		if instance != null:
 			instance.free()
 		return null
+	return enemy
+
+
+func _place_enemy(enemy: Enemy, world_center: Vector2) -> void:
 	spawn_parent.add_child(enemy)
 	enemy.place_at(world_center)
+	enemy.start(target)
 	enemy_spawned.emit(enemy)
-	return enemy

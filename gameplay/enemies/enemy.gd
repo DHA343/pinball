@@ -83,7 +83,7 @@ func place_at(world_center: Vector2) -> void:
 	force_update_transform()
 
 
-func start(context: EnemyContext) -> void:
+func start(target: Node2D = null) -> void:
 	is_active = true
 	_spawn_elapsed = 0.0
 	if _health != null:
@@ -91,7 +91,7 @@ func start(context: EnemyContext) -> void:
 	if _motion != null:
 		_motion.reset()
 	if _steering != null:
-		_steering.configure(self, context)
+		_steering.configure(self, target)
 	_sync_hurtbox_states()
 	spawned.emit()
 
@@ -149,6 +149,10 @@ func get_move_speed() -> float:
 
 func can_move() -> bool:
 	return _motion != null
+
+
+func get_last_contact_normal() -> Vector2:
+	return _motion.get_last_contact_normal() if _motion != null else Vector2.ZERO
 
 
 func can_receive_hit() -> bool:

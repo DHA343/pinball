@@ -79,6 +79,14 @@ func get_interior_polygons() -> Array[PackedVector2Array]:
 	return copy
 
 
+## 指定したワールド座標がいずれかの盤面内側ポリゴンに含まれるかを返す。
+func contains_point(point: Vector2) -> bool:
+	for polygon in _interior_polygons:
+		if Geometry2D.is_point_in_polygon(point, polygon):
+			return true
+	return false
+
+
 ## 全 Boundary を包含する外接矩形をワールド座標系で返す。
 func get_boundary_bounds() -> Rect2:
 	return _boundary_bounds

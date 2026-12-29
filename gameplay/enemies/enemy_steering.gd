@@ -2,12 +2,12 @@ class_name EnemySteering
 extends Node
 
 var _enemy: Enemy
-var _context: EnemyContext
+var _target: Node2D
 
 
-func configure(enemy: Enemy, context: EnemyContext) -> void:
+func configure(enemy: Enemy, target: Node2D = null) -> void:
 	_enemy = enemy
-	_context = context
+	_target = target
 	reset()
 
 

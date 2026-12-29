@@ -8,7 +8,6 @@
 [ext_resource type="PackedScene" path="res://gameplay/enemies/enemy.tscn" id="9_enemy"]
 [ext_resource type="Script" uid="uid://c4myeaoe80x8n" path="res://gameplay/spawning/spawn_area.gd" id="10_spawn_area"]
 [ext_resource type="Script" uid="uid://chw0eypgejfm3" path="res://gameplay/enemies/enemy_spawner.gd" id="11_spawner"]
-[ext_resource type="Script" uid="uid://b2jpkjt7sv5lu" path="res://gameplay/navigation/playfield_navigation.gd" id="12_navigation"]
 [ext_resource type="Script" uid="uid://cljb4nl6aabmh" path="res://gameplay/spawning/spawn_entry.gd" id="12_spawn_entry"]
 [ext_resource type="Script" uid="uid://bn2q3aont3gnx" path="res://gameplay/enemies/enemy_crowd.gd" id="13_crowd"]
 [ext_resource type="PackedScene" path="res://gameplay/playfield/background/playfield_background.tscn" id="27_background"]
@@ -17,8 +16,8 @@
 [ext_resource type="PackedScene" path="res://vfx/damage_number/damage_number.tscn" id="30_number"]
 [ext_resource type="Script" uid="uid://b2vmsfy0r20hs" path="res://debug/debug_collision_overlay.gd" id="31_collision_overlay"]
 [ext_resource type="PackedScene" uid="uid://dnefu5dgrglyh" path="res://rendering/perspective/perspective_view.tscn" id="32_perspective"]
-[ext_resource type="PackedScene" uid="uid://sghoruwisaap" path="res://gameplay/pickups/pickup.tscn" id="33_pickup"]
-[ext_resource type="Script" uid="uid://dsnw53rtw2lj" path="res://gameplay/pickups/pickup_spawner.gd" id="34_pickup_spawner"]
+[ext_resource type="PackedScene" path="res://gameplay/placeholders/pickups/placeholder_pickup.tscn" id="33_pickup"]
+[ext_resource type="Script" path="res://gameplay/placeholders/pickups/placeholder_pickup_spawner.gd" id="34_pickup_spawner"]
 [ext_resource type="Script" path="res://gameplay/attacks/attacks.gd" id="35_attacks"]
 [ext_resource type="Script" uid="uid://crrxfed34whir" path="res://debug/debug_session.gd" id="36_debug_session"]
 
@@ -84,21 +83,26 @@ monitorable = false
 [node name="CollisionShape2D" type="CollisionShape2D" parent="DespawnAreas/EnemyDespawnArea" unique_id=71873132]
 shape = SubResource("RectangleShape2D_enemy_despawn")
 
-[node name="EnemySpawner" type="Node" parent="." unique_id=1347142709 node_paths=PackedStringArray("spawn_area", "spawn_parent")]
+[node name="EnemySpawner" type="Node" parent="." unique_id=1347142709 node_paths=PackedStringArray("playfield", "spawn_area", "spawn_parent", "target")]
 script = ExtResource("11_spawner")
+blocking_mask = 19
 entries = Array[ExtResource("12_spawn_entry")]([SubResource("Resource_default_enemy")])
+playfield = NodePath("../Playfield")
 spawn_area = NodePath("EnemySpawnArea")
 spawn_parent = NodePath("../Actors/Enemies")
+target = NodePath("../EnemyTarget")
 
 [node name="EnemySpawnArea" type="Node2D" parent="EnemySpawner" unique_id=1165301394]
 position = Vector2(960, 120)
 script = ExtResource("10_spawn_area")
 
-[node name="PickupSpawner" type="Node" parent="." unique_id=2022180636 node_paths=PackedStringArray("spawn_area", "spawn_parent")]
+[node name="PickupSpawner" type="Node" parent="." unique_id=2022180636 node_paths=PackedStringArray("playfield", "spawn_area", "spawn_parent")]
 script = ExtResource("34_pickup_spawner")
 interval = 0.1
 max_active = 200
+blocking_mask = 35
 entries = Array[ExtResource("12_spawn_entry")]([SubResource("Resource_default_pickup")])
+playfield = NodePath("../Playfield")
 spawn_area = NodePath("PickupSpawnArea")
 spawn_parent = NodePath("../Actors/Pickups")
 
@@ -110,9 +114,6 @@ editor_color = Color(0.95, 0.8, 0.25, 1)
 
 [node name="EnemyTarget" type="Marker2D" parent="." unique_id=1816604570]
 position = Vector2(960, 1190)
-
-[node name="Navigation" type="Node" parent="." unique_id=1098445792]
-script = ExtResource("12_navigation")
 
 [node name="EnemyCrowd" type="Node" parent="." unique_id=1059045130 node_paths=PackedStringArray("exit_target")]
 script = ExtResource("13_crowd")
@@ -144,3 +145,6 @@ script = ExtResource("36_debug_session")
 collision_overlay = NodePath("../CollisionOverlay")
 enemy_spawner = NodePath("../EnemySpawner")
 perspective_view = NodePath("../PerspectiveView")
+
+[connection signal="playfield_changed" from="." to="EnemySpawner" method="set_playfield"]
+[connection signal="playfield_changed" from="." to="PickupSpawner" method="set_playfield"]

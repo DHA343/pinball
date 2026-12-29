@@ -1,5 +1,5 @@
 @tool
-class_name PickupVisual
+class_name PlaceholderPickupVisual
 extends Node2D
 
 @export_range(2.0, 64.0, 0.5, "suffix:px") var radius: float = 8.0:

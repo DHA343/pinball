@@ -6,9 +6,6 @@ signal hurtbox_detected(hurtbox: Hurtbox)
 
 
 func _ready() -> void:
-	collision_layer = 0
-	collision_mask = PhysicsLayers.HURTBOX
-	monitorable = false
 	area_entered.connect(_on_area_entered)
 
 
