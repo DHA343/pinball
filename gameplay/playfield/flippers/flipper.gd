@@ -295,9 +295,7 @@ func _get_watched_resources() -> Array[Resource]:
 
 
 func _is_flip_strike(contact: SweepContact, incoming_velocity: Vector2) -> bool:
-	var approach := BallMotion.approach_speed(
-		incoming_velocity, contact.normal, contact.surface_velocity
-	)
+	var approach := -(incoming_velocity - contact.surface_velocity).dot(contact.normal)
 	return contact.raising and approach > 0.0 and contact.surface_velocity.dot(contact.normal) > 0.0
 
 

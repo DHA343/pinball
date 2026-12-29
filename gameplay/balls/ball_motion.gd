@@ -28,57 +28,6 @@ func clamp_velocity(velocity: Vector2) -> Vector2:
 	return velocity.limit_length(max_speed)
 
 
-## 接触面の法線方向に対する相対接近速度を返す。
-static func approach_speed(
-	incoming: Vector2,
-	normal: Vector2,
-	surface_velocity: Vector2 = Vector2.ZERO,
-) -> float:
-	return -(incoming - surface_velocity).dot(normal)
-
-
-static func reflected_velocity(
-	incoming: Vector2,
-	normal: Vector2,
-	restitution: float,
-	surface_velocity: Vector2 = Vector2.ZERO,
-) -> Vector2:
-	var speed := approach_speed(incoming, normal, surface_velocity)
-	return incoming + normal * maxf(0.0, speed) * (1.0 + restitution)
-
-
-## 重力加速度と速度上限を適用した1ステップ後の速度ベクトルを返す。
-static func step_velocity(
-	current: Vector2,
-	delta: float,
-	acceleration: float,
-	speed_limit: float,
-) -> Vector2:
-	return (current + Vector2.DOWN * acceleration * delta).limit_length(speed_limit)
-
-
-## フリッパー一覧の計画済み移動に対する最短接触を返す。
-static func first_flipper_contact(
-	flippers: Array[Flipper],
-	center: Vector2,
-	velocity: Vector2,
-	ball_radius: float,
-	elapsed: float,
-	duration: float,
-	ignored: Array[Flipper] = [],
-) -> Flipper.SweepContact:
-	var earliest: Flipper.SweepContact = null
-	var max_time := duration
-	for item in flippers:
-		if not is_instance_valid(item) or item in ignored:
-			continue
-		var hit := item.sweep_planned(center, velocity, ball_radius, elapsed, max_time)
-		if hit != null and (earliest == null or hit.time < max_time):
-			earliest = hit
-			max_time = hit.time
-	return earliest
-
-
 ## 指定座標への再配置に伴い、除外状態と経由点列を単一座標へリセットする。
 func reset_at(world_position: Vector2) -> void:
 	clear_ignored_flippers()
@@ -114,7 +63,7 @@ func advance_substep(
 		if is_instance_valid(item):
 			active_flippers.append(item)
 
-	_ball.velocity = step_velocity(_ball.velocity, sub_delta, gravity, max_speed)
+	_ball.velocity = _step_velocity(_ball.velocity, sub_delta, gravity, max_speed)
 	var remaining := sub_delta
 	var has_flippers := not active_flippers.is_empty()
 
@@ -151,7 +100,7 @@ func advance_substep(
 
 		var flipper_hit: Flipper.SweepContact = null
 		if has_flippers:
-			flipper_hit = first_flipper_contact(
+			flipper_hit = _first_flipper_contact(
 				active_flippers,
 				_ball.global_position,
 				_ball.velocity,
@@ -211,7 +160,7 @@ func advance_substep(
 				break
 			_resolve_static_contact(_native_collision)
 			if has_flippers and contact_index > 0:
-				var near := first_flipper_contact(
+				var near := _first_flipper_contact(
 					active_flippers,
 					_ball.global_position,
 					_ball.velocity,
@@ -274,6 +223,57 @@ func _on_ignored_flipper_exiting(item: Flipper) -> void:
 	_ignored_flippers.erase(item)
 
 
+# 接触面の法線方向に対する相対接近速度を返す。
+static func _approach_speed(
+	incoming: Vector2,
+	normal: Vector2,
+	surface_velocity: Vector2 = Vector2.ZERO,
+) -> float:
+	return -(incoming - surface_velocity).dot(normal)
+
+
+static func _reflected_velocity(
+	incoming: Vector2,
+	normal: Vector2,
+	restitution: float,
+	surface_velocity: Vector2 = Vector2.ZERO,
+) -> Vector2:
+	var speed := _approach_speed(incoming, normal, surface_velocity)
+	return incoming + normal * maxf(0.0, speed) * (1.0 + restitution)
+
+
+# 重力加速度と速度上限を適用した1ステップ後の速度ベクトルを返す。
+static func _step_velocity(
+	current: Vector2,
+	delta: float,
+	acceleration: float,
+	speed_limit: float,
+) -> Vector2:
+	return (current + Vector2.DOWN * acceleration * delta).limit_length(speed_limit)
+
+
+# フリッパー一覧の計画済み移動に対する最短接触を返す。
+static func _first_flipper_contact(
+	flippers: Array[Flipper],
+	center: Vector2,
+	velocity: Vector2,
+	ball_radius: float,
+	elapsed: float,
+	duration: float,
+	ignored: Array[Flipper] = [],
+) -> Flipper.SweepContact:
+	var earliest: Flipper.SweepContact = null
+	var max_time := duration
+	for item in flippers:
+		if not is_instance_valid(item) or item in ignored:
+			continue
+		var hit := item.sweep_planned(center, velocity, ball_radius, elapsed, max_time)
+		if hit != null and (earliest == null or hit.time < max_time):
+			earliest = hit
+			max_time = hit.time
+	return earliest
+
+
 func _refresh_ignored_flippers() -> void:
 	for i in range(_ignored_flippers.size() - 1, -1, -1):
 		var item := _ignored_flippers[i]
@@ -318,12 +318,12 @@ func _slide_pinned(wall_normal: Vector2, remaining_time: float, end_ratio: float
 func _apply_contact_response(response: ContactResponse, normal: Vector2) -> void:
 	if response == null:
 		_ball.velocity = (
-			reflected_velocity(_ball.velocity, normal, DEFAULT_RESTITUTION).limit_length(max_speed)
+			_reflected_velocity(_ball.velocity, normal, DEFAULT_RESTITUTION).limit_length(max_speed)
 		)
 		return
 	match response.mode:
 		ContactResponse.Mode.BOUNCE:
-			_ball.velocity = reflected_velocity(
+			_ball.velocity = _reflected_velocity(
 				_ball.velocity,
 				normal,
 				clampf(response.restitution, 0.0, 1.0),
@@ -342,7 +342,7 @@ func _resolve_static_contact(collision: KinematicCollision2D) -> void:
 	var collider := collision.get_collider()
 	var normal := collision.get_normal()
 	var point := collision.get_position()
-	if approach_speed(_ball.velocity, normal) <= 0.0:
+	if _approach_speed(_ball.velocity, normal) <= 0.0:
 		return
 
 	var contact_body := collider as ContactBody
@@ -356,7 +356,7 @@ func _resolve_static_contact(collision: KinematicCollision2D) -> void:
 
 func _resolve_flipper_contact(hit: Flipper.SweepContact) -> void:
 	var before := _ball.velocity
-	if approach_speed(before, hit.normal, hit.surface_velocity) <= 0.0:
+	if _approach_speed(before, hit.normal, hit.surface_velocity) <= 0.0:
 		return
 
 	var item := hit.flipper

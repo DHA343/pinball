@@ -23,7 +23,7 @@ func _exit_tree() -> void:
 
 
 func _on_hurtbox_detected(
-	attacker: Ball,
+	attacker: Node,
 	contact: CircleSweep.Contact,
 	impact_speed: float,
 ) -> void:

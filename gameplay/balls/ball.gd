@@ -47,7 +47,6 @@ func place_at(world_position: Vector2, initial_velocity: Vector2 = Vector2.ZERO)
 	global_position = world_position
 	velocity = (_motion.clamp_velocity(initial_velocity) if _motion != null else initial_velocity)
 	is_active = true
-	visible = true
 	if _motion != null:
 		_motion.reset_at(world_position)
 	if _hitbox != null:
@@ -94,7 +93,7 @@ func commit_step(frame_delta: float) -> void:
 	if _motion != null:
 		_motion.commit_step()
 	if _hitbox != null:
-		_hitbox.resolve_step(get_waypoints(), frame_delta)
+		_hitbox.resolve_step(self, get_waypoints(), radius, velocity.length(), frame_delta)
 	step_completed.emit(frame_delta)
 
 
@@ -112,11 +111,6 @@ func get_waypoints() -> Array[BallWaypoint]:
 	return _motion.get_waypoints()
 
 
-## 非保存で構築された円の Shape2D を返す。
-func get_collision_shape() -> Shape2D:
-	return _circle_shape
-
-
 func _discover_components() -> void:
 	for child in get_children():
 		if child is BallMotion and _motion == null:
@@ -124,7 +118,6 @@ func _discover_components() -> void:
 			_motion.configure(self)
 		elif child is BallHitbox and _hitbox == null:
 			_hitbox = child as BallHitbox
-			_hitbox.configure(self)
 
 
 func _validate_transform() -> void:
