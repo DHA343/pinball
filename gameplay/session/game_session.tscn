@@ -16,8 +16,8 @@
 [ext_resource type="PackedScene" path="res://vfx/damage_number/damage_number.tscn" id="30_number"]
 [ext_resource type="Script" uid="uid://b2vmsfy0r20hs" path="res://debug/debug_collision_overlay.gd" id="31_collision_overlay"]
 [ext_resource type="PackedScene" uid="uid://dnefu5dgrglyh" path="res://rendering/perspective/perspective_view.tscn" id="32_perspective"]
-[ext_resource type="PackedScene" path="res://gameplay/placeholders/pickups/placeholder_pickup.tscn" id="33_pickup"]
-[ext_resource type="Script" path="res://gameplay/placeholders/pickups/placeholder_pickup_spawner.gd" id="34_pickup_spawner"]
+[ext_resource type="PackedScene" path="res://prototypes/pickups/placeholder_pickup.tscn" id="33_pickup"]
+[ext_resource type="Script" path="res://prototypes/pickups/placeholder_pickup_spawner.gd" id="34_pickup_spawner"]
 [ext_resource type="Script" path="res://gameplay/attacks/attacks.gd" id="35_attacks"]
 [ext_resource type="Script" uid="uid://crrxfed34whir" path="res://debug/debug_session.gd" id="36_debug_session"]
 

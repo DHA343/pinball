@@ -59,9 +59,6 @@
 - 0019-更新方式の分離とHitbox・NodeGroupによる自律化.md
 - 0023-敵ナビゲーション廃止とスポーナー自律化・仮実装分離.md
 
-## gameplay/placeholders/
-- 0023-敵ナビゲーション廃止とスポーナー自律化・仮実装分離.md
-
 ## gameplay/playfield/
 - 0009-PlayfieldEditorの最小補助スコープと全面暗幕ガイド.md
 - 0010-盤面要素の物理ボディ子分離と複数Boundary・Drain導入.md
@@ -111,6 +108,10 @@
 
 ## gameplay/spawning/
 - 0016-スポーン領域と重み付き抽選の汎用化.md
+
+## prototypes/
+- 0023-敵ナビゲーション廃止とスポーナー自律化・仮実装分離.md
+- 0024-試作と仮実装のprototypesへの統合.md
 
 ## rendering/
 - 0020-攻撃発動基盤とProjectileコンポジション化・Attacks導入.md
