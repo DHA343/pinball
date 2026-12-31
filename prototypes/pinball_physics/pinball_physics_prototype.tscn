@@ -1,0 +1,159 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://prototypes/pinball_physics/pinball_physics_prototype.gd" id="1_proto"]
+[ext_resource type="Script" path="res://prototypes/pinball_physics/pinball_stepper.gd" id="2_stepper"]
+[ext_resource type="Script" path="res://prototypes/pinball_physics/wall.gd" id="3_wall"]
+[ext_resource type="Script" path="res://prototypes/pinball_physics/contact_body.gd" id="4_contact"]
+[ext_resource type="Script" path="res://prototypes/pinball_physics/bumper.gd" id="5_bumper"]
+[ext_resource type="Script" path="res://prototypes/pinball_physics/flipper.gd" id="6_flipper"]
+[ext_resource type="Script" path="res://prototypes/pinball_physics/flipper_visual.gd" id="7_flipper_vis"]
+[ext_resource type="Script" path="res://prototypes/pinball_physics/ball.gd" id="8_ball"]
+[ext_resource type="Script" path="res://prototypes/pinball_physics/ball_visual.gd" id="9_ball_vis"]
+[ext_resource type="Script" path="res://prototypes/pinball_physics/ball_trail.gd" id="10_trail"]
+[ext_resource type="Script" path="res://prototypes/pinball_physics/ball_sphere.gd" id="11_sphere"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_drain"]
+size = Vector2(960, 80)
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_ball"]
+radius = 24.0
+
+[sub_resource type="Curve" id="Curve_trail_width"]
+_data = [Vector2(0, 0.08), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Gradient" id="Gradient_trail_color"]
+colors = PackedColorArray(0.35, 0.78, 1, 0, 0.85, 0.96, 1, 0.85)
+
+[node name="PinballPhysicsPrototype" type="Node2D"]
+script = ExtResource("1_proto")
+
+[node name="PinballStepper" type="Node" parent="." node_paths=PackedStringArray("ball")]
+script = ExtResource("2_stepper")
+ball = NodePath("../Ball")
+
+[node name="Playfield" type="Node2D" parent="."]
+
+[node name="BoundaryWall" type="Node2D" parent="Playfield"]
+script = ExtResource("3_wall")
+
+[node name="ContactBody" type="StaticBody2D" parent="Playfield/BoundaryWall"]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("4_contact")
+
+[node name="LeftSlingshot" type="Node2D" parent="Playfield"]
+script = ExtResource("3_wall")
+
+[node name="ContactBody" type="StaticBody2D" parent="Playfield/LeftSlingshot"]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("4_contact")
+
+[node name="RightSlingshot" type="Node2D" parent="Playfield"]
+script = ExtResource("3_wall")
+
+[node name="ContactBody" type="StaticBody2D" parent="Playfield/RightSlingshot"]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("4_contact")
+
+[node name="BumperTopLeft" type="Node2D" parent="Playfield"]
+position = Vector2(810, 310)
+script = ExtResource("5_bumper")
+
+[node name="ContactBody" type="StaticBody2D" parent="Playfield/BumperTopLeft"]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("4_contact")
+
+[node name="BumperTopRight" type="Node2D" parent="Playfield"]
+position = Vector2(1110, 310)
+script = ExtResource("5_bumper")
+
+[node name="ContactBody" type="StaticBody2D" parent="Playfield/BumperTopRight"]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("4_contact")
+
+[node name="BumperCenter" type="Node2D" parent="Playfield"]
+position = Vector2(960, 470)
+script = ExtResource("5_bumper")
+
+[node name="ContactBody" type="StaticBody2D" parent="Playfield/BumperCenter"]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("4_contact")
+
+[node name="LeftFlipper" type="Node2D" parent="Playfield"]
+position = Vector2(680, 910)
+script = ExtResource("6_flipper")
+side = 0
+
+[node name="PhysicsBody" type="AnimatableBody2D" parent="Playfield/LeftFlipper"]
+collision_layer = 2
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Playfield/LeftFlipper/PhysicsBody"]
+
+[node name="Visual" type="Node2D" parent="Playfield/LeftFlipper"]
+script = ExtResource("7_flipper_vis")
+
+[node name="RightFlipper" type="Node2D" parent="Playfield"]
+position = Vector2(1240, 910)
+script = ExtResource("6_flipper")
+side = 1
+
+[node name="PhysicsBody" type="AnimatableBody2D" parent="Playfield/RightFlipper"]
+collision_layer = 2
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Playfield/RightFlipper/PhysicsBody"]
+
+[node name="Visual" type="Node2D" parent="Playfield/RightFlipper"]
+script = ExtResource("7_flipper_vis")
+
+[node name="BallDrainArea" type="Area2D" parent="Playfield"]
+position = Vector2(960, 1100)
+collision_layer = 0
+collision_mask = 8
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Playfield/BallDrainArea"]
+shape = SubResource("RectangleShape2D_drain")
+
+[node name="Ball" type="AnimatableBody2D" parent="."]
+collision_layer = 8
+collision_mask = 1
+script = ExtResource("8_ball")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Ball"]
+shape = SubResource("CircleShape2D_ball")
+
+[node name="Visual" type="Node2D" parent="Ball"]
+script = ExtResource("9_ball_vis")
+
+[node name="Trail" type="Line2D" parent="Ball/Visual"]
+width = 24.0
+width_curve = SubResource("Curve_trail_width")
+gradient = SubResource("Gradient_trail_color")
+joint_mode = 2
+begin_cap_mode = 2
+end_cap_mode = 2
+antialiased = true
+script = ExtResource("10_trail")
+
+[node name="Sphere" type="Node2D" parent="Ball/Visual"]
+script = ExtResource("11_sphere")
+
+[node name="RespawnTimer" type="Timer" parent="."]
+wait_time = 0.5
+one_shot = true
+
+[node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="StatusLabel" type="Label" parent="Hud"]
+offset_left = 24.0
+offset_top = 20.0
+offset_right = 760.0
+offset_bottom = 140.0
+text = "Pinball Physics Prototype (Phase 1)"
