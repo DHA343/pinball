@@ -1,16 +1,14 @@
 class_name GameSession
 extends Node2D
-## 盤面の明示構築・再インスタンス化・Playfield と Ball 関連のサブステップ更新を制御する上位セッション。
+## 盤面の管理・再インスタンス化・リスポーン待機・イベント中継を制御する上位セッション。
 
 signal playfield_changed(playfield: Playfield)
 
 const DEFAULT_PLAYFIELD_SCENE = preload("res://gameplay/playfield/playfield.tscn")
 
 @export var playfield_scene: PackedScene = DEFAULT_PLAYFIELD_SCENE
-@export_range(1, 8, 1) var physics_substeps: int = 2
-@export_range(0.0, 1.0, 0.05, "suffix:s") var respawn_delay: float = 0.45
+@export_range(0.0, 1.0, 0.01, "suffix:s") var respawn_delay: float = 0.45
 
-var _flippers: Array[Flipper] = []
 var _spawn_position: Vector2
 var _respawn_remaining: float = 0.0
 
@@ -32,44 +30,9 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	advance(delta)
-
-
-## Playfield と Ball 関連の1物理フレーム分のシミュレーションを確定順序で進行させる。
-func advance(delta: float) -> void:
 	if delta <= 0.0:
 		return
-
-	# 1. 入力の読み取り
-	var left_pressed := Input.is_action_pressed(&"pinball_left")
-	var right_pressed := Input.is_action_pressed(&"pinball_right")
-
-	# 2. ボール・フリッパーのサブステップ分割ループ
-	var substep_count := maxi(physics_substeps, 1)
-	var sub_delta := delta / float(substep_count)
-	ball.begin_step()
-	for step_index in substep_count:
-		var start_ratio := float(step_index) / float(substep_count)
-		var end_ratio := float(step_index + 1) / float(substep_count)
-
-		for flipper in _flippers:
-			var pressed := (
-				left_pressed if flipper.input_side == Flipper.InputSide.LEFT else right_pressed
-			)
-			flipper.plan_substep(pressed, sub_delta)
-
-		ball.advance_substep(sub_delta, start_ratio, end_ratio, _flippers)
-
-		for flipper in _flippers:
-			flipper.apply_substep()
-	ball.commit_step(delta)
-
-	# 3. フリッパーのステップ確定（物理ボディ同期＋補間3値の確定）
-	for flipper in _flippers:
-		flipper.commit_step()
-
-	# 4. 非アクティブ時のリスポーン待機
-	if not ball.is_active:
+	if not ball.is_active():
 		_respawn_remaining -= delta
 		if _respawn_remaining <= 0.0:
 			reset_ball()
@@ -89,7 +52,6 @@ func rebuild_playfield() -> void:
 		return
 
 	_attacks.clear()
-	_flippers.clear()
 
 	var previous_transform := Transform2D.IDENTITY
 	var insert_index := get_child_count()
@@ -108,7 +70,7 @@ func rebuild_playfield() -> void:
 
 
 func place_ball(point: Vector2, initial_velocity: Vector2 = Vector2.ZERO) -> void:
-	ball.place_at(point, initial_velocity)
+	ball.place(point, initial_velocity)
 	_respawn_remaining = 0.0
 
 
@@ -127,7 +89,7 @@ func _on_enemy_damaged(result: HitResult) -> void:
 
 func _on_despawn_area_body_entered(body: Node2D) -> void:
 	if body == ball:
-		if ball.is_active:
+		if ball.is_active():
 			ball.despawn()
 			_respawn_remaining = respawn_delay
 	elif body is Enemy:
@@ -144,13 +106,5 @@ func _connect_despawn_areas() -> void:
 
 
 func _setup_playfield() -> void:
-	_flippers.clear()
-
-	field.build()
-
-	for element in field.get_elements():
-		if element is Flipper:
-			_flippers.append(element as Flipper)
-
 	_background.refresh(field)
 	playfield_changed.emit(field)

@@ -1,7 +1,7 @@
 @tool
 class_name Bumper
 extends PlayfieldElement
-## 円形衝突形状と最小法線反発速度を保証する反発要素。
+## 円形衝突形状を持ち、法線反射と一定速度の押し出しを行う反発要素。
 
 signal hit(point: Vector2)
 
@@ -14,30 +14,30 @@ signal hit(point: Vector2)
 		_request_editor_rebuild()
 
 @export_group("Physics")
-@export_range(0.0, 3600.0, 10.0, "suffix:px/s") var min_rebound_speed: float = 1000.0:
+@export_range(0.0, 1.0, 0.01) var restitution: float = 0.8:
 	set(value):
-		if is_equal_approx(min_rebound_speed, value):
+		if is_equal_approx(restitution, value):
 			return
-		min_rebound_speed = value
+		restitution = value
+		_request_editor_rebuild()
+
+@export_range(0.0, 2000.0, 10.0, "suffix:px/s") var push_speed: float = 450.0:
+	set(value):
+		if is_equal_approx(push_speed, value):
+			return
+		push_speed = value
 		_request_editor_rebuild()
 
 @export_group("Feedback")
 @export var hit_sound: SoundCue
-@export_range(0.0, 2.0, 0.05) var hit_shake: float = 0.35
+@export_range(0.0, 2.0, 0.01) var hit_shake: float = 0.35
 
 @onready var _body: ContactBody = $Body
 
 
-func _ready() -> void:
-	_body.contacted.connect(_on_body_contacted)
-	super._ready()
-
-
-func get_contact_body() -> ContactBody:
-	return _body
-
-
-func _on_body_contacted(point: Vector2) -> void:
+func _on_contact(velocity: BallVelocity, point: Vector2, normal: Vector2) -> void:
+	velocity.bounce(normal, restitution)
+	velocity.add_velocity(normal * push_speed)
 	if hit_sound != null:
 		Sound.request(SoundRequest.new(hit_sound, point, self))
 	if hit_shake > 0.0:
@@ -48,16 +48,14 @@ func _on_body_contacted(point: Vector2) -> void:
 func _build_element() -> String:
 	if not is_finite(radius) or radius <= 0.0:
 		return "Radius must be positive."
-	if not is_finite(min_rebound_speed) or min_rebound_speed < 0.0:
-		return "Minimum rebound speed must be non-negative."
+	if not is_finite(restitution) or restitution < 0.0 or restitution > 1.0:
+		return "Restitution must be between 0.0 and 1.0."
+	if not is_finite(push_speed) or push_speed < 0.0:
+		return "Push speed must be non-negative."
 
 	var circle := CircleShape2D.new()
 	circle.radius = radius
-	var response := ContactResponse.new()
-	response.mode = ContactResponse.Mode.BOUNCE
-	response.restitution = 1.0
-	response.min_normal_speed = min_rebound_speed
-	_body.register_shape(circle, response)
+	_body.register_shape(circle, _on_contact)
 	return ""
 
 

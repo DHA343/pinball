@@ -21,10 +21,6 @@ var _wall_polylines: Array[PackedVector2Array] = []
 @onready var _body: ContactBody = $Body
 
 
-func get_contact_body() -> ContactBody:
-	return _body
-
-
 ## ローカル座標系の盤面内側ポリゴンを返す。
 func get_interior_polygon() -> PackedVector2Array:
 	return _interior_polygon.duplicate()
@@ -86,6 +82,15 @@ static func can_round_vertex_in(
 ## 両隣辺が壁ありの直線かつ同一の surface であり、角丸可能な角度を成すかを返す。
 func can_round_vertex(vertex_index: int) -> bool:
 	return can_round_vertex_in(vertices, default_surface, vertex_index)
+
+
+func _on_surface_contact(
+	velocity: BallVelocity,
+	_point: Vector2,
+	normal: Vector2,
+	edge_restitution: float,
+) -> void:
+	velocity.bounce(normal, edge_restitution)
 
 
 func _build_element() -> String:
@@ -234,4 +239,4 @@ func _build_collision_shapes(tess: PlayfieldGeometry.TessellationResult) -> void
 		var surface := surface_order[group_index]
 		var shape := ConcavePolygonShape2D.new()
 		shape.segments = grouped_segments[group_index]
-		_body.register_shape(shape, surface.create_contact_response())
+		_body.register_shape(shape, _on_surface_contact.bind(surface.restitution))

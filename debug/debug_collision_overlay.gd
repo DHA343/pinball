@@ -146,7 +146,7 @@ func _apply_display_mode() -> void:
 
 func _draw_collisions(node: Node, to_overlay: Transform2D) -> void:
 	if node is CollisionObject2D:
-		if node is Ball and not (node as Ball).is_active:
+		if node is Ball and not (node as Ball).is_active():
 			return
 		if node is Enemy and not (node as Enemy).is_active:
 			return

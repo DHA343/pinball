@@ -11,7 +11,7 @@ var _elements: Array[PlayfieldElement] = []
 func _ready() -> void:
 	if Engine.is_editor_hint():
 		set_notify_transform(true)
-		build()
+	build()
 
 
 func _notification(what: int) -> void:

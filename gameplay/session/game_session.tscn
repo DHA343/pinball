@@ -20,6 +20,7 @@
 [ext_resource type="Script" path="res://prototypes/pickups/placeholder_pickup_spawner.gd" id="34_pickup_spawner"]
 [ext_resource type="Script" path="res://gameplay/attacks/attacks.gd" id="35_attacks"]
 [ext_resource type="Script" uid="uid://crrxfed34whir" path="res://debug/debug_session.gd" id="36_debug_session"]
+[ext_resource type="Script" path="res://gameplay/session/pinball_stepper.gd" id="37_stepper"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_ball_despawn"]
 size = Vector2(240, 200)
@@ -59,6 +60,11 @@ position = Vector2(780, 540)
 y_sort_enabled = true
 
 [node name="Pickups" type="Node2D" parent="Actors" unique_id=1733253984]
+
+[node name="PinballStepper" type="Node" parent="." node_paths=PackedStringArray("ball", "playfield")]
+script = ExtResource("37_stepper")
+ball = NodePath("../Actors/Ball")
+playfield = NodePath("../Playfield")
 
 [node name="Attacks" type="Node2D" parent="." unique_id=904414299]
 script = ExtResource("35_attacks")
@@ -146,5 +152,6 @@ collision_overlay = NodePath("../CollisionOverlay")
 enemy_spawner = NodePath("../EnemySpawner")
 perspective_view = NodePath("../PerspectiveView")
 
+[connection signal="playfield_changed" from="." to="PinballStepper" method="set_playfield"]
 [connection signal="playfield_changed" from="." to="EnemySpawner" method="set_playfield"]
 [connection signal="playfield_changed" from="." to="PickupSpawner" method="set_playfield"]

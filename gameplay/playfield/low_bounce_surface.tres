@@ -5,4 +5,3 @@
 [resource]
 script = ExtResource("1_surface")
 restitution = 0.1
-min_normal_speed = 0.0

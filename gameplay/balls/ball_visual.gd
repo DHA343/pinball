@@ -1,112 +1,93 @@
-@tool
 extends Node2D
-## Ball の補間座標・経由点列・状態イベントを購読して見た目と軌跡を更新する Visual 子ノード。
+## Ball の4シグナルを一括購読して折れ線補間を計算し、Trail・Sphere へ反映する Visual 子ノード。
 
 const BallSphere = preload("res://gameplay/balls/ball_sphere.gd")
-const BallOutline = preload("res://gameplay/balls/ball_outline.gd")
 const BallTrail = preload("res://gameplay/balls/ball_trail.gd")
-const SHADOW_OFFSET_Y: float = 4.0
 
-## 輪郭色。軌跡にグラデーションがある場合、実行時はその先頭色と同期する。
-@export var aura_color: Color = Color(0.38431373, 0.92941177, 0.8627451, 1.0):
-	set(value):
-		aura_color = value
-		if _outline != null:
-			_outline.tint = value
+var _pending_positions: PackedVector2Array = PackedVector2Array()
+var _pending_ratios: PackedFloat32Array = PackedFloat32Array()
+var _segment_positions: PackedVector2Array = PackedVector2Array()
+var _segment_ratios: PackedFloat32Array = PackedFloat32Array()
 
-var _ball: Ball
-
-@onready var _shadow: DropShadow = $DropShadow
-@onready var _outline: BallOutline = $Outline
+@onready var _ball: Ball = get_parent() as Ball
 @onready var _sphere: BallSphere = $Sphere
 @onready var _trail: BallTrail = $Trail
 
 
-func _enter_tree() -> void:
-	_ball = get_parent() as Ball
-	if _ball == null:
-		return
-	_ball.shape_changed.connect(_on_ball_shape_changed)
-	if Engine.is_editor_hint():
-		return
-	_ball.step_completed.connect(_on_ball_step_completed)
-	_ball.repositioned.connect(_on_ball_repositioned)
-	_ball.despawned.connect(_on_ball_despawned)
-
-
 func _ready() -> void:
-	var is_runtime := not Engine.is_editor_hint()
-	set_process(is_runtime)
-	_outline.tint = aura_color
-	if is_runtime:
-		position = Vector2.ZERO
-		_trail.head_position_provider = _get_interpolated_ball_position
-		_trail.head_color_changed.connect(_on_trail_head_color_changed)
-		_trail.sync_head_color()
-	_sync_from_ball()
+	assert(_ball != null, "Parent must be a Ball.")
+	top_level = true
+	_ball.bounced.connect(_on_ball_bounced)
+	_ball.moved.connect(_on_ball_moved)
+	_ball.placed.connect(_on_ball_placed)
+	_ball.despawned.connect(_on_ball_despawned)
+	visible = _ball.is_active()
 
 
 func _process(_delta: float) -> void:
-	if _ball == null:
+	if not visible or _segment_positions.is_empty():
 		return
-	global_position = _ball.get_interpolated_position()
-	_trail.z_index = _ball.z_index - 1
+
+	var fraction := Engine.get_physics_interpolation_fraction()
+	var interpolated_position := _sample_polyline(fraction)
+	global_position = interpolated_position
+	_trail.update_display(interpolated_position, fraction)
 
 
-func _exit_tree() -> void:
-	if _ball != null:
-		_ball.shape_changed.disconnect(_on_ball_shape_changed)
-		if not Engine.is_editor_hint():
-			_ball.step_completed.disconnect(_on_ball_step_completed)
-			_ball.repositioned.disconnect(_on_ball_repositioned)
-			_ball.despawned.disconnect(_on_ball_despawned)
-	_ball = null
+func _on_ball_bounced(world_position: Vector2, time_ratio: float) -> void:
+	_pending_positions.append(world_position)
+	_pending_ratios.append(clampf(time_ratio, 0.0, 1.0))
 
 
-func _on_ball_shape_changed() -> void:
-	_sync_from_ball()
+func _on_ball_moved(previous_position: Vector2, current_position: Vector2, delta: float) -> void:
+	_segment_positions.clear()
+	_segment_ratios.clear()
+	_segment_positions.append(previous_position)
+	_segment_ratios.append(0.0)
+	for i in range(_pending_positions.size()):
+		_segment_positions.append(_pending_positions[i])
+		_segment_ratios.append(_pending_ratios[i])
+	_segment_positions.append(current_position)
+	_segment_ratios.append(1.0)
+
+	_trail.record_step(
+		previous_position, current_position, _pending_positions, _pending_ratios, delta
+	)
+	_sphere.roll(current_position - previous_position, delta)
+
+	_pending_positions.clear()
+	_pending_ratios.clear()
 
 
-func _on_ball_step_completed(frame_delta: float) -> void:
-	var waypoints := _ball.get_waypoints()
-	_sphere.record_waypoints(waypoints, frame_delta)
-	_trail.record_step(waypoints, frame_delta)
-
-
-func _on_ball_repositioned() -> void:
-	global_position = _ball.get_interpolated_position()
-	_set_body_visible(true)
-	_sphere.reset_roll()
+func _on_ball_placed(world_position: Vector2) -> void:
+	_pending_positions.clear()
+	_pending_ratios.clear()
+	_segment_positions = PackedVector2Array([world_position, world_position])
+	_segment_ratios = PackedFloat32Array([0.0, 1.0])
+	global_position = world_position
+	visible = true
 	_trail.clear()
+	_sphere.reset()
 
 
 func _on_ball_despawned() -> void:
-	_set_body_visible(false)
-	_trail.begin_despawn()
+	_pending_positions.clear()
+	_pending_ratios.clear()
+	_segment_positions.clear()
+	_segment_ratios.clear()
+	visible = false
+	_trail.clear()
 
 
-func _on_trail_head_color_changed(head_color: Color) -> void:
-	_outline.tint = head_color
-
-
-func _get_interpolated_ball_position() -> Vector2:
-	return _ball.get_interpolated_position() if _ball != null else global_position
-
-
-func _set_body_visible(show_body: bool) -> void:
-	_shadow.visible = show_body
-	_outline.visible = show_body
-	_sphere.visible = show_body
-
-
-func _sync_from_ball() -> void:
-	if _ball == null or not is_node_ready():
-		return
-	var r := _ball.radius
-	# 非保存スクリプト変数のみ同期し、エディタ上で保存対象プロパティ（position / DropShadow.size 等）は書き換えない。
-	_outline.radius = r
-	_sphere.radius = r
-	if not Engine.is_editor_hint():
-		_shadow.position = Vector2(0.0, r + SHADOW_OFFSET_Y)
-		_shadow.size = Vector2(1.5, 0.6) * r
-		_trail.radius = r
+func _sample_polyline(fraction: float) -> Vector2:
+	var count := _segment_positions.size()
+	for i in range(count - 1):
+		var t0 := _segment_ratios[i]
+		var t1 := _segment_ratios[i + 1]
+		if fraction <= t1 or i == count - 2:
+			var span := t1 - t0
+			if is_zero_approx(span):
+				return _segment_positions[i + 1]
+			var local_t := clampf((fraction - t0) / span, 0.0, 1.0)
+			return _segment_positions[i].lerp(_segment_positions[i + 1], local_t)
+	return _segment_positions[count - 1]

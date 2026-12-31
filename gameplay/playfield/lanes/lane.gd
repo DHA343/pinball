@@ -27,10 +27,6 @@ extends PlayfieldElement
 @onready var _body: ContactBody = $Body
 
 
-func get_contact_body() -> ContactBody:
-	return _body
-
-
 ## ローカル座標系の矩形ポリゴン（時計回り）を返す。
 func get_local_polygon() -> PackedVector2Array:
 	var half := width * 0.5
@@ -53,6 +49,15 @@ func get_wall_polylines() -> Array[PackedVector2Array]:
 	]
 
 
+func _on_surface_contact(
+	velocity: BallVelocity,
+	_point: Vector2,
+	normal: Vector2,
+	edge_restitution: float,
+) -> void:
+	velocity.bounce(normal, edge_restitution)
+
+
 func _build_element() -> String:
 	if not is_finite(width) or width <= PlayfieldGeometry.EPSILON:
 		return "Width must be positive."
@@ -73,7 +78,7 @@ func _build_element() -> String:
 			Vector2(half, length),
 		]
 	)
-	_body.register_shape(shape, surface.create_contact_response())
+	_body.register_shape(shape, _on_surface_contact.bind(surface.restitution))
 	return ""
 
 

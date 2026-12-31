@@ -1,143 +1,72 @@
-@tool
 class_name Ball
-extends CharacterBody2D
-## 盤面内を運動する物理アクター。子コンポーネントを協調し、折れ線補間と経由点列を公開する。
+extends AnimatableBody2D
+## 盤面内を運動する物理アクター。ライフサイクル・移動進行・状態公開・外部通知を担う。
 
-signal step_completed(frame_delta: float)
-signal repositioned
+## 盤面との衝突瞬間に、その時点のボール中心座標とフレーム内時刻比率を通知する。
+signal bounced(world_position: Vector2, time_ratio: float)
+signal moved(previous_position: Vector2, current_position: Vector2, delta: float)
+signal placed(world_position: Vector2)
 signal despawned
-signal shape_changed
 
-const MIN_RADIUS: float = 1.0
+var _radius: float = 0.0
+var _is_active: bool = false
 
-@export_range(6.0, 48.0, 1.0, "suffix:px") var radius: float = 24.0:
-	set(value):
-		var clamped := maxf(value, MIN_RADIUS)
-		if is_equal_approx(radius, clamped):
-			return
-		radius = clamped
-		_sync_shape()
-
-var is_active: bool = true
-
-var _motion: BallMotion
-var _hitbox: BallHitbox
-var _shape_owner_id: int = -1
-var _circle_shape: CircleShape2D
+@onready var _collision_shape: CollisionShape2D = $CollisionShape2D
+@onready var _motion: BallMotion = $Motion
 
 
 func _ready() -> void:
-	_sync_shape()
-	if not Engine.is_editor_hint():
-		_discover_components()
-		_validate_transform()
-		if _motion != null:
-			_motion.reset_at(global_position)
+	# AnimatableBody2D の自動物理同期を使わず、自前の連続掃引で位置を更新する。
+	sync_to_physics = false
+	var circle := _collision_shape.shape as CircleShape2D
+	assert(circle != null, "CollisionShape2D must use a CircleShape2D.")
+	assert(circle.radius > 0.0, "CircleShape2D radius must be positive.")
+	_radius = circle.radius
+	_motion.bounced.connect(_on_motion_bounced)
 
 
-func _exit_tree() -> void:
-	if _motion != null:
-		_motion.clear_ignored_flippers()
-	_clear_collision()
-
-
-## 指定したワールド中心座標と初速でボールを配置し、経由点列を再配置先の1点のみへリセットする。
-func place_at(world_position: Vector2, initial_velocity: Vector2 = Vector2.ZERO) -> void:
-	_validate_transform()
+## 指定座標と初速でボールを配置し、アクティブ化する。
+func place(world_position: Vector2, initial_velocity: Vector2 = Vector2.ZERO) -> void:
+	_is_active = true
 	global_position = world_position
-	velocity = (_motion.clamp_velocity(initial_velocity) if _motion != null else initial_velocity)
-	is_active = true
-	if _motion != null:
-		_motion.reset_at(world_position)
-	if _hitbox != null:
-		_hitbox.reset()
 	force_update_transform()
-	repositioned.emit()
+	_motion.reset(initial_velocity)
+	placed.emit(world_position)
 
 
-## ボールを非アクティブ状態（消滅・回収状態）へ遷移させる。
+## ボールを非アクティブ化し、速度をリセットする。
 func despawn() -> void:
-	if not is_active:
+	if not _is_active:
 		return
-	is_active = false
-	velocity = Vector2.ZERO
-	if _motion != null:
-		_motion.clear_ignored_flippers()
-	if _hitbox != null:
-		_hitbox.reset()
+
+	_is_active = false
+	_motion.reset()
 	despawned.emit()
 
 
-## 1物理フレームのサブステップループ開始前に呼び出し、始点経由点を初期化する。
-func begin_step() -> void:
-	if not is_active or _motion == null:
+func is_active() -> bool:
+	return _is_active
+
+
+func get_radius() -> float:
+	return _radius
+
+
+func get_velocity() -> Vector2:
+	return _motion.get_velocity()
+
+
+## 1物理ステップ分の移動と反復連続掃引を実行する。
+func step_physics(delta: float, flippers: Array[Flipper]) -> void:
+	if not _is_active:
 		return
-	_motion.begin_step()
+
+	var previous_position := global_position
+	global_position = _motion.step(self, _radius, delta, flippers)
+	# Area2D の body_entered を同一物理ステップで検知できるよう Transform を同期する。
+	force_update_transform()
+	moved.emit(previous_position, global_position, delta)
 
 
-func advance_substep(
-	sub_delta: float,
-	start_ratio: float,
-	end_ratio: float,
-	flippers: Array[Flipper] = [],
-) -> void:
-	if not is_active or _motion == null:
-		return
-	_motion.advance_substep(sub_delta, start_ratio, end_ratio, flippers)
-
-
-## 全サブステップ完了後に呼び出し、フレーム移動経路の確定と命中処理を行う。
-func commit_step(frame_delta: float) -> void:
-	if not is_active:
-		return
-	if _motion != null:
-		_motion.commit_step()
-	if _hitbox != null:
-		_hitbox.resolve_step(self, get_waypoints(), radius, velocity.length(), frame_delta)
-	step_completed.emit(frame_delta)
-
-
-## Engine.get_physics_interpolation_fraction() に基づく折れ線補間後のワールド中心座標を返す。
-func get_interpolated_position() -> Vector2:
-	if Engine.is_editor_hint() or _motion == null:
-		return global_position
-	return _motion.get_interpolated_position(Engine.get_physics_interpolation_fraction())
-
-
-## 当該物理フレームの経由点列の複製を返す。
-func get_waypoints() -> Array[BallWaypoint]:
-	if _motion == null:
-		return []
-	return _motion.get_waypoints()
-
-
-func _discover_components() -> void:
-	for child in get_children():
-		if child is BallMotion and _motion == null:
-			_motion = child as BallMotion
-			_motion.configure(self)
-		elif child is BallHitbox and _hitbox == null:
-			_hitbox = child as BallHitbox
-
-
-func _validate_transform() -> void:
-	if is_inside_tree() and not PlayfieldGeometry.has_rigid_transform(global_transform):
-		push_error("Scale or skew is not allowed.")
-
-
-func _clear_collision() -> void:
-	if _shape_owner_id != -1:
-		if _shape_owner_id in get_shape_owners():
-			remove_shape_owner(_shape_owner_id)
-		_shape_owner_id = -1
-	_circle_shape = null
-
-
-func _sync_shape() -> void:
-	if is_inside_tree():
-		if _shape_owner_id == -1 or _shape_owner_id not in get_shape_owners():
-			_shape_owner_id = create_shape_owner(self)
-			_circle_shape = CircleShape2D.new()
-			shape_owner_add_shape(_shape_owner_id, _circle_shape)
-		_circle_shape.radius = radius
-	shape_changed.emit()
+func _on_motion_bounced(world_position: Vector2, time_ratio: float) -> void:
+	bounced.emit(world_position, time_ratio)

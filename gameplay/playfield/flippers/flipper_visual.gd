@@ -1,6 +1,6 @@
 @tool
 extends Node2D
-## Flipper の凸包ポリゴンと2区間補間角度を参照して描画する Visual 子ノード。
+## Flipper の凸包ポリゴンと2点間補間角度を参照して描画する Visual 子ノード。
 
 @export var fill_color: Color = Color("#edb66f"):
 	set(value):
@@ -27,8 +27,7 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if _flipper == null:
 		return
-	# 親 Flipper の物理確定 rotation を打ち消しつつ補間角へ合わせる。
-	rotation = _flipper.get_interpolated_rotation() - _flipper.rotation
+	rotation = _flipper.get_interpolated_offset()
 
 
 func _exit_tree() -> void:

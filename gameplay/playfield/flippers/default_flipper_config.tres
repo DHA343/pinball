@@ -6,8 +6,5 @@
 script = ExtResource("1_config")
 length = 250.0
 travel = 18.0
-raise_speed = 600.0
+angular_speed = 600.0
 restitution = 0.1
-shot_mode = 1
-root_offset = -20.0
-tip_offset = 20.0

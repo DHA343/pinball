@@ -14,6 +14,9 @@
 [ext_resource type="Script" path="res://gameplay/balls/ball_impact_attack.gd" id="12_impact_attack"]
 [ext_resource type="Resource" path="res://gameplay/balls/ball_hit_cue.tres" id="13_hit_sound"]
 
+[sub_resource type="CircleShape2D" id="CircleShape2D_ball"]
+radius = 24.0
+
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_trail"]
 shader = ExtResource("7_trail_shader")
 shader_parameter/edge_color_end = 0.75
@@ -24,11 +27,13 @@ colors = PackedColorArray(0.38431373, 0.92941177, 0.8627451, 1, 0.43137255, 0.65
 [sub_resource type="GradientTexture1D" id="GradientTexture1D_trail"]
 gradient = SubResource("Gradient_trail")
 
-[node name="Ball" type="CharacterBody2D" unique_id=361712701]
-z_index = 2
+[node name="Ball" type="AnimatableBody2D" unique_id=361712701]
 collision_layer = 8
 script = ExtResource("1_ball")
 metadata/_edit_group_ = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_ball")
 
 [node name="Motion" type="Node" parent="."]
 script = ExtResource("10_motion")
@@ -41,6 +46,8 @@ script = ExtResource("12_impact_attack")
 hit_sound = ExtResource("13_hit_sound")
 
 [node name="Visual" type="Node2D" parent="." unique_id=543922942]
+z_index = 2
+z_as_relative = false
 script = ExtResource("2_visual")
 
 [node name="DropShadow" parent="Visual" unique_id=1561716622 instance=ExtResource("3_shadow")]
@@ -56,17 +63,19 @@ script = ExtResource("6_sphere")
 
 [node name="Trail" type="Line2D" parent="Visual" unique_id=1772912489]
 top_level = true
+z_index = 1
 z_as_relative = false
 material = SubResource("ShaderMaterial_trail")
+width = 52.8
 texture = SubResource("GradientTexture1D_trail")
 texture_mode = 2
 joint_mode = 2
 script = ExtResource("8_trail")
-width_scale = 1.1
 
 [node name="PickupArea" parent="." unique_id=178692518 node_paths=PackedStringArray("attract_target") instance=ExtResource("9_pickup_area")]
+monitoring = false
 detect_radius = 128.0
 attract_target = NodePath("../Visual")
 
 [connection signal="despawned" from="." to="PickupArea" method="disable"]
-[connection signal="repositioned" from="." to="PickupArea" method="enable"]
+[connection signal="placed" from="." to="PickupArea" method="enable" unbinds=1]

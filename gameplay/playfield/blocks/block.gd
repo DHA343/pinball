@@ -14,7 +14,7 @@ extends PlayfieldElement
 		vertices = value
 		_request_editor_rebuild()
 
-@export_range(0.0, 256.0, 0.5, "suffix:px") var corner_radius: float = 0.0:
+@export_range(0.0, 256.0, 1.0, "suffix:px") var corner_radius: float = 0.0:
 	set(value):
 		if is_equal_approx(corner_radius, value):
 			return
@@ -41,10 +41,6 @@ var _convex_polygons: Array[PackedVector2Array] = []
 @onready var _body: ContactBody = $Body
 
 
-func get_contact_body() -> ContactBody:
-	return _body
-
-
 ## 反転・角丸適用後の閉じた外周ループ（先頭と末尾が一致）を返す。
 func get_outline_loop() -> PackedVector2Array:
 	return _outline_loop.duplicate()
@@ -55,6 +51,15 @@ func get_convex_polygons() -> Array[PackedVector2Array]:
 	for part in _convex_polygons:
 		copy.append(part.duplicate())
 	return copy
+
+
+func _on_surface_contact(
+	velocity: BallVelocity,
+	_point: Vector2,
+	normal: Vector2,
+	edge_restitution: float,
+) -> void:
+	velocity.bounce(normal, edge_restitution)
 
 
 func _build_element() -> String:
@@ -103,7 +108,7 @@ func _build_element() -> String:
 		shapes.append(shape)
 		_convex_polygons.append(clean_part)
 
-	_body.register_shapes(shapes, surface.create_contact_response())
+	_body.register_shapes(shapes, _on_surface_contact.bind(surface.restitution))
 	_outline_loop = normalized_polygon.duplicate()
 	_outline_loop.append(normalized_polygon[0])
 	return ""

@@ -75,11 +75,6 @@ func has_rigid_transform() -> bool:
 	return not is_inside_tree() or PlayfieldGeometry.has_rigid_transform(global_transform)
 
 
-## 静的衝突ボディを持つ要素はその ContactBody を返し、持たない要素は null を返す。
-func get_contact_body() -> ContactBody:
-	return null
-
-
 func _on_watched_resource_changed() -> void:
 	if not Engine.is_editor_hint() or not is_inside_tree():
 		return

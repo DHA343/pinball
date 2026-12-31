@@ -1,12 +1,12 @@
 @tool
 extends Node2D
 
-var radius: float = 24.0:
+@export_range(4.0, 64.0, 1.0, "suffix:px") var radius: float = 24.0:
 	set(value):
 		radius = value
 		queue_redraw()
 
-var tint: Color = Color("#62edc4"):
+@export var tint: Color = Color("#62edc4"):
 	set(value):
 		tint = value
 		queue_redraw()
